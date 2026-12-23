@@ -83,7 +83,7 @@
               <button id="menuBackButton" class="menu-back-button" type="button"><span class="lineup-return"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-back"/></svg>戻る</span><span class="menu-return">メイン画面へ戻る</span></button>
               <p class="last-updated">
                 最終修正日時:
-                <time datetime="2026-12-23T22:27:00+09:00">2026年12月23日 22:27</time>
+                <time datetime="2026-12-24T05:21:00+09:00">2026年12月24日 05:21</time>
               </p>
             </div>
             <nav id="menuModeTabs" class="menu-mode-tabs" aria-label="モード選択">
@@ -409,15 +409,55 @@
               <div class="chooser-split">
                 <section class="chooser-pane hidden" data-chooser-team="away" aria-label="1P 選手一覧">
                   <div class="chooser-header">
-                    <h3 id="chooserTitle">1P 選手を選ぶ</h3>
-                    <button id="chooserClose" type="button">閉じる</button>
+                    <svg class="lineup-icon" aria-hidden="true"><use href="#lineup-list"/></svg>
+                    <h3 id="chooserTitle">選手一覧</h3>
+                    <span class="roster-owner"></span><span class="roster-team"></span>
+                    <button id="chooserClose" type="button"><span aria-hidden="true">×</span> 閉じる</button>
+                  </div>
+                  <div class="roster-field">
+                    <div class="roster-current">
+                      <span class="roster-role"></span><span class="roster-current-label">選択中</span>
+                      <strong></strong><span class="roster-cost"></span>
+                    </div>
+                    <div class="roster-points"><span></span><strong></strong></div>
+                  </div>
+                  <div class="roster-tools">
+                    <div class="roster-filter" role="group" aria-label="表示する選手">
+                      <button type="button" data-view="available">選べる選手 <span></span></button>
+                      <button type="button" data-view="all">全員 <span></span></button>
+                    </div>
+                    <label class="roster-sort lineup-select">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l-4-5m4 5 4-5M11 5h11M11 10h8M14 15h3" fill="none" stroke="currentColor" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <select aria-label="並び順"></select>
+                    </label>
+                    <button type="button" data-view="create"><span aria-hidden="true">＋</span>オリジナル</button>
                   </div>
                   <div id="chooserOptions" class="chooser-options"></div>
                 </section>
                 <section class="chooser-pane hidden" data-chooser-team="home" aria-label="2P 選手一覧">
                   <div class="chooser-header">
-                    <h3 id="chooserTitleHome">2P 選手を選ぶ</h3>
-                    <button id="chooserCloseHome" type="button">閉じる</button>
+                    <svg class="lineup-icon" aria-hidden="true"><use href="#lineup-list"/></svg>
+                    <h3 id="chooserTitleHome">選手一覧</h3>
+                    <span class="roster-owner"></span><span class="roster-team"></span>
+                    <button id="chooserCloseHome" type="button"><span aria-hidden="true">×</span> 閉じる</button>
+                  </div>
+                  <div class="roster-field">
+                    <div class="roster-current">
+                      <span class="roster-role"></span><span class="roster-current-label">選択中</span>
+                      <strong></strong><span class="roster-cost"></span>
+                    </div>
+                    <div class="roster-points"><span></span><strong></strong></div>
+                  </div>
+                  <div class="roster-tools">
+                    <div class="roster-filter" role="group" aria-label="表示する選手">
+                      <button type="button" data-view="available">選べる選手 <span></span></button>
+                      <button type="button" data-view="all">全員 <span></span></button>
+                    </div>
+                    <label class="roster-sort lineup-select">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l-4-5m4 5 4-5M11 5h11M11 10h8M14 15h3" fill="none" stroke="currentColor" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <select aria-label="並び順"></select>
+                    </label>
+                    <button type="button" data-view="create"><span aria-hidden="true">＋</span>オリジナル</button>
                   </div>
                   <div id="chooserOptionsHome" class="chooser-options"></div>
                 </section>
@@ -462,6 +502,7 @@
   </main>
 
   <script src="script.js"></script>
+  <script src="duel-motion.js"></script>
   <script src="lineup.js"></script>
   <script src="scenario-test.js"></script>
 </body>

@@ -127,19 +127,107 @@ lineupUI = (() => {
     return rect.left + rect.width / 2;
   };
 
+  const sortLabels = {
+    cost: "ポイント順", power: "パワー順", meet: "ミート順", run: "走塁順",
+    infieldDefense: "内野順", outfieldDefense: "外野順", arm: "肩順",
+    fastKmh: "球速順", stamina: "スタミナ順", control: "制球順", stuff: "球威順", fielding: "守備順",
+    leftBreak: "左変化順", rightBreak: "右変化順", slowChange: "減速順", fastChange: "加速順"
+  };
+
+  function setRosterView(pane, view) {
+    pane.dataset.view = view;
+    pane.querySelectorAll(".roster-tools button").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    });
+    pane.querySelector(".roster-sort select").disabled = view === "create";
+    pane.querySelector(".chooser-options").scrollTop = 0;
+  }
+
+  function rosterUpdated(team) {
+    const { pane, options } = getChooserElements(team);
+    const { kind, key, hand } = chooserSortStates[team];
+    const sort = pane.querySelector(".roster-sort select");
+    if (sort.dataset.kind !== kind) {
+      const keys = kind === "pitcher"
+        ? ["fastKmh", "stamina", "control", "stuff", "fielding", "leftBreak", "rightBreak", "slowChange", "fastChange"]
+        : ["power", "meet", "run", "arm", ...(kind === "catcher" ? [] : ["infieldDefense", "outfieldDefense"])];
+      sort.replaceChildren(...["cost", ...keys].map(k => new Option(sortLabels[k], k)));
+      const suffix = kind === "pitcher" ? "投" : "打";
+      for (const side of ["R", "L", "S"]) {
+        if (side === "S" && kind === "pitcher") continue;
+        sort.add(new Option((side === "S" ? "両" : handLabel(side)) + suffix + "優先", "hand-" + side));
+      }
+      sort.dataset.kind = kind;
+    }
+    sort.value = key === "hand" ? "hand-" + hand : key || "cost";
+    pane.querySelector('[data-view="create"]').hidden = !shouldShowOriginalBatterCreator(kind);
+    const count = options.querySelectorAll('.chooser-option:not([data-player-id=""])').length;
+    const valid = count - options.querySelectorAll(".chooser-option:disabled").length;
+    pane.querySelector('[data-view="available"] span').textContent = valid;
+    pane.querySelector('[data-view="all"] span').textContent = count;
+    if (!key) setRosterView(pane, valid ? "available" : "all");
+    const form = options.querySelector(".original-player-creator");
+    if (form) updateOriginalBatterCreatorState(form);
+    options.scrollTop = 0;
+    const cursor = cursors[playerFor(team)];
+    if (cursor && !cursor.target.isConnected) pointTo(sort, playerFor(team));
+  }
+
+  function previewOriginal(form, preview, remaining) {
+    const { team, role } = form.dataset;
+    const selection = menuSelection[team];
+    const bench = benchRoles.includes(role);
+    // Recompute the whole lineup in case replacing a two-way player removes a discount.
+    const withoutCurrent = { ...selection, [role]: "" };
+    const used = (bench ? getMenuBenchTeamCost(team, withoutCurrent) : getMenuTeamCost(team, withoutCurrent)) + preview.cost;
+    const limit = bench ? benchCostLimit : teamPointLimit;
+    const individual = getMenuPresetMaxPlayerCost(team);
+    let reason = "";
+    if (remaining < 0) reason = "能力をあと" + (-remaining) + "下げてください";
+    else if (!isMenuPlayerAllowedByPreset(team, preview.id)) reason = "このチームでは使用できません";
+    else if ([...batterRoles, ...benchRoles].some(r => r !== role && selection[r] === preview.id)) reason = "他の枠で起用中です";
+    else if ((individual != null && preview.cost > individual) ||
+      (bench && doesMenuPointLimitApply(team) && preview.cost > benchSinglePlayerCostLimit)) reason = "個人の上限を超えています";
+    else if (doesMenuPointLimitApply(team) && used > limit) reason = "合計で" + (used - limit) + "P超過しています";
+    form.querySelector(".roster-validation").textContent = reason;
+    form.querySelector(".original-apply").disabled = Boolean(reason);
+  }
+
+  for (const team of teamIds) {
+    const pane = paneFor(team);
+    const tools = pane.querySelector(".roster-tools");
+    tools.addEventListener("click", event => {
+      const button = event.target.closest("button[data-view]");
+      if (button) setRosterView(pane, button.dataset.view);
+    });
+    tools.addEventListener("change", event => {
+      const [key, hand] = event.target.value.split("-");
+      sortPlayerChooserBy(key, { team, hand });
+    });
+  }
+
   function opened(team, card) {
     if (!active()) return;
     const player = playerFor(team);
     const { title, pane } = getChooserElements(team);
-    title.textContent = [byId(team + "Owner").textContent, teamLabel(team), getMenuRoleLabel(card.dataset.role)].join("　");
-    pane.scrollTop = 0;
+    const role = card.dataset.role;
+    const bench = benchRoles.includes(role);
+    title.textContent = "選手一覧";
+    pane.querySelector(".roster-owner").textContent = byId(team + "Owner").textContent;
+    pane.querySelector(".roster-team").textContent = teamLabel(team);
+    pane.querySelector(".roster-role").textContent = getMenuRoleLabel(role);
+    pane.querySelector(".roster-current strong").textContent = card.querySelector(".lineup-name").textContent;
+    pane.querySelector(".roster-cost").textContent = card.querySelector(".lineup-meta > span:last-of-type").textContent;
+    pane.querySelector(".roster-points span").textContent = bench ? "控え野手" : "チーム合計";
+    const total = byId(team + (bench ? "Fielder" : "Pitcher") + "PointStatus");
+    pane.querySelector(".roster-points strong").textContent = total.textContent;
+    pane.querySelector(".roster-points").classList.toggle("over-limit", total.classList.contains("over-limit"));
     pointTo(card, player);
-    if (usingPad) {
-      const target = pane.querySelector(".chooser-option.selected:not(:disabled)") ||
-        pane.querySelector(".chooser-option:not(:disabled)") || pane.querySelector(".chooser-header button");
+    if (usingPad || document.activeElement.matches(":focus-visible")) {
+      const target = pane.querySelector(".chooser-option.selected:enabled") ||
+        pane.querySelector(".chooser-option:enabled") || pane.querySelector(".chooser-header button");
       focusChoice(target, player);
-    } else if (document.activeElement.matches(":focus-visible")) {
-      pane.querySelector(".chooser-header button").focus({ preventScroll: true });
+      if (!usingPad) target.focus({ preventScroll: true });
     }
   }
 
@@ -148,7 +236,7 @@ lineupUI = (() => {
     for (const side of team ? [team] : teamIds) {
       if (!isOpen(side)) continue;
       const player = playerFor(side);
-      const card = cursors[player].card;
+      const card = getLineupCard(side, chooserSortStates[side].role) || cursors[player].card;
       if (card.dataset.team === side) pointTo(card, player);
       if (paneFor(side).contains(document.activeElement)) card.focus({ preventScroll: true });
     }
@@ -198,8 +286,11 @@ lineupUI = (() => {
 
   // 一覧では、列数が画面幅で変わるため、実際の描画位置で行をまとめる。
   function chooserRows(pane) {
-    const rows = [[pane.querySelector(".chooser-header button")]];
-    const controls = [...pane.querySelectorAll(".chooser-options :is(button:enabled,select,input:not([readonly]))")];
+    // スクロールして画面外に出たカードも、固定の操作欄より後に並べる。
+    const visible = selector => [...pane.querySelectorAll(selector)].filter(el => el.getClientRects().length);
+    const rows = [[pane.querySelector(".chooser-header button")],
+      visible(".roster-tools :is(button:enabled,select:enabled)")];
+    const controls = visible(".chooser-options :is(button:enabled,select,input:not([readonly]))");
     const y = el => {
       const rect = el.getBoundingClientRect();
       return rect.top + rect.height / 2;
@@ -207,7 +298,7 @@ lineupUI = (() => {
     controls.sort((a, b) => y(a) - y(b));
     for (const control of controls) {
       const row = rows.at(-1);
-      if (rows.length === 1 || Math.abs(y(row[0]) - y(control)) > 7) rows.push([control]);
+      if (rows.length === 2 || Math.abs(y(row[0]) - y(control)) > 7) rows.push([control]);
       else row.push(control);
     }
     for (const row of rows) row.sort((a, b) => center(a) - center(b));
@@ -243,7 +334,7 @@ lineupUI = (() => {
       target = row[row.indexOf(current) + (direction === "left" ? -1 : 1)];
     }
     if (!target) return;
-    const side = target.closest(".lineup-team")?.dataset.team;
+    const side = target.closest(".lineup-team")?.dataset.team || target.closest(".chooser-pane")?.dataset.chooserTeam;
     if (keyboard && side) player = playerFor(side);
     focusChoice(target, player);
     if (keyboard) target.focus({ preventScroll: true });
@@ -324,5 +415,5 @@ lineupUI = (() => {
     return true;
   }
 
-  return { screen, refresh, changed, orderChanged, key, movePad, pressPad, opened, closing, usesCardCursor: active };
+  return { screen, refresh, changed, orderChanged, key, movePad, pressPad, opened, closing, rosterUpdated, previewOriginal, usesCardCursor: active };
 })();

@@ -69,6 +69,7 @@ const practicePitcherSelect = byId("practicePitcherSelect");
 const homeRunDerbyPlayerCountSelect = byId("homeRunDerbyPlayerCountSelect");
 const homeRunDerbyAwayBatterSelect = byId("homeRunDerbyAwayBatterSelect");
 const homeRunDerbyHomeBatterSelect = byId("homeRunDerbyHomeBatterSelect");
+let duelMotion = null; // 投打の描画専用。素材が未準備なら従来の描画を使用。
 let lineupUI = null; // 選手選択画面の操作と表示は lineup.js が担当。
 const menuPlayerCards = Array.from(document.querySelectorAll(".menu-player-card"));
 const awayBatterSSName = byId("awayBatterSSName");
@@ -3958,25 +3959,20 @@ function getChooserDefenseClass(player, key) {
 }
 
 function chooserStatRow(label, value, sortKey, options = {}) {
-  const className = [options.className, sortKey ? "sortable-stat" : "", chooserSortState.key === sortKey ? "sort-active" : ""]
-    .filter(Boolean)
-    .join(" ");
-  return statRow(label, value, { ...options, sortKey, className });
-}
-
-function chooserSpeedRow(label, value, sortKey) {
-  return speedRow(label, value, { sortKey, className: chooserSortState.key === sortKey ? "sortable-stat sort-active" : "sortable-stat" });
-}
-
-function chooserStaminaStatRow(value, sortKey) {
-  return staminaStatRow(value, { sortKey, className: chooserSortState.key === sortKey ? "sortable-stat sort-active" : "sortable-stat" });
+  const active = chooserSortState.key === sortKey ? " sort-active" : "";
+  const rating = clamp(Number(value) || 0, 0, 10);
+  const tone = value > 10 ? "elite" : rating >= 8 ? "high" : rating >= 5 ? "mid" : "low";
+  return `<div class="stat-row sortable-stat ${options.className || ""}${active}" data-sort-key="${sortKey}" data-tone="${tone}">
+    <span class="stat-name">${label}</span><span class="stat-value">${escapeHtml(value)}</span>
+    <span class="ability-bar" aria-hidden="true"><span class="ability-bar-fill" style="width:${rating * 10}%"></span></span>
+  </div>`;
 }
 
 function getChooserPlayerStats(player, kind, role = null) {
   if (kind === "pitcher") {
     return [
-      chooserSpeedRow("球速", player.fastKmh, "fastKmh"),
-      chooserStaminaStatRow(player.stamina ?? 6, "stamina"),
+      speedRow("球速", player.fastKmh, { sortKey: "fastKmh", className: "sortable-stat" }),
+      chooserStatRow("スタミナ", player.stamina ?? 6, "stamina", { className: "stamina-stat-row" }),
       pitchCross(player, true),
       chooserStatRow("制球", player.control, "control"),
       chooserStatRow("球威", player.stuff, "stuff"),
@@ -4074,6 +4070,7 @@ function renderOriginalBatterCreator(team, role, kind) {
           <em class="original-cost-badge">${stepper("cost", player.cost, 1, 10, "original-cost-stepper")}P</em>
         </span>
       </strong>
+      <span class="roster-validation" role="status"></span>
       <button type="submit" class="original-apply">決定</button>
       <div class="chooser-card-stats compact-stats original-card-stats">
         ${statInput("power", "パワー", player.power)}
@@ -4122,12 +4119,13 @@ function updateOriginalBatterCreatorState(form) {
     if (bar) bar.style.width = `${clamp(Number(input.value || 1) / 12, 0, 1) * 100}%`;
   });
   form.classList.toggle("original-over-budget", remaining < 0);
+  lineupUI?.previewOriginal(form, preview, remaining);
   return { preview, total, budget, remaining };
 }
 
 function submitOriginalBatterCreator(form) {
   const state = updateOriginalBatterCreatorState(form);
-  if (!state || state.remaining < 0) return;
+  if (!state || state.remaining < 0 || form.querySelector(".original-apply")?.disabled) return;
   const team = form.dataset?.team || form.getAttribute?.("data-team") || "away";
   const role = form.dataset?.role || form.getAttribute?.("data-role") || "";
   const kind = form.dataset?.kind || form.getAttribute?.("data-kind") || "batter";
@@ -4144,15 +4142,16 @@ function submitOriginalBatterCreator(form) {
 }
 
 function renderChooserOption(player, team, role, kind) {
-  const unavailable = isMenuPlayerUnavailable(team, role, kind, player.id);
+  const unavailable = menuPlayerRestriction(team, role, kind, player.id);
   const selectedClass = player.id === menuSelection[team][role] ? " selected" : "";
   const unavailableClass = unavailable ? " unavailable" : "";
   const side = kind === "pitcher" ? handLabel(player.throws) : handLabel(player.bats);
   const currentSort = chooserSortStates[team] || chooserSortState;
   return `
     <button class="chooser-option${selectedClass}${unavailableClass}" type="button" data-team="${escapeHtml(team)}" data-role="${escapeHtml(role)}" data-player-id="${escapeHtml(player.id)}" data-kind="${escapeHtml(kind)}" ${unavailable ? "disabled" : ""}>
-      <strong class="chooser-player-title"><span><span class="choice-name">${escapeHtml(player.name)}</span> <span class="chooser-hand-sort sortable-stat${currentSort.key === "hand" && currentSort.hand === (kind === "pitcher" ? player.throws : player.bats) ? " sort-active" : ""}" data-sort-key="hand" data-sort-hand="${escapeHtml(kind === "pitcher" ? player.throws : player.bats)}">${escapeHtml(side)}</span></span><em class="sortable-stat${currentSort.key === "cost" ? " sort-active" : ""}" data-sort-key="cost">${player.cost ?? 5}P</em></strong>
+      <strong class="chooser-player-title"><span><span class="choice-name" style="--length:${Math.max(1, player.name.length)}">${escapeHtml(player.name)}</span> <span class="chooser-hand-sort sortable-stat${currentSort.key === "hand" && currentSort.hand === (kind === "pitcher" ? player.throws : player.bats) ? " sort-active" : ""}" data-sort-key="hand" data-sort-hand="${escapeHtml(kind === "pitcher" ? player.throws : player.bats)}">${escapeHtml(side)}</span></span><em class="sortable-stat${currentSort.key === "cost" ? " sort-active" : ""}" data-sort-key="cost">${player.cost ?? 5}P</em></strong>
       <div class="chooser-card-stats compact-stats">${getChooserPlayerStats(player, kind, role)}</div>
+      ${unavailable ? `<span class="roster-reason">${unavailable}</span>` : ""}
     </button>
   `;
 }
@@ -4211,11 +4210,14 @@ function renderPlayerChooserOptions(team = chooserSortState.team) {
   const elements = getChooserElements(team);
   if (!elements.options || !team || !role || !kind) return;
   const list = getChooserPlayerList(kind);
+  const draft = elements.options.querySelector?.(".original-player-creator");
   elements.options.innerHTML = [
     benchRoles.includes(role) ? renderEmptyBenchChooserOption(team, role, kind) : "",
     renderOriginalBatterCreator(team, role, kind),
     ...list.map((player) => renderChooserOption(player, team, role, kind))
   ].join("");
+  if (draft?.dataset?.role === role) elements.options.querySelector(".original-player-creator")?.replaceWith(draft);
+  lineupUI?.rosterUpdated(team);
 }
 
 function getChooserSortValue(player, key) {
@@ -4264,20 +4266,26 @@ function sortPlayerChooserBy(key, options = {}) {
   renderPlayerChooserOptions(team);
 }
 
-function isMenuPlayerUnavailable(team, role, kind, playerId) {
+function menuPlayerRestriction(team, role, kind, playerId) {
   const selection = menuSelection[team];
-  if (!playerId && benchRoles.includes(role)) return false;
-  if (playerId === selection[role]) return false;
-  if (kind !== "pitcher" && kind !== "batter" && kind !== "catcher" && kind !== "hitter") return false;
-  if (!isMenuPlayerAllowedByPreset(team, playerId)) return true;
-  if (isMenuPlayerOverPresetCost(team, kind, playerId)) return true;
+  if ((!playerId && benchRoles.includes(role)) || playerId === selection[role]) return "";
+  if (!["pitcher", "batter", "catcher", "hitter"].includes(kind)) return "";
+  if (!isMenuPlayerAllowedByPreset(team, playerId)) return "チーム対象外";
+  if (isMenuPlayerOverPresetCost(team, kind, playerId)) return "個人上限超過";
   const duplicateRoles = kind === "pitcher" ? pitcherRoles : [...batterRoles, ...benchRoles];
-  if (duplicateRoles.some((otherRole) => otherRole !== role && selection[otherRole] === playerId)) return true;
+  if (duplicateRoles.some(other => other !== role && selection[other] === playerId)) return "他の枠で起用中";
+  if (!doesMenuPointLimitApply(team)) return "";
   if (benchRoles.includes(role)) {
-    return doesMenuPointLimitApply(team)
-      && (isBenchSinglePlayerCostOverLimit(team, playerId) || getMenuBenchCostWithCandidate(team, role, playerId) > benchCostLimit);
+    if (isBenchSinglePlayerCostOverLimit(team, playerId)) return "個人上限超過";
+    if (getMenuBenchCostWithCandidate(team, role, playerId) > benchCostLimit) return "控え上限超過";
+  } else if (getMenuTeamCostWithCandidate(team, role, kind, playerId) > teamPointLimit) {
+    return "合計上限超過";
   }
-  return doesMenuPointLimitApply(team) && getMenuTeamCostWithCandidate(team, role, kind, playerId) > teamPointLimit;
+  return "";
+}
+
+function isMenuPlayerUnavailable(team, role, kind, playerId) {
+  return Boolean(menuPlayerRestriction(team, role, kind, playerId));
 }
 
 function closePlayerChooser(team = null) {
@@ -4380,7 +4388,7 @@ function resetMenuTeam(team) {
   if (isMenuTeamLocked(team)) {
     applyTeamPresetMenuSelection(team, getSelectedTeamPresetId(team));
     activeLineupOrderPicker = null;
-    closePlayerChooser();
+    closePlayerChooser(team);
     updateMenuAbilityPanels();
     return;
   }
@@ -4389,7 +4397,7 @@ function resetMenuTeam(team) {
   });
   menuSelection[team][lineupOrderKey] = [...batterRoles];
   activeLineupOrderPicker = null;
-  closePlayerChooser();
+  closePlayerChooser(team);
   updateMenuAbilityPanels();
 }
 
@@ -4397,7 +4405,7 @@ function autoFillMenuTeam(team) {
   if (!menuSelection[team]) return;
   applyTeamPresetMenuSelection(team, getSelectedTeamPresetId(team));
   activeLineupOrderPicker = null;
-  closePlayerChooser();
+  closePlayerChooser(team);
   updateMenuAbilityPanels();
 }
 
@@ -4718,6 +4726,7 @@ function showMenu() {
 }
 
 function setMatchup() {
+  duelMotion?.reset();
   if (isHomeRunDerbyMode()) {
     activeBatter = findById(getAllHitters(), homeRunDerbyState.batters?.[battingTeam] || homeRunDerbyBatterIds[battingTeam]);
     activePitcher = createMatchPitcher(findById(getPracticePitchers(), "battingpractice"));
@@ -5167,6 +5176,7 @@ function setPitcherReady() {
 }
 
 function resetBall() {
+  duelMotion?.reset();
   pitcherReady = false;
   computerStealPlan = null;
   pickoffMode = false;
@@ -5362,6 +5372,7 @@ function startPitch(typeKey, options = {}) {
   currentPitchSpeedKmh = null;
   isPitching = true;
   pitcher.windupTime = now;
+  duelMotion?.reset();
   pendingPitch = { releaseTime: now + pitchWindupDuration, typeKey, startX, startY, targetX, targetY, framesToPlate, speedKmh, controlMissType: controlMiss.type, staminaMistake, pitchAbilityMultiplier, courseDirection: course.direction || 0 };
   autoPitchTimer = Number.POSITIVE_INFINITY;
   if (isBuntButtonHeld()) startBuntStance(now);
@@ -5604,6 +5615,7 @@ function releasePendingPitch() {
   ball.crossedPlate = false;
   ball.touchedPlate = isBallTouchingHomePlate();
   ball.pitchStartTime = pendingPitch.releaseTime;
+  duelMotion?.release(pendingPitch);
   ball.plateTime = pendingPitch.releaseTime + pendingPitch.framesToPlate * (1000 / 60);
   ball.trail = [];
   currentPitchSpeedKmh = pendingPitch.speedKmh;
@@ -6218,6 +6230,7 @@ function startSwing(now = performance.now(), type = "strong") {
   if (now < swingState.cooldownUntil || swingState.isSwinging) return;
   swingState.isSwinging = true;
   swingState.startTime = now;
+  duelMotion?.swing(now, type);
   swingState.cooldownUntil = now + 430;
   swingState.didSwingThisPitch = true;
   swingState.madeContact = false;
@@ -6923,6 +6936,7 @@ function openPauseMenu(team) {
 function closePauseMenu() {
   if (pauseMenuState.active && Number.isFinite(pauseMenuState.startedAt)) {
     const pausedFor = Math.max(0, performance.now() - pauseMenuState.startedAt);
+    duelMotion?.resume(pausedFor);
     if (Number.isFinite(autoPitchTimer)) autoPitchTimer += pausedFor;
     if (Number.isFinite(computerStealPlan?.earlyStartAt)) computerStealPlan.earlyStartAt += pausedFor;
     if (inputLockedUntil > pauseMenuState.startedAt) inputLockedUntil += pausedFor;
@@ -8194,6 +8208,7 @@ function checkSwingContact() {
   if (!contact.isContact) return;
 
   swingState.madeContact = true;
+  duelMotion?.contact(contact, bestHit.swingProgress);
   playSound("hit");
   const result = promoteLiftedContactResult(decideHitResult(contact));
   showBattingFeedback(contact, result);
@@ -10174,6 +10189,7 @@ function makeRoutineFlyResult(power) {
 }
 
 function finishPitch(label, kind, power = 0, timeDiff = 0, hitDirection = null, battedProfile = null) {
+  duelMotion?.finish();
   pitcherReady = false;
   computerStealPlan = null;
   if ((kind === "ball" || kind === "hbp") && swingState.didSwingThisPitch && !swingState.madeContact) {
@@ -18140,8 +18156,10 @@ function draw() {
   if (stealState.active) drawCloseBasePlay(stealState.runner, stealState.targetBase, stealState.throw,
     (performance.now() - stealState.startTime) / 1000, stealState.decision ? (stealState.decision.out ? "アウト" : "セーフ") : "");
   drawHbpHitBox();
-  drawBallTrail();
-  drawBall();
+  if (ball.active) {
+    drawBallTrail();
+    drawBall();
+  }
   drawSwingEffect();
   drawPitchSpeedDisplay();
   drawHud();
@@ -20747,6 +20765,7 @@ function drawDefenseView() {
   drawDefenseFielders();
   drawDefenseBaseRunners();
   drawBatterRunner();
+  duelMotion?.impact();
   if (!isInfieldOverviewActive()) drawBallTrail();
   drawBall();
   drawDefenseCatchEffect();
@@ -22699,7 +22718,9 @@ function drawBatterRunner() {
   if (isBatterRunnerOutOnCompletedForce()) return;
   const elapsed = (performance.now() - defenseState.startTime) / 1000;
   const runProgress = clamp((elapsed - (runner.routeStartTime ?? 0)) / Math.max(0.001, runner.routeDuration ?? runner.arrivalTime), 0, 1);
-  drawMiniRunner(runner.x, runner.y, runProgress, { jersey: "#d84e5f", cap: "#bf4331", facing: getRunnerFacingDirection(runner), slide: runner.targetBase !== "first" });
+  if (!duelMotion?.runner(runner)) {
+    drawMiniRunner(runner.x, runner.y, runProgress, { jersey: "#d84e5f", cap: "#bf4331", facing: getRunnerFacingDirection(runner), slide: runner.targetBase !== "first" });
+  }
   if (isPinchHitBoostActive(activeBatter) && runner.id === activeBatter?.id) {
     drawTemporaryBoostAura(runner.x, runner.y - 22, {
       radiusX: 31,
@@ -23285,6 +23306,7 @@ function drawGoodContactZone() {
 
 function drawPitcher() {
   const team = fieldingTeam();
+  if (duelMotion?.pitch(team)) return;
   const spriteSet = pitcherSpriteSets[team];
   if (spriteSet.image.complete && spriteSet.image.naturalWidth > 0) {
     drawPitcherSprite(team);
@@ -23399,9 +23421,11 @@ function drawPitcherSprite(team) {
   } else if (isPitching) {
     frame = frames.release;
   }
-  const drawHeight = frame === frames.release ? 132 : 148;
+  // Align the waiting sprite with the loaded set pose and keep the cap on screen.
+  const waiting = spriteImage === pitcherWaitingSprite;
+  const drawHeight = waiting ? 140 : frame === frames.release ? 132 : 148;
   const drawWidth = drawHeight * (frame.sw / frame.sh);
-  const footY = pitcher.y + 64;
+  const footY = pitcher.y + (waiting ? 72 : 64);
   if (getCurrentStadium().id === "fireworks") {
     drawFireworksContactShadow(pitcher.x, footY - 3, frame === frames.release ? 37 : 28);
   }
@@ -23422,8 +23446,9 @@ function drawPitcherSprite(team) {
 }
 
 function drawBatter() {
+  if (duelMotion?.bat(battingTeam)) return;
   const spriteSet = batterSpriteSets[battingTeam];
-  const pose = getBatterPoseLayers()[0].pose;
+  const pose = getFallbackBatterPose();
   const image = getBatterPoseImage(spriteSet, pose);
   if (image.complete && image.naturalWidth > 0) {
     drawBatterSprite(battingTeam);
@@ -23538,7 +23563,7 @@ function drawHbpHitBox() {
 function drawBatterSprite(team) {
   const spriteSet = batterSpriteSets[team];
   const frames = spriteSet.frames;
-  const layers = getBatterPoseLayers();
+  const pose = getFallbackBatterPose();
   if (getCurrentStadium().id === "fireworks") {
     drawFireworksContactShadow(batter.x, batter.y + 53, 64);
   }
@@ -23547,64 +23572,34 @@ function drawBatterSprite(team) {
     ctx.translate(batter.x * 2, 0);
     ctx.scale(-1, 1);
   }
-  const expandedLayers = layers.flatMap(expandBatterPoseLayer);
+  const image = getBatterPoseImage(spriteSet, pose);
+  const frame = frames[pose];
+  const drawHeight = getBatterDrawHeight(pose);
+  const drawWidth = drawHeight * (frame.sw / frame.sh);
+  const drawX = getBatterDrawX(pose, drawWidth);
+  const drawY = batter.y + 58 - drawHeight;
   if (isPinchHitBoostActive(activeBatter)) {
-    expandedLayers.forEach((layer) => {
-      const image = getBatterPoseImage(spriteSet, layer.pose);
-      const frame = frames[layer.pose];
-      const drawHeight = getBatterDrawHeight(layer.pose);
-      const drawWidth = drawHeight * (frame.sw / frame.sh);
-      const drawX = getBatterDrawX(layer.pose, drawWidth);
-      const drawY = batter.y + 58 - drawHeight;
-      drawSpriteBodyAura(image, frame, drawX, drawY, drawWidth, drawHeight, layer.alpha);
-    });
+    drawSpriteBodyAura(image, frame, drawX, drawY, drawWidth, drawHeight);
   }
-  expandedLayers.forEach((layer) => {
-    const image = getBatterPoseImage(spriteSet, layer.pose);
-    const frame = frames[layer.pose];
-    const drawHeight = getBatterDrawHeight(layer.pose);
-    const drawWidth = drawHeight * (frame.sw / frame.sh);
-    const drawX = getBatterDrawX(layer.pose, drawWidth);
-    const drawY = batter.y + 58 - drawHeight;
-    ctx.globalAlpha = layer.alpha;
-    ctx.drawImage(image, frame.sx, frame.sy, frame.sw, frame.sh, drawX, drawY, drawWidth, drawHeight);
-  });
-  ctx.globalAlpha = 1;
+  ctx.drawImage(image, frame.sx, frame.sy, frame.sw, frame.sh, drawX, drawY, drawWidth, drawHeight);
   ctx.restore();
   if (isPinchHitBoostActive(activeBatter)) {
     drawTemporaryBoostFloatingLabel(batter.x, batter.y - 90, getPinchHitBoostLabel(activeBatter, "power"));
   }
 }
 
-function getBatterPoseLayers() {
-  if (hbpPose.active) return [{ pose: "hbp", alpha: 1 }];
-  if (isBuntStanceActive()) return [{ pose: "swing", alpha: 1 }];
-  if (!swingState.isSwinging) return [{ pose: "stance", alpha: 1 }];
-  const elapsed = performance.now() - swingState.startTime;
-  if (elapsed < 200) return [{ pose: "stance", alpha: 1 }];
-  if (elapsed < 350) return blendPose("swingStart", "swing", (elapsed - 200) / 150);
-  if (elapsed < 430) return [{ pose: "swing", alpha: 1 }];
-  if (elapsed < swingState.duration) return blendPose("swing", "follow", (elapsed - 430) / (swingState.duration - 430));
-  return [{ pose: "follow", alpha: 1 }];
-}
-
-function expandBatterPoseLayer(layer) {
-  if (layer.pose !== "swingStart") return [layer];
-  return [{ pose: "stance", alpha: layer.alpha }];
+function getFallbackBatterPose() {
+  if (hbpPose.active) return "hbp";
+  if (isBuntStanceActive()) return "swing";
+  const progress = getBatSwingProgress();
+  if (progress < .4) return "stance";
+  return progress <= maxRegularSwingContactProgress ? "swing" : "follow";
 }
 
 function getBatterPoseImage(spriteSet, pose) {
   if (pose === "hbp") return spriteSet.hbpImage;
   if (pose === "follow") return spriteSet.followImage;
   return spriteSet.image;
-}
-
-function blendPose(fromPose, toPose, amount) {
-  const alpha = clamp(amount, 0, 1);
-  return [
-    { pose: fromPose, alpha: 1 - alpha },
-    { pose: toPose, alpha }
-  ];
 }
 
 function getBatterDrawHeight(pose) {
@@ -24123,6 +24118,7 @@ function getParabolicArcHeight(t, maxHeight) {
 function drawSwingEffect() {
   if (!swingState.isSwinging) return;
   if (isBuntStanceActive()) return;
+  if (duelMotion?.hasBat()) return;
   drawBatDebugPath();
   const progress = getSwingProgress();
   ctx.strokeStyle = `rgba(255, 242, 168, ${1 - progress * 0.7})`;
@@ -25524,8 +25520,13 @@ function getChooserEventTeam(event) {
   return event.target.closest("[data-chooser-team]")?.dataset?.chooserTeam || event.target.closest("[data-team]")?.dataset?.team || chooserSortState.team || "away";
 }
 
+// Keep the stat double-click shortcut. A single tap or a click on the name
+// chooses immediately, and each side has an independent double-click timer.
+const chooserClickTimers = new WeakMap();
+
 function handleChooserOptionsClick(event) {
-  if (event.target.closest("[data-sort-key]")) return;
+  const pane = event.currentTarget;
+  clearTimeout(chooserClickTimers.get(pane));
   const originalForm = event.target.closest(".original-player-creator");
   if (originalForm) {
     const stepButton = event.target.closest("[data-original-step-field]");
@@ -25541,15 +25542,16 @@ function handleChooserOptionsClick(event) {
       }
       return;
     }
-    const costBadge = event.target.closest(".original-cost-badge");
-    if (costBadge) return;
-    if (event.target.closest("input, select, button")) return;
-    event.preventDefault();
-    submitOriginalBatterCreator(originalForm);
     return;
   }
   const option = event.target.closest(".chooser-option");
   if (!option || option.disabled) return;
+  if (event.pointerType === "mouse" && event.target.closest("[data-sort-key]")) {
+    if (event.detail === 1) chooserClickTimers.set(pane, setTimeout(() => {
+      if (option.isConnected && option.getClientRects().length) selectMenuPlayer(option);
+    }, 340));
+    return;
+  }
   selectMenuPlayer(option);
 }
 
