@@ -69,6 +69,7 @@ const practicePitcherSelect = byId("practicePitcherSelect");
 const homeRunDerbyPlayerCountSelect = byId("homeRunDerbyPlayerCountSelect");
 const homeRunDerbyAwayBatterSelect = byId("homeRunDerbyAwayBatterSelect");
 const homeRunDerbyHomeBatterSelect = byId("homeRunDerbyHomeBatterSelect");
+let fieldScene = null; // 守備・走塁の表示専用。試合の判定には使わない。
 let duelMotion = null; // 投打の描画専用。素材が未準備なら従来の描画を使用。
 let lineupUI = null; // 選手選択画面の操作と表示は lineup.js が担当。
 const menuPlayerCards = Array.from(document.querySelectorAll(".menu-player-card"));
@@ -20749,6 +20750,7 @@ function drawDefenseView() {
   }
 
   if (!isInfieldOverviewActive()) drawDefenseTarget();
+  fieldScene?.begin(isStealOverviewActive() ? stealState : defenseState, camera);
   if (isStealOverviewActive()) {
     drawStealOverviewActors();
     ctx.restore();
@@ -20765,8 +20767,9 @@ function drawDefenseView() {
   drawDefenseFielders();
   drawDefenseBaseRunners();
   drawBatterRunner();
+  fieldScene?.flush();
   duelMotion?.impact();
-  if (!isInfieldOverviewActive()) drawBallTrail();
+  if (!isInfieldOverviewActive() && !fieldScene?.attached()) drawBallTrail();
   drawBall();
   drawDefenseCatchEffect();
   drawDefenseLandingMissEffect();
@@ -21225,6 +21228,7 @@ function drawDefenseCatchEffect() {
   );
   const elapsedSeconds = (performance.now() - defenseState.startTime) / 1000;
   const age = elapsedSeconds - fieldingTime;
+  if (defenseState.throw && elapsedSeconds >= defenseState.throw.startTime) return;
   const noBounceCatch = isNoBounceDefenseCatch(outcome, defenseState.battedBall);
   const duration = noBounceCatch ? 0.46 : 0.58;
   if (age < 0 || age > duration) return;
@@ -21234,6 +21238,7 @@ function drawDefenseCatchEffect() {
   const alpha = Math.pow(1 - progress, 1.35);
   const holder = defenseState.chosenFielder && getDefenseFielderDrawPosition(defenseState.chosenFielder);
   const catchMotion = holder && getDefenseCatchMotion(holder.x, holder.y, elapsedSeconds);
+  const contact = fieldScene?.contact() || catchMotion?.gloveWorld;
   if (noBounceCatch && catchVisual?.catchRadius > 0) {
     const circleAlpha = clamp(1 - age / 0.18, 0, 1);
     if (circleAlpha > 0) {
@@ -21247,10 +21252,10 @@ function drawDefenseCatchEffect() {
     }
   }
   if (!noBounceCatch) {
-    drawSimpleDefensePickupEffect(catchMotion?.gloveWorld || point, progress, alpha);
+    drawSimpleDefensePickupEffect(contact || point, progress, alpha);
     return;
   }
-  const effectPoint = catchMotion?.gloveWorld || {
+  const effectPoint = contact || {
     x: catchVisual?.toX ?? point.x,
     y: catchVisual?.toY ?? point.y - 32
   };
@@ -21423,6 +21428,10 @@ function drawFieldingErrorEffect() {
   const x = point.x + shakeX;
   const y = point.y + shakeY;
   ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(.63, .63);
+  ctx.translate(-x, -y);
+  ctx.globalAlpha *= 0.68;
   ctx.lineCap = "round";
   ctx.globalCompositeOperation = "lighter";
   ctx.strokeStyle = `rgba(255, 70, 78, ${0.98 * alpha})`;
@@ -21460,11 +21469,11 @@ function drawFieldingErrorEffect() {
   ctx.strokeStyle = `rgba(72, 12, 22, ${0.92 * alpha})`;
   ctx.lineWidth = 6;
   ctx.fillStyle = `rgba(255, 255, 255, ${0.98 * alpha})`;
-  ctx.font = "bold 26px sans-serif";
+  ctx.font = "bold 32px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.strokeText("エラー!", x, y - 76 - progress * 26);
-  ctx.fillText("エラー!", x, y - 76 - progress * 26);
+  ctx.strokeText("エラー!", x + 116, y - 72 - progress * 26);
+  ctx.fillText("エラー!", x + 116, y - 72 - progress * 26);
   ctx.restore();
 }
 
@@ -21938,59 +21947,7 @@ function isStealOverviewActive() {
 }
 
 function drawStealOverviewActors() {
-  const elapsed = (performance.now() - stealState.startTime) / 1000;
-  const toss = stealState.throw;
-  const home = defenseField.bases.home;
-  const received = toss && elapsed >= toss.endTime;
-  const released = toss && elapsed >= toss.startTime;
-  const target = toss ? toss.to : home;
-  const runner = stealState.runner;
-  const scale = getInfieldOverviewCamera().scale;
-  const drawHolder = (point, role, pose) => {
-    drawDefenseFielder(point.x + 64, point.y - 31, role, role === "CA" ? "捕手" : "受け手", false, 0, pose);
-    const length = Math.max(1, Math.hypot(pose?.dx || 0, pose?.dy || 0));
-    const reach = pose ? 25 + 28 * pose.amount : 0;
-    return { x: point.x + 64 + (pose ? pose.dx / length * reach : -33) * 0.96 * 1.28,
-      y: point.y - 31 + (pose ? 9 + pose.dy / length * reach : 25) * 0.96 * 1.28 };
-  };
-  const catchAge = (performance.now() - stealState.catcherCaughtAt) / 1000;
-  const homeTag = toss?.targetBase === "home" && received && stealState.decision?.out;
-  const catcherPose = homeTag
-    ? { kind: "catch", dx: runner.x - home.x - 64, dy: runner.y - home.y + 15,
-        amount: clamp((performance.now() - stealState.decision.startedAt) / 240, 0, 1) }
-    : toss && elapsed > toss.startTime - 0.3 && elapsed < toss.startTime + 0.24
-    ? { kind: "throw", dx: target.x - home.x, dy: target.y - home.y, amount: clamp((elapsed - toss.startTime + 0.3) / 0.54, 0, 1) }
-    : catchAge < 0.3 ? { kind: "catch", dx: -64, dy: -80, amount: 1 - catchAge } : null;
-  let ballPoint = drawHolder(home, "CA", catcherPose);
-  if (toss && toss.targetBase !== "home") {
-    const touch = received && toss.targetBase === stealState.targetBase
-      && (stealState.decision?.out || elapsed >= toss.tagTime - 0.25);
-    const pose = touch
-      ? { kind: "catch", dx: runner.x - target.x - 64, dy: runner.y - target.y + 15,
-          amount: stealState.decision?.out
-            ? clamp((performance.now() - stealState.decision.startedAt) / 240, 0, 1)
-            : clamp((elapsed - (toss.tagTime - 0.25)) / 0.25, 0, 1) }
-      : elapsed >= toss.endTime - 0.4 ? { kind: "catch", dx: home.x - target.x, dy: home.y - target.y, amount: 0.85 } : null;
-    const glove = drawHolder(target, "SS", pose);
-    if (received) ballPoint = glove;
-  }
-  if (released && !received) {
-    const t = clamp((elapsed - toss.startTime) / toss.throwTime, 0, 1);
-    ballPoint = { x: lerp(toss.from.x, toss.to.x, t),
-      y: lerp(toss.from.y, toss.to.y, t) - Math.sin(t * Math.PI) * 34 };
-    ctx.strokeStyle = "#aee7ff"; ctx.lineWidth = 3 / scale;
-    ctx.setLineDash([12, 10]); drawLine(toss.from.x, toss.from.y, ballPoint.x, ballPoint.y); ctx.setLineDash([]);
-  }
-  for (const base of ["first", "second", "third"]) {
-    if (!bases[base] || base === stealState.startBase) continue;
-    const point = defenseField.bases[base];
-    drawMiniRunner(point.x, point.y, 1, { jersey: "#ffcf70", cap: "#c76c20" });
-  }
-  drawMiniRunner(runner.x, runner.y, clamp(elapsed / Math.max(0.001, stealState.arrivalTime), 0, 1),
-    { jersey: "#ffcf70", cap: "#c76c20", facing: getRunnerFacingDirection(runner), slide: true });
-  ctx.strokeStyle = "#163047"; ctx.lineWidth = 3 / scale;
-  ctx.beginPath(); ctx.arc(ballPoint.x, ballPoint.y, 9 / scale, 0, Math.PI * 2); ctx.stroke();
-  drawBaseballIcon(ballPoint.x, ballPoint.y, 6 / scale);
+  fieldScene?.stealOverview();
 }
 
 function drawStealOverviewHud() {
@@ -22020,9 +21977,10 @@ function drawStealOverviewHud() {
   const x = clamp(camera.x + focus.x * camera.scale, 110, canvas.width - 110);
   const y = clamp(camera.y + focus.y * camera.scale - 90, 165, canvas.height - 100);
   ctx.fillStyle = "rgba(18,32,42,0.94)";
-  roundRect(x - 100, y - 25, 200, 36, 8); ctx.fill();
+  const plate = fieldScene?.place(x, y - 7, 200, 36) || { x: x - 100, y: y - 25 };
+  roundRect(plate.x, plate.y, 200, 36, 8); ctx.fill();
   ctx.fillStyle = stealState.decision?.out ? "#ffcf70" : "#aee7ff";
-  ctx.font = "bold 18px sans-serif"; ctx.fillText(label, x, y);
+  ctx.font = "bold 18px sans-serif"; ctx.fillText(label, plate.x + 100, plate.y + 25);
   ctx.restore();
 }
 
@@ -22037,24 +21995,27 @@ function addDefenseVisualEvent(label, point, color, duration = 700, delay = 0) {
 function drawInfieldPlayIndicators(camera, elapsed) {
   const now = performance.now();
   const project = p => ({ x: camera.x + p.x * camera.scale, y: camera.y + p.y * camera.scale });
-  const marker = (point, label, color, offset = 0) => {
+  const marker = (point, label, color, offset = 0, ring = true) => {
     if (!point || !Number.isFinite(point.x)) return;
     const p = project(point);
     ctx.strokeStyle = color; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 24, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    if (ring) {
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 8, 24, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
     const y = clamp(p.y - 48 + offset, 160, canvas.height - 28);
     const x = clamp(p.x, 75, canvas.width - 75);
     const width = ctx.measureText(label).width + 16;
     ctx.fillStyle = "rgba(18,32,42,0.92)";
-    roundRect(x - width / 2, y - 17, width, 24, 5); ctx.fill();
-    ctx.fillStyle = color; ctx.fillText(label, x, y);
+    const r = fieldScene?.place(x, y - 5, width, 24) || { x: x - width / 2, y: y - 17 };
+    roundRect(r.x, r.y, width, 24, 5); ctx.fill();
+    ctx.fillStyle = color; ctx.fillText(label, r.x + width / 2, r.y + 17);
   };
   if (hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed)) {
     const holder = defenseState.rundown || (defenseState.heldBallBase
       ? getDefenseBasePointByName(defenseState.heldBallBase)
       : defenseState.chosenFielder && getDefenseFielderDrawPosition(defenseState.chosenFielder));
-    marker(holder, "持球者", "#aee7ff", -35);
+    marker(holder, "持球者", "#aee7ff", -35, false);
   }
   const command = defenseState.defensePreview || (defenseState.fieldingCommand?.until > now ? defenseState.fieldingCommand : null);
   if (command) marker(getDefenseBasePointByName(command.base), "守備：" + command.label, "#aee7ff", 10);
@@ -22072,7 +22033,7 @@ function drawInfieldPlayIndicators(camera, elapsed) {
     }
   }
   for (const event of defenseState.visualEvents || []) {
-    if (now >= event.from && now < event.until) marker(event, event.label, event.color, -65);
+    if (now >= event.from && now < event.until) marker(event, event.label, event.color, -65, false);
   }
 }
 
@@ -22517,94 +22478,18 @@ function getDefenseCatchMotion(x, y, elapsed, overview = isInfieldOverviewActive
   return { style, amount, leanX, lift, drop, rotation, bodyScaleY, glove, gloveWorld };
 }
 
-function getFielderArmPose(x, y, isChosen = false) {
-  const elapsed = (performance.now() - defenseState.startTime) / 1000;
-  const tag = defenseState.tagPresentation;
-  if (tag && performance.now() < tag.until) {
-    const base = getDefenseBasePointByName(tag.base);
-    if (Math.hypot(x - base.x, y - base.y) < 2) {
-      return { kind: "catch", dx: tag.runner.x - x - 24, dy: tag.runner.y - y + 18,
-        amount: clamp((performance.now() - tag.startedAt) / 320, 0, 1) };
-    }
+function drawDefenseFielders() {
+  if (!defenseState.active) return;
+  fieldScene?.support();
+  for (const fielder of defenseState.fielders) {
+    const position = getDefenseFielderDrawPosition(fielder);
+    const chosen = fielder.role === defenseState.chosenFielder?.role;
+    drawDefenseFielder(position.x, position.y, fielder.role, fielder.name, chosen, fielder);
   }
-  const toss = defenseState.throw;
-  if (isChosen && (!toss || elapsed < toss.startTime)) {
-    const motion = getDefenseCatchMotion(x, y, elapsed);
-    if (motion?.amount > 0.01) return { kind: "catch", dx: ball.x - x, dy: ball.y - y, amount: motion.amount, motion };
-  }
-  if (toss) {
-    if (Math.hypot(x - toss.from.x, y - toss.from.y) < 65
-      && elapsed >= toss.startTime - 0.3 && elapsed <= toss.startTime + 0.24) {
-      return { kind: "throw", dx: toss.to.x - x, dy: toss.to.y - y,
-        amount: clamp((elapsed - toss.startTime + 0.3) / 0.54, 0, 1) };
-    }
-    if (Math.hypot(x - toss.to.x, y - toss.to.y) < 65
-      && elapsed >= toss.endTime - 0.4 && elapsed <= toss.endTime + 0.3) {
-      return { kind: "catch", dx: toss.from.x - x, dy: toss.from.y - y,
-        amount: 1 - clamp((elapsed - toss.endTime) / 0.3, 0, 1) * 0.7 };
-    }
-  }
-  if (isChosen) {
-    let motion = getDefenseCatchMotion(x, y, elapsed);
-    if (!motion && !defenseState.unifiedCircleCatchComplete && !defenseState.errorRecovery) {
-      const hit = defenseState.battedBall;
-      const fielder = defenseState.chosenFielder;
-      if (hit && fielder && !hit.fenceOver && !hit.wallHit) {
-        const radius = getFielderCatchRangeRadius(fielder, hit);
-        const distance = Math.hypot(ball.x - x, ball.y - y);
-        const height = getDefenseBallHeightAtPoint(0, elapsed);
-        if (distance < radius * 1.45 && height <= getLiveCircleCatchReachHeight() * 1.6) {
-          const amount = clamp((radius * 1.45 - distance) / Math.max(1, radius * 0.45), 0, 1);
-          motion = getDefenseCatchMotion(x, y, elapsed, isInfieldOverviewActive(), {
-            startTime: elapsed, point: { x, y }, fromX: ball.x, shadowY: ball.y,
-            fromY: ball.y - getDefenseBallVisualHeightOffset(height, hit), heightAtContact: height,
-            catchStyle: getDefenseCatchStyle(distance / Math.max(1, radius), height, !hit.isGrounder), amount
-          });
-        }
-      }
-    }
-    if (motion) return { kind: "catch", dx: ball.x - x, dy: ball.y - y, amount: motion.amount, motion };
-  }
-  const catchTime = defenseState.outcome?.fieldingTime ?? defenseState.battedBall?.ballTime;
-  if (isChosen && Number.isFinite(catchTime) && elapsed >= catchTime - 0.5 && elapsed <= catchTime + 0.25) {
-    return { kind: "catch", dx: ball.x - x, dy: ball.y - y - 30, amount: 1 };
-  }
-  return null;
 }
 
-function drawDefenseFielders() {
-  const toss = defenseState.throw;
-  if (toss && !defenseState.rundown) {
-    const pose = getFielderArmPose(toss.from.x, toss.from.y);
-    const hasThrower = defenseState.fielders?.some(fielder => {
-      const point = getDefenseFielderDrawPosition(fielder);
-      return Math.hypot(point.x - toss.from.x, point.y - toss.from.y) < 65;
-    });
-    if (pose?.kind === "throw" && !hasThrower) {
-      drawDefenseFielder(toss.from.x, toss.from.y, "SS", "送球", true, 0, pose);
-    }
-  }
-  const receiverBase = defenseState.throw?.targetBase || (!defenseState.rundown ? defenseState.heldBallBase : null);
-  if (receiverBase && !defenseState.rundown) {
-    const receiver = getDefenseBasePointByName(receiverBase);
-    drawDefenseFielder(receiver.x + (isInfieldOverviewActive() ? 64 : 0), receiver.y - (isInfieldOverviewActive() ? 31 : 0), "SS", "受け手", false, 0, getFielderArmPose(receiver.x, receiver.y));
-  }
-  if (defenseState.rundown) {
-    const carrier = defenseState.rundown;
-    drawDefenseFielder(carrier.x + (isInfieldOverviewActive() ? 64 : 0), carrier.y - (isInfieldOverviewActive() ? 31 : 0), "SS", "持球者", true,
-      carrier.moving ? (performance.now() / 1000) % 1 : 0, getFielderArmPose(carrier.x, carrier.y));
-  }
-  if (!defenseState.active) return;
-  const runProgress = clamp((performance.now() - defenseState.startTime) / defenseState.duration, 0, 1);
-  defenseState.fielders.forEach((fielder) => {
-    const isChosen = fielder.role === defenseState.chosenFielder.role;
-    const position = getDefenseFielderDrawPosition(fielder);
-    if (isInfieldOverviewActive()) {
-      const camera = getInfieldOverviewCamera();
-      if (camera.y + position.y * camera.scale < 160) return;
-    }
-    drawDefenseFielder(position.x, position.y, fielder.role, fielder.name, isChosen, runProgress, getFielderArmPose(position.x, position.y, isChosen));
-  });
+function drawDefenseFielder(x, y, role, name, chosen, fielder) {
+  fieldScene?.fielder(x, y, role, name, chosen, fielder);
 }
 
 function drawFielderCatchRanges() {
@@ -22714,13 +22599,9 @@ function drawThrowPath() {
 
 function drawBatterRunner() {
   const runner = defenseState.runner;
-  if (!runner || runner.isOut) return;
+  if (!runner || (runner.isOut && defenseState.tagPresentation?.runner !== runner)) return;
   if (isBatterRunnerOutOnCompletedForce()) return;
-  const elapsed = (performance.now() - defenseState.startTime) / 1000;
-  const runProgress = clamp((elapsed - (runner.routeStartTime ?? 0)) / Math.max(0.001, runner.routeDuration ?? runner.arrivalTime), 0, 1);
-  if (!duelMotion?.runner(runner)) {
-    drawMiniRunner(runner.x, runner.y, runProgress, { jersey: "#d84e5f", cap: "#bf4331", facing: getRunnerFacingDirection(runner), slide: runner.targetBase !== "first" });
-  }
+  fieldScene?.runner(runner, "batter");
   if (isPinchHitBoostActive(activeBatter) && runner.id === activeBatter?.id) {
     drawTemporaryBoostAura(runner.x, runner.y - 22, {
       radiusX: 31,
@@ -22752,23 +22633,15 @@ function drawCloseBasePlay(runner, targetBase, throwState, elapsed, result = "")
   ctx.textAlign = "left";
   ctx.fillText(`${getBaseLabel(targetBase)} 接触確認 ${result}`, 32, 199);
   drawBaseDiamond(202, 325, "", "#fff8df");
-  drawMiniRunner(player.x, player.y - 30, 1, { scale: 0.6 });
-  drawDefenseFielder(222, 295, "SS", "", false, 0);
   const caught = throwState && elapsed >= throwState.endTime;
+  const tag = tagProgress ?? (caught && !defenseState.active
+    ? clamp((elapsed - throwState.endTime) / Math.max(0.12, (throwState.tagTime ?? throwState.endTime + 0.12) - throwState.endTime), 0, 1)
+    : null);
+  fieldScene?.inset(runner, player, throwState, elapsed, tag, caught);
   if (throwState && !caught) {
     const t = clamp((elapsed - throwState.startTime) / throwState.throwTime, 0, 1);
     const point = project({ x: lerp(throwState.from.x, throwState.to.x, t), y: lerp(throwState.from.y, throwState.to.y, t) });
     drawBaseballIcon(point.x, point.y - 20, 6);
-  }
-  if (caught || presentation) {
-    const tag = tagProgress ?? (defenseState.active ? 0 : clamp((elapsed - throwState.endTime) / Math.max(0.12, (throwState.tagTime ?? throwState.endTime + 0.12) - throwState.endTime), 0, 1));
-    const glove = { x: lerp(222, player.x, tag), y: lerp(305, player.y - 15, tag) };
-    ctx.strokeStyle = "#d9ae77";
-    ctx.lineWidth = 6;
-    drawLine(222, 305, glove.x, glove.y);
-    ctx.fillStyle = "#c48d46";
-    ctx.beginPath(); ctx.arc(glove.x, glove.y, 8, 0, Math.PI * 2); ctx.fill();
-    drawBaseballIcon(glove.x, glove.y, 4);
   }
   ctx.fillStyle = "#aee7ff";
   ctx.font = "bold 13px sans-serif";
@@ -22779,7 +22652,6 @@ function drawCloseBasePlay(runner, targetBase, throwState, elapsed, result = "")
 function drawStealPlay() {
   if (!stealState.active || !stealState.runner) return;
   const elapsedSeconds = (performance.now() - stealState.startTime) / 1000;
-  const runProgress = stealState.arrivalTime > 0 ? clamp(elapsedSeconds / stealState.arrivalTime, 0, 1) : 0;
   ctx.save();
   ctx.strokeStyle = "rgba(255, 207, 112, 0.82)";
   ctx.lineWidth = 5;
@@ -22788,7 +22660,7 @@ function drawStealPlay() {
   const end = stealState.route[1];
   if (start && end) drawLine(start.x, start.y, end.x, end.y);
   ctx.setLineDash([]);
-  drawMiniRunner(stealState.runner.x, stealState.runner.y, runProgress, { jersey: "#ffcf70", cap: "#c76c20", scale: 0.88, facing: getRunnerFacingDirection(stealState.runner), slide: true });
+  fieldScene?.stealPitch(stealState.runner, elapsedSeconds);
 
   if (stealState.throw) {
     const throwState = stealState.throw;
@@ -22813,23 +22685,9 @@ function drawStealPlay() {
 }
 
 function drawDefenseBaseRunners() {
-  const visibleBaseRunners = getVisibleDefenseBaseRunners();
-  if (!visibleBaseRunners.length) return;
-  const elapsedSeconds = (performance.now() - defenseState.startTime) / 1000;
-  visibleBaseRunners.forEach((runner) => {
-    const routeStartTime = runner.routeStartTime ?? 0;
-    const routeDuration = runner.routeDuration ?? runner.arrivalTime;
-    const runProgress = routeDuration > 0
-      ? clamp((elapsedSeconds - routeStartTime) / routeDuration, 0, 1)
-      : 0;
-    drawMiniRunner(runner.x, runner.y, runProgress, {
-      jersey: runner.scored && runner.arrived ? "#ffcf70" : "#ff9f43",
-      cap: "#c76c20",
-      scale: 0.76,
-      facing: getRunnerFacingDirection(runner),
-      slide: runner.targetBase !== "first"
-    });
-  });
+  for (const runner of getVisibleDefenseBaseRunners()) {
+    fieldScene?.runner(runner, "runner:" + (runner.runnerId || runner.id || runner.startBase));
+  }
 }
 
 function getVisibleDefenseBaseRunners() {
@@ -22851,316 +22709,6 @@ function isBaseRunnerOutOnCompletedForce(runner) {
       .filter(Boolean)
   );
   return outStartBases.has(runner.startBase);
-}
-
-function getRunnerFacingDirection(runner) {
-  if (!runner) return 1;
-  const route = runner.route || [runner.start, runner.destination].filter(Boolean);
-  if (route.length >= 2) {
-    const current = { x: runner.x ?? route[0].x, y: runner.y ?? route[0].y };
-    let nearestIndex = 0;
-    let nearestDistance = Infinity;
-    route.forEach((point, index) => {
-      const distance = Math.hypot(current.x - point.x, current.y - point.y);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestIndex = index;
-      }
-    });
-    const nextPoint = route[Math.min(route.length - 1, nearestIndex + 1)] || route[nearestIndex];
-    const previousPoint = route[Math.max(0, nearestIndex - 1)] || route[nearestIndex];
-    const dx = nextPoint.x - previousPoint.x;
-    if (Math.abs(dx) > 4) return Math.sign(dx);
-  }
-  if (runner.destination && Number.isFinite(runner.x)) {
-    const dx = runner.destination.x - runner.x;
-    if (Math.abs(dx) > 4) return Math.sign(dx);
-  }
-  return runner.facing || 1;
-}
-
-function drawRunnerDust(x, y, facing, scale, slide) {
-  const surface = getCurrentStadium().surface;
-  if (["obsidian", "spaceGlow", "artificialTurf"].includes(surface)) return;
-  const time = performance.now() / 1000;
-  ctx.save();
-  for (let i = 0; i < 7; i += 1) {
-    const age = (time * 2.2 + i / 7) % 1;
-    const spread = (14 + slide * 32) * age;
-    ctx.fillStyle = `rgba(213,176,121,${(1 - age) * (0.13 + slide * 0.09)})`;
-    ctx.beginPath();
-    ctx.ellipse(x - facing * spread * scale, y - age * 9,
-      (3 + age * (7 + slide * 8)) * scale, (2 + age * 4) * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawMiniRunner(x, y, runProgress, options = {}) {
-  const bob = Math.sin(runProgress * Math.PI * 12) * 3;
-  const stride = Math.sin(runProgress * Math.PI * 14);
-  const armSwing = Math.sin(runProgress * Math.PI * 14 + Math.PI);
-  const scale = isInfieldOverviewActive() ? 1.28 : (options.scale ?? 0.82);
-  const jersey = options.jersey || "#d84e5f";
-  const cap = options.cap || "#bf4331";
-  const facing = options.facing && options.facing < 0 ? -1 : 1;
-  const moving = runProgress > 0 && runProgress < 1;
-  const slide = options.slide && moving ? clamp((runProgress - 0.87) / 0.1, 0, 1) : 0;
-  if (moving) drawRunnerDust(x, y + 30, facing, scale, slide);
-  ctx.save();
-  if (getCurrentStadium().id === "fireworks") {
-    drawFireworksContactShadow(x, y + 44 * scale, 39 * scale);
-  } else {
-    ctx.fillStyle = "rgba(0,0,0,0.18)";
-    ctx.beginPath();
-    ctx.ellipse(x, y + 30, 25 * scale, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.translate(x, y + bob);
-  ctx.scale(scale * facing, scale);
-  if (slide > 0) {
-    ctx.translate(0, 30);
-    ctx.rotate(-slide * 0.85);
-    ctx.translate(0, -30);
-  }
-
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 4;
-  ctx.lineCap = "round";
-  drawLine(-5, 20, -21 - stride * 11, 40);
-  drawLine(5, 20, 18 + stride * 13, 39);
-  drawLine(-10, 8, -28 - armSwing * 9, 19);
-  drawLine(10, 8, 25 + armSwing * 8, 17);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.ellipse(-23 - stride * 11, 42, 9, 4.5, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(20 + stride * 13, 41, 9, 4.5, 0.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = jersey;
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 3;
-  roundRect(-15, -2, 30, 29, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#ffd7b2";
-  ctx.beginPath();
-  ctx.ellipse(4, -24, 20, 22, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = cap;
-  ctx.beginPath();
-  ctx.arc(2, -30, 22, Math.PI, Math.PI * 2);
-  ctx.lineTo(24, -30);
-  ctx.quadraticCurveTo(14, -14, -14, -16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(18, -31);
-  ctx.lineTo(36, -29);
-  ctx.lineTo(18, -23);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawDefenseFielder(x, y, role, name, isChosen, runProgress = 0, armPose = null) {
-  const teamColor = fieldingTeam() === "away" ? "#153f24" : "#b8202d";
-  const accentColor = isChosen ? "#ffcf70" : "#ffffff";
-  const motion = armPose?.motion;
-  const bob = isChosen && !motion ? Math.sin(runProgress * Math.PI * 10) * 3 : 0;
-  const stride = isChosen && !motion ? Math.sin(runProgress * Math.PI * 12) : 0;
-  const scale = (isChosen ? 1.08 : 0.96) * (isInfieldOverviewActive() ? 1.28 : 1);
-  if (getCurrentStadium().id === "fireworks") {
-    drawFireworksContactShadow(x, y + 46 * scale, 41 * scale, motion?.lift > 0 ? 0.48 : 1);
-  } else {
-    const groundY = y + 34 * scale;
-    ctx.save();
-    ctx.fillStyle = motion?.lift > 0 ? "rgba(0, 0, 0, 0.12)" : "rgba(0, 0, 0, 0.18)";
-    ctx.beginPath();
-    ctx.ellipse(x, groundY, isChosen ? 30 : 24, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(18,31,28,0.12)";
-    ctx.beginPath();
-    ctx.ellipse(x + 9, groundY + 2, isChosen ? 38 : 31, 10, 0.12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.save();
-  ctx.translate(x, y + bob);
-  ctx.scale(scale, scale);
-  if (motion) {
-    ctx.translate(motion.leanX, motion.drop - motion.lift);
-    ctx.rotate(motion.rotation);
-    ctx.scale(1, motion.bodyScaleY);
-  }
-
-  ctx.strokeStyle = "rgba(35, 48, 71, 0.35)";
-  ctx.lineWidth = 5;
-  ctx.lineCap = "round";
-  drawLine(-10, 24, -22 - stride * 8, 42);
-  drawLine(10, 24, 22 + stride * 8, 42);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(-23 - stride * 8, 44, 10, 5, -0.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(23 + stride * 8, 44, 10, 5, 0.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = teamColor;
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  roundRect(-18, 0, 36, 32, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.save();
-  ctx.clip();
-  const fabric = ctx.createLinearGradient(-18, 0, 18, 32);
-  if (fabric?.addColorStop) {
-    fabric.addColorStop(0, "rgba(255,255,255,0.22)");
-    fabric.addColorStop(0.45, "rgba(255,255,255,0)");
-    fabric.addColorStop(1, "rgba(10,20,30,0.26)");
-    ctx.fillStyle = fabric;
-    ctx.fillRect(-18, 0, 36, 32);
-  }
-  ctx.restore();
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(-4, 4, 8, 28);
-
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 5;
-  const directionLength = armPose ? Math.max(1, Math.hypot(armPose.dx, armPose.dy)) : 1;
-  const reach = armPose ? 25 + 28 * armPose.amount : 0;
-  const swing = armPose?.kind === "throw" ? Math.sin(armPose.amount * Math.PI) * 40 : 0;
-  const leftHand = motion ? motion.glove : armPose?.kind === "catch"
-    ? { x: armPose.dx / directionLength * reach, y: 9 + armPose.dy / directionLength * reach }
-    : { x: -33 - stride * 6, y: 25 };
-  const rightHand = armPose?.kind === "throw"
-    ? { x: lerp(-armPose.dx / directionLength * 35, armPose.dx / directionLength * 58, armPose.amount),
-        y: 9 + armPose.dy / directionLength * 30 * armPose.amount - swing }
-    : { x: 33 + stride * 6, y: 25 };
-  const catchElbow = motion?.style === "jump"
-    ? { x: lerp(-25, -36, motion.amount), y: lerp(17, -18, motion.amount) }
-    : { x: lerp(-17, leftHand.x, 0.48), y: lerp(9, leftHand.y, 0.48) + 6 };
-  if (motion) {
-    drawLine(-17, 9, catchElbow.x, catchElbow.y);
-    drawLine(catchElbow.x, catchElbow.y, leftHand.x, leftHand.y);
-  } else drawLine(-17, 9, leftHand.x, leftHand.y);
-  drawLine(17, 9, rightHand.x, rightHand.y);
-
-  ctx.fillStyle = "#fff7f0";
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(leftHand.x, leftHand.y, armPose?.kind === "catch" ? 11 : 7, 0, Math.PI * 2);
-  if (armPose?.kind === "catch") ctx.fillStyle = "#c48d46";
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.fillStyle = "#fff7f0";
-  ctx.arc(rightHand.x, rightHand.y, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#ffd7b2";
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, -25, 25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = teamColor;
-  ctx.beginPath();
-  ctx.arc(0, -30, 27, Math.PI, Math.PI * 2);
-  ctx.lineTo(27, -30);
-  ctx.quadraticCurveTo(10, -12, -20, -15);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = teamColor;
-  ctx.beginPath();
-  ctx.ellipse(24, -28, 17, 7, 0.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = accentColor;
-  ctx.font = "bold 18px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(role, 0, -33);
-
-  ctx.fillStyle = "#233047";
-  ctx.beginPath();
-  ctx.arc(-8, -25, 2.5, 0, Math.PI * 2);
-  ctx.arc(8, -25, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, -18, 7, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.stroke();
-
-  // 伸ばしたグラブは顔より前へ。革の縫い目とポケットで捕球位置を見せる。
-  if (motion) {
-    if (motion.style === "jump" && motion.amount > 0.05) {
-      ctx.strokeStyle = "#233047"; ctx.lineWidth = 5;
-      drawLine(-17, 9, catchElbow.x, catchElbow.y);
-      drawLine(catchElbow.x, catchElbow.y, leftHand.x, leftHand.y);
-    }
-    ctx.fillStyle = "#c48d46"; ctx.strokeStyle = "#52341f"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.ellipse(leftHand.x, leftHand.y, 12, 14, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "#f6d18c"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(leftHand.x, leftHand.y + 1, 7, 0.1, Math.PI * 1.8); ctx.stroke();
-    for (let i = -1; i <= 1; i++) drawLine(leftHand.x + i * 4, leftHand.y - 11, leftHand.x + i * 4 + 1, leftHand.y - 5);
-  }
-
-  ctx.restore();
-  ctx.save();
-  if (motion && motion.style !== "normal") ctx.globalAlpha *= 1 - motion.amount;
-  drawDefenseFielderNameLabel(x, y + bob, name || role, role, isChosen);
-  ctx.restore();
-}
-
-function drawDefenseFielderNameLabel(x, y, name, role, isChosen) {
-  const label = role === "P" ? `投 ${name}` : name;
-  ctx.save();
-  const rect = getDefenseFielderNameLabelRect(x, y, label, isChosen);
-
-  ctx.fillStyle = isChosen ? "rgba(255, 207, 112, 0.96)" : "rgba(255, 255, 255, 0.92)";
-  ctx.strokeStyle = "rgba(35, 48, 71, 0.72)";
-  ctx.lineWidth = 2;
-  roundRect(rect.x, rect.y, rect.width, rect.height, 7);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#233047";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  fitText(label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 1, rect.width - 12);
-  ctx.restore();
 }
 
 function getDefenseFielderNameLabelRect(x, y, label, isChosen) {
@@ -23638,7 +23186,8 @@ function drawBallTrail() {
       : 0;
     ctx.fillStyle = `rgba(255, 245, 204, ${alpha * 0.42})`;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - heightOffset, 3 + alpha * 4, 0, Math.PI * 2);
+    const lift = gamePhase === "defense" ? fieldScene?.lift() || 0 : 0;
+    ctx.arc(p.x, p.y - heightOffset - lift, 3 + alpha * 4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -23752,34 +23301,23 @@ function getInfieldBallDisplayHeight(height, hit = defenseState.battedBall) {
 }
 
 function drawDefenseBall() {
+  const atHand = fieldScene?.attached();
+  if (atHand) {
+    const radius = isInfieldOverviewActive() ? 5.5 / getInfieldOverviewCamera().scale : ball.radius * 0.83;
+    drawBaseballIcon(atHand.x, atHand.y, radius);
+    return;
+  }
   if (isInfieldOverviewActive()) {
     const elapsed = (performance.now() - defenseState.startTime) / 1000;
     const scale = getInfieldOverviewCamera().scale;
     if (drawDefenseCatchBallTransition(elapsed, 6 / scale, 0.35)) return;
     const point = getDefenseBallPoint(0, 0, elapsed);
     const held = hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed);
-    const receiver = !defenseState.rundown && held && defenseState.heldBallBase;
-    const carrier = defenseState.rundown || (receiver ? getDefenseBasePointByName(receiver) : null);
     const throwing = defenseState.throw && elapsed >= defenseState.throw.startTime;
     const height = getDefenseBallHeightAtPoint(0, elapsed);
-    const visualHeight = throwing ? height * 0.35 : getInfieldBallDisplayHeight(height);
-    let x = point.x;
-    let y = point.y - visualHeight;
-    if (carrier) {
-      const pose = getFielderArmPose(carrier.x, carrier.y);
-      const length = Math.max(1, Math.hypot(pose?.dx || 0, pose?.dy || 0));
-      const reach = pose ? 25 + 28 * pose.amount : 0;
-      const spriteScale = (receiver ? 0.96 : 1.08) * 1.28;
-      x = carrier.x + 64 + (pose ? pose.dx / length * reach : -33) * spriteScale;
-      y = carrier.y - 31 + (pose ? 9 + pose.dy / length * reach : 25) * spriteScale;
-    } else if (held && defenseState.chosenFielder) {
-      const holder = getDefenseFielderDrawPosition(defenseState.chosenFielder);
-      const pose = getFielderArmPose(holder.x, holder.y, true);
-      const length = Math.max(1, Math.hypot(pose?.dx || 0, pose?.dy || 0));
-      const reach = pose ? 25 + 28 * pose.amount : 0;
-      x = holder.x + (pose ? pose.dx / length * reach : -33) * 1.08 * 1.28;
-      y = holder.y + (pose ? 9 + pose.dy / length * reach : 25) * 1.08 * 1.28;
-    }
+    const visualHeight = throwing ? height * 0.35 : getInfieldBallDisplayHeight(height) + (fieldScene?.lift() || 0);
+    const projected = { x: point.x, y: point.y - visualHeight };
+    const { x, y } = fieldScene?.flight(projected) || projected;
     ctx.save();
     if (!held) {
       const airborne = !throwing && !defenseState.battedBall?.isGrounder && height > 20;
@@ -23799,7 +23337,7 @@ function drawDefenseBall() {
       if (!throwing) {
         const trail = ball.trail.slice(-9);
         trail.forEach((p, index) => {
-          const h = getInfieldBallDisplayHeight(p.heightOffset ?? 0);
+          const h = getInfieldBallDisplayHeight(p.heightOffset ?? 0) + (fieldScene?.lift() || 0);
           ctx.fillStyle = defenseState.battedBall?.isGrounder
             ? `rgba(184,118,49,${index / Math.max(1, trail.length) * 0.4})`
             : `rgba(210,245,255,${index / Math.max(1, trail.length) * 0.5})`;
@@ -23820,7 +23358,7 @@ function drawDefenseBall() {
   const heightOffset = getDefenseBallHeightAtPoint(progress, elapsedSeconds);
   const battedBall = defenseState.battedBall;
   const highFlyAmount = getHighFlyVisualAmount(battedBall, heightOffset);
-  const visualHeightOffset = getDefenseBallVisualHeightOffset(heightOffset, battedBall);
+  const visualHeightOffset = getDefenseBallVisualHeightOffset(heightOffset, battedBall) + (fieldScene?.lift() || 0);
   const normalRadius = battedBall?.trajectory === "fly" ? ball.radius + 2 - highFlyAmount * 1.8 : ball.radius;
   const radius = isInfieldOverviewActive() ? Math.max(normalRadius, 6 / getInfieldOverviewCamera().scale) : normalRadius;
   drawWallImpactEffect(elapsedSeconds, visualHeightOffset);
@@ -23854,6 +23392,12 @@ function drawDefenseBall() {
     ctx.restore();
   }
 
+  const projected = { x: ball.x, y: ball.y - visualHeightOffset };
+  const endpoint = fieldScene?.flight(projected) || projected;
+  if (endpoint !== projected) {
+    ctx.save();
+    ctx.translate(endpoint.x - projected.x, endpoint.y - projected.y);
+  }
   if (defenseState.throw?.active) {
     ctx.strokeStyle = "rgba(174, 231, 255, 0.82)";
     ctx.lineWidth = 6;
@@ -23891,6 +23435,7 @@ function drawDefenseBall() {
     ctx.restore();
   }
   drawBaseballIcon(ball.x, ball.y - visualHeightOffset, radius, defenseThrowBallFill);
+  if (endpoint !== projected) ctx.restore();
 }
 
 function drawDefenseCatchBallTransition(elapsedSeconds, radius, heightScale = 1) {
@@ -24363,7 +23908,7 @@ function drawDefenseHud() {
       ctx.fillText(getBaseLabel(name), labelX, labelY);
     }
     const focus = tag && !tag.resumed ? getDefenseBasePointByName(tag.base)
-      : defenseState.rundown || (toss ? toss.to : null);
+      : defenseState.rundown || (toss && !toss.manualWait ? toss.to : null);
     const status = tag && !tag.resumed
       ? (performance.now() < tag.contactAt ? "タッチ" : "アウト")
       : toss && elapsed >= toss.endTime ? (elapsed < toss.endTime + 0.5 ? "捕球！" : "持球")
@@ -24375,10 +23920,11 @@ function drawDefenseHud() {
       const x = clamp(camera.x + focus.x * camera.scale, 85, canvas.width - 85);
       const y = clamp(camera.y + focus.y * camera.scale - 110, 130, canvas.height - 100);
       ctx.fillStyle = "rgba(18,32,42,0.94)";
-      roundRect(x - 65, y - 24, 130, 34, 8); ctx.fill();
+      const plate = fieldScene?.place(x, y - 7, 130, 34) || { x: x - 65, y: y - 24 };
+      roundRect(plate.x, plate.y, 130, 34, 8); ctx.fill();
       ctx.textAlign = "center"; ctx.font = "bold 20px sans-serif";
       ctx.fillStyle = status === "アウト" ? "#ffcf70" : "#aee7ff";
-      ctx.fillText(status, x, y);
+      ctx.fillText(status, plate.x + 65, plate.y + 24);
       ctx.strokeStyle = status === "アウト" ? "#ffcf70" : "#aee7ff"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(camera.x + focus.x * camera.scale, camera.y + focus.y * camera.scale + 18, 27, 9, 0, 0, Math.PI * 2); ctx.stroke();
     }
@@ -24992,10 +24538,12 @@ function drawHitEffect() {
   ctx.fillStyle = hitEffect.color;
   ctx.strokeStyle = "#233047";
   ctx.lineWidth = 7;
-  ctx.font = "bold 58px sans-serif";
+  const onField = gamePhase === "defense";
+  ctx.font = onField ? "bold 42px sans-serif" : "bold 58px sans-serif";
   ctx.textAlign = "center";
-  ctx.strokeText(hitEffect.text, field.centerX, 390 - t * 52);
-  ctx.fillText(hitEffect.text, field.centerX, 390 - t * 52);
+  const y = onField ? 176 - t * 22 : 390 - t * 52;
+  ctx.strokeText(hitEffect.text, field.centerX, y);
+  ctx.fillText(hitEffect.text, field.centerX, y);
   ctx.restore();
 }
 

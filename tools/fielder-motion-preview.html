@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>選手モーション • SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1728;color:#f1f6ff;font:15px system-ui,"Yu Gothic UI",sans-serif}
+main{margin:auto;max-width:1480px;padding:24px}
+header,.row,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:20px}
+small{font:bold 12px monospace;letter-spacing:.13em;color:#96d6ff}
+h1{font-size:24px;margin:4px 0}
+a{color:#b5d6ec}
+.row,footer{background:#16283e;padding:14px 17px;border-radius:11px}
+label{display:grid;gap:5px;font-size:12px;color:#b1c8da;font-weight:bold}
+button,select{font:600 14px inherit;font-family:inherit;font-size:14px;background:#203a55;color:white;border:1px solid #395370;border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover,select:hover{background:#315476}
+button[aria-pressed=true],#pause{color:#102139;background:#ffda72;border-color:#ffda72;font-weight:bold}
+nav{margin:14px 0;gap:6px}
+nav button{min-width:60px;flex:1}
+#view{overflow:auto;max-height:66vh;min-height:220px;border-radius:11px;background:#295641}
+canvas{display:block;margin:auto}
+footer{margin-top:14px}
+input{flex:1;min-width:120px;accent-color:#ffda72}
+output{font:600 14px monospace;min-width:108px;color:#bfe4ff}
+#status{font-size:13px;color:#a8c3dc}
+@media(max-width:650px){main{padding:12px}.row label{flex:1}.row,footer{padding:10px}button,select{padding:8px}}
+</style>
+<main>
+<header><div><small>SIMPLEST BASEBALL　/　MOTION LAB</small><h1>選手モーション</h1></div>
+<a href="../" target="_blank" rel="noopener">ゲームを開く ↗</a></header>
+<section class="row">
+<label>選手<select id="actor"><option value="fielder">野手</option><option value="runner">走者</option></select></label>
+<label>ユニフォーム<select id="team"><option value="away">A　紺</option><option value="home">B　赤</option></select></label>
+<label>モーション<select id="motion"></select></label>
+<label>表示サイズ<select id="camera"><option value="infield">内野</option><option value="field">外野</option></select></label>
+<label>拡大率<select id="zoom"><option value="1">実寸</option><option value="2" selected>2 倍</option><option value="4">4 倍</option></select></label>
+<label>地面<select id="terrain"><option value="grass">芝生</option><option value="dirt">土</option></select></label>
+<label>再生速度<select id="rate"><option>1</option><option>0.5</option><option>0.25</option></select></label>
+</section>
+<nav id="directions" aria-label="向き"></nav>
+<section id="view"><canvas id="stage"></canvas></section>
+<footer>
+<button id="pause">一時停止</button><button id="step">1コマ進む</button>
+<input id="time" type="range" min="0" max="119" step="1" value="0" aria-label="フレーム">
+<output id="frame"></output><button id="loop" aria-pressed="true">繰り返し</button>
+</footer>
+<p id="status">素材を読み込んでいます…</p>
+</main>
+<script src="../field-motion.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),F=FieldMotion;
+const c=$("stage"),g=c.getContext("2d");
+let dir=-1,paused=false,loop=true,time=0,last=0,loaded=false,width,height;
+const runner=()=>$("actor").value==="runner";
+function list() {
+  $("motion").replaceChildren();
+  for (const [key,title] of Object.entries(F.motions)) {
+    if (key.startsWith("runner")===runner()) $("motion").add(new Option(title,key));
+  }
+}
+list();
+["8方向","↓ 正面","↙ 左前","← 左","↖ 左後","↑ 背面","↗ 右後","→ 右","↘ 右前"].forEach((name,i)=>{
+  const b=document.createElement("button");b.textContent=name;
+  b.setAttribute("aria-pressed",i===0);
+  b.onclick=()=>{
+    dir=i-1;
+    [...$("directions").children].forEach((btn,j)=>btn.setAttribute("aria-pressed",j===i));
+    resize();
+  };
+  $("directions").append(b);
+});
+function playerHeight() {
+  // The infield overview fits a 1424 × 996 diamond plus the game margins.
+  return ($("camera").value==="infield"?F.sizes.infield*685/1221:F.sizes.field)*+$("zoom").value;
+}
+function resize() {
+  const w=$("view").clientWidth,h=playerHeight();
+  width=Math.ceil(Math.max(dir<0?w/4:w,h*1.74));
+  height=Math.ceil(Math.max(dir<0?206:435,h*1.55));
+  c.width=width*(dir<0?4:1);c.height=height*(dir<0?2:1);
+  draw();
+}
+function sample(d) {
+  const key=$("motion").value,t=time,age=t-.85;
+  const m={action:key,dir:d,time:t,stride:(t*2)%1,seed:0,runner:runner(),team:$("team").value,
+    x:width*.5,y:height*.79,height:playerHeight(),dirt:$("terrain").value==="dirt",
+    speed:250,side:d>=1&&d<=3?-1:1};
+  m.moving=["run","turn","carry","runnerStart","runnerRun","runnerTurn","runnerReturn"].includes(key);
+  if (["turn","runnerTurn","runnerReturn"].includes(key)) {
+    if(t<.75)m.dir=(d+(key==="runnerReturn"?4:2))%8;
+    m.turn=t<.75?0:1-F.smooth(.75,1.04,t);
+  }
+  if(key==="runnerStart")m.acceleration=1-F.smooth(0,.45,t);
+  if(key==="brake"){
+    if(t<.75){m.action="run";m.moving=true;}
+    else {m.stride=.5;m.brake=1-F.smooth(.75,1.09,t);}
+  }
+  if(key==="runnerSlide") {
+    m.moving=age<-.25;
+    F.cue(m,key,age,.36);
+  } else if(F.catches.includes(key)||key==="missDive"||key==="receive"||key==="tag") {
+    F.cue(m,key,age,key==="tag"?.23:1);
+  } else if(F.throws.includes(key))F.cue(m,key,age,key==="longThrow"?.72:.45);
+  else m.age=age;
+  return m;
+}
+function draw() {
+  if(!loaded)return;
+  const dirt=$("terrain").value==="dirt";
+  g.fillStyle=dirt?"#bf8856":"#43946a";g.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<(dir<0?8:1);i++){
+    const d=dir<0?i:dir,m=sample(d);
+    g.save();g.translate(i%4*width,Math.floor(i/4)*height);
+    g.beginPath();g.rect(0,0,width,height);g.clip();
+    g.fillStyle="#ffffff0c";for(let x=-height;x<width;x+=82){
+      g.beginPath();g.moveTo(x,0);g.lineTo(x+38,0);g.lineTo(x+height+38,height);g.lineTo(x+height,height);g.fill();
+    }
+    g.strokeStyle="#102d4555";g.strokeRect(0,0,width,height);
+    g.fillStyle="#f6ffff";g.font="bold 15px monospace";g.textAlign="left";
+    g.fillText(F.directions[d],16,25);
+    g.strokeStyle="#ffffff5c";g.beginPath();g.moveTo(width*.3,m.y);g.lineTo(width*.7,m.y);g.stroke();
+    const pose=F.render(g,m);
+    if(!runner() && (F.throws.includes(m.action)||["carry","holdBall","tag"].includes(m.action)
+        || (F.catches.includes(m.action)||m.action==="receive")&&m.age>=0)) {
+      let p=pose.ball;
+      if(F.throws.includes(m.action)&&m.age>0) {
+        const v=F.vector(d);
+        p=F.skeleton({...m,phase:0}).hands[0];
+        p={x:m.x+(p.x/464+v.x*m.age*4)*m.height,y:m.y+(p.y/464+v.y*m.age*4-m.age*.36)*m.height};
+      }
+      g.fillStyle="white";g.strokeStyle="#1b2136";g.lineWidth=2;
+      g.beginPath();g.arc(p.x,p.y,m.height*.052,0,Math.PI*2);g.fill();g.stroke();
+    }
+    g.restore();
+  }
+  $("time").value=Math.floor(time*60);
+  $("frame").value=(Math.floor(time*60)+1)+" / 120　"+time.toFixed(2)+"s";
+  $("status").textContent="1 周 2 秒　•　60 コマ/秒　•　選手の高さ "+Math.round(playerHeight())+" px　•　スペースで再生 / 停止、→ でコマ送り";
+}
+function pause(p){paused=p;$("pause").textContent=p?"再生":"一時停止";}
+$("pause").onclick=()=>{if(paused&&!loop&&time>=119/60)time=0;pause(!paused);};
+$("step").onclick=()=>{pause(true);time=((Math.floor(time*60+.0001)+1)%120)/60;draw();};
+$("loop").onclick=()=>{loop=!loop;$("loop").setAttribute("aria-pressed",loop);};
+$("time").oninput=()=>{pause(true);time=+$("time").value/60;draw();};
+$("actor").onchange=()=>{list();time=0;draw();};
+$("motion").onchange=()=>{time=0;draw();};
+for(const id of ["team","terrain","zoom","camera"])$(id).onchange=resize;
+window.onresize=resize;
+window.onkeydown=e=>{
+  if(e.target.matches("input,select")||!["Space","ArrowRight"].includes(e.code))return;
+  e.preventDefault();$(e.code==="Space"?"pause":"step").click();
+};
+function tick(now){
+  if(!paused&&last) {
+    time+=Math.min(.1,(now-last)/1000)*+$("rate").value;
+    if(time>=2){if(loop)time%=2;else {time=119/60;pause(true);}}
+    draw();
+  }
+  last=now;requestAnimationFrame(tick);
+}
+F.ready.then(()=>{loaded=true;resize();requestAnimationFrame(tick);})
+  .catch(()=>{$("status").textContent="画像を開けません。ゲームのローカルサーバーから起動してください。";});
+</script>
+</html>

@@ -1,0 +1,88 @@
+{
+  "sheet": "fielder_ready_8.png",
+  "frameWidth": 512,
+  "frameHeight": 512,
+  "columns": 4,
+  "rows": 2,
+  "anchorPx": [
+    256,
+    488
+  ],
+  "action": "ready",
+  "gloveHand": "left",
+  "coordinates": "screen x right, y down. Clockwise from front (S). Use one frame by direction, no mirroring. Keep last facing when stationary.",
+  "frames": [
+    {
+      "index": 0,
+      "direction": "S",
+      "file": "ready_0_S.png",
+      "x": 0,
+      "y": 0,
+      "dx": 0,
+      "dy": 1
+    },
+    {
+      "index": 1,
+      "direction": "SW",
+      "file": "ready_1_SW.png",
+      "x": 512,
+      "y": 0,
+      "dx": -1,
+      "dy": 1
+    },
+    {
+      "index": 2,
+      "direction": "W",
+      "file": "ready_2_W.png",
+      "x": 1024,
+      "y": 0,
+      "dx": -1,
+      "dy": 0
+    },
+    {
+      "index": 3,
+      "direction": "NW",
+      "file": "ready_3_NW.png",
+      "x": 1536,
+      "y": 0,
+      "dx": -1,
+      "dy": -1
+    },
+    {
+      "index": 4,
+      "direction": "N",
+      "file": "ready_4_N.png",
+      "x": 0,
+      "y": 512,
+      "dx": 0,
+      "dy": -1
+    },
+    {
+      "index": 5,
+      "direction": "NE",
+      "file": "ready_5_NE.png",
+      "x": 512,
+      "y": 512,
+      "dx": 1,
+      "dy": -1
+    },
+    {
+      "index": 6,
+      "direction": "E",
+      "file": "ready_6_E.png",
+      "x": 1024,
+      "y": 512,
+      "dx": 1,
+      "dy": 0
+    },
+    {
+      "index": 7,
+      "direction": "SE",
+      "file": "ready_7_SE.png",
+      "x": 1536,
+      "y": 512,
+      "dx": 1,
+      "dy": 1
+    }
+  ]
+}

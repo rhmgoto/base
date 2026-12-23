@@ -10074,7 +10074,15 @@ const liveInfielderContactState = JSON.parse(runInGame(
     };
     ball.x = second.currentX + getFielderCatchRangeRadius(second, battedBall) * 0.45;
     ball.y = second.currentY;
-    const liveCaught = resolveUnifiedFielderCircleCatch(0.7);
+    // Isolate successful contact here. The error branches have their own tests.
+    const savedRandom = Math.random;
+    let liveCaught;
+    try {
+      Math.random = () => 0.99;
+      liveCaught = resolveUnifiedFielderCircleCatch(0.7);
+    } finally {
+      Math.random = savedRandom;
+    }
     const weakGroundRange = getFielderCatchRangeRadius({ fielding: 1 }, { isGrounder: true, trajectory: "grounder" });
     const eliteGroundRange = getFielderCatchRangeRadius({ fielding: 10 }, { isGrounder: true, trajectory: "grounder" });
     const eliteFlyRange = getFielderCatchRangeRadius({ fielding: 10 }, { isGrounder: false, isLiner: false, trajectory: "fly" });

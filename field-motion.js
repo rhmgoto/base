@@ -1,0 +1,531 @@
+"use strict";
+
+// Coordinates are in the 512 px source cell, relative to [256,488]. Animation
+// clocks are seconds. No simulation objects, wall clock or random source here.
+const FieldMotion = (() => {
+  const root = new URL("assets/field-motion/", document.currentScript.src);
+  const kits = {};
+  const ready = Promise.all(["away", "home"].map(async team => {
+    const image = new Image();
+    image.src = new URL(team + ".png", root);
+    await image.decode();
+    kits[team] = image;
+  }));
+  const directions = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"];
+  const sizes = { field: 119, infield: 151, inset: 81 };
+  const tau = 2 * Math.PI;
+  const unit = x => Math.min(1, Math.max(0, x));
+  const mix = (a,b,t) => a + (b-a)*t;
+  const pt = (x,y) => ({ x,y });
+  const between = (a,b,t) => pt(mix(a.x,b.x,t),mix(a.y,b.y,t));
+  const vector = d => pt(-Math.sin(d*tau/8), Math.cos(d*tau/8));
+  const smooth = (a,b,t) => {
+    const s=unit((t-a)/(b-a));
+    return s*s*(3-2*s);
+  };
+  const pulse = (a,b,c,t) => smooth(a,b,t)*(1-smooth(b,c,t));
+  function direction(dx,dy,previous) {
+    const length=Math.hypot(dx,dy);
+    if (length<.35) return previous ?? 0;
+    if (previous!=null) {
+      const v=vector(previous);
+      if ((dx*v.x+dy*v.y)/length > Math.cos(Math.PI/6)) return previous;
+    }
+    return (Math.round(Math.atan2(-dx,dy)*8/tau)+8)%8;
+  }
+
+  // Stable role keys survive the simulation replacing fielder objects.
+  // One stride is measured on the ground, independent of zoom or refresh rate.
+  function tracker() {
+    const players = new Map();
+    function sample(key,t,p,face,runner=false) {
+      let s=players.get(key);
+      if (!s || t<s.time || Math.hypot(s.x-p.x,s.y-p.y)>220) {
+        let seed=0;
+        for(const ch of key) seed=(seed*31+ch.charCodeAt(0))%997;
+        s={...pt(p.x,p.y),time:t,dir:direction(face.x,face.y),seed:seed*.011,
+          stride:0,distance:0,travel:false,turnAt:-Infinity,stopAt:-Infinity,goAt:-Infinity,moveAt:-Infinity};
+        players.set(key,s);
+      }
+      const dx=p.x-s.x,dy=p.y-s.y,len=Math.hypot(dx,dy),dt=t-s.time;
+      if(dt>0) {
+        if(len>.22 && len/dt>12) {
+          const d=direction(dx,dy,s.dir);
+          if(!s.travel) s.goAt=t;
+          if(s.travel && d!==s.dir) {
+            s.turnAt=t;
+            s.turnSide=Math.sign(dx*vector(s.dir).y-dy*vector(s.dir).x)||Math.sign(dx)||1;
+          }
+          s.travel=true;s.moveAt=t;s.dir=d;
+          s.distance+=len;
+          s.stride=(s.stride+len/(runner?126:114))%1;
+          s.speed=len/dt;
+          s.x=p.x;s.y=p.y;
+        } else if(t-s.moveAt>.048) {
+          if(s.travel) s.stopAt=t;
+          s.travel=false;
+          if(t-s.stopAt>.25) s.dir=direction(face.x,face.y,s.dir);
+        }
+        s.time=t;
+      }
+      const run=runner?"runnerRun":"run";
+      const action=s.travel ? (t-s.turnAt<.19 ? (runner?"runnerTurn":"turn") : run)
+        : t-s.stopAt<.2 ? "brake" : runner?"runnerReady":"ready";
+      return {runner,action,dir:s.dir,time:t,seed:s.seed,stride:s.stride,moving:s.travel,
+        acceleration:1-smooth(0,.24,t-s.goAt),speed:s.speed??0,distance:s.distance,
+        turn:(s.turnSide||1)*(1-smooth(0,.19,t-s.turnAt)),brake:1-smooth(0,.2,t-s.stopAt)};
+    }
+    function commit(key,m) {
+      const s=players.get(key);
+      if(s.action!==m.action) { s.action=m.action;s.since=m.time; }
+      m.since=s.since;
+      m.elapsed=m.time-s.since;
+      return m;
+    }
+    return { sample,commit,reset:()=>players.clear() };
+  }
+
+  const catches = ["groundCatch","flyCatch","linerCatch","reachCatch","jumpCatch","diveCatch"];
+  const throws = ["throw","longThrow","toss"];
+  const motions = {
+    ready:"守備待機",run:"走行",brake:"急停止",turn:"方向転換",
+    groundCatch:"ゴロ捕球",flyCatch:"フライ捕球",linerCatch:"ライナー捕球",
+    reachCatch:"横への捕球",jumpCatch:"ジャンプ捕球",diveCatch:"横っ飛び・起き上がり",
+    holdBall:"持ち替え・保持",throw:"内野送球",longThrow:"遠投",toss:"下手トス",
+    receive:"伸びて送球を受ける",tag:"タッチ",carry:"持球で追う",
+    fumble:"ファンブル",drop:"落球",misplay:"後逸",missDive:"飛びつき失敗",
+    runnerReady:"塁上待機",runnerLead:"リード",runnerStart:"スタート",
+    runnerRun:"全力疾走",runnerTurn:"ベース通過・方向転換",runnerReturn:"帰塁",
+    runnerSlide:"滑り込み・立ち上がり"
+  };
+  // Shared time envelopes. Impact, release and base touch are at age zero.
+  function cue(m,action,age=0,span=1) {
+    m.action=action;
+    m.age=age;
+    if(catches.includes(action)) {
+      const recovery=action==="diveCatch"?.54:action==="linerCatch"?.24:.38;
+      m.level=smooth(-.21*span,0,age)*(1-smooth(.045,recovery*span,age));
+    } else if(throws.includes(action)) {
+      m.phase=age<0 ? -unit(-age/Math.max(.001,span)) : unit(age/(action==="longThrow"?.46:.31));
+    } else if(action==="receive") {
+      m.level=smooth(-.32,0,age)*(1-smooth(.045,.34,age));
+    } else if(action==="tag") {
+      m.level=smooth(-span,0,age)*(1-smooth(.1,.38,age));
+    } else if(action==="runnerSlide") {
+      m.level=smooth(-span,-span*.22,age)*(1-smooth(.055,.34,age));
+    }
+    return m;
+  }
+
+  // Joint coordinates are projected in the player's own forward/right axes.
+  // A is the bare right arm, B is always the left arm, even in back views.
+  function skeleton(m) {
+    const v=vector(m.dir), f=v.x, depth=v.y;
+    const breath=Math.sin(m.time*2.65+m.seed);
+    const runner=m.runner, k=m.action, a=m.level??0, age=m.age??0;
+    const side=m.side||Math.sign(f)||1;
+    const turning=m.turn||0;
+    const lead=runner && k==="runnerLead";
+    const hold=k==="holdBall" || k==="carry";
+    const baseY=(lead?-131:runner?-158:-146)+breath*3;
+    const s={dir:m.dir,bodyDir:m.dir,runner,hip:pt(0,baseY),tilt:0,headTilt:0,headShift:0,
+      glance:0,shadow:1,air:0,dust:0,feet:[],knees:[],hands:[],elbows:[],angles:[],
+      gloveAngle:0,frontGlove:hold,frontHand:hold,grip:0,phase:m.phase,open:!runner,trail:0};
+    const stand=lead?122:runner?75:109;
+    const spread=Math.abs(depth)<.1?f*51:depth*stand;
+    for(let i=0;i<2;i++) {
+      const sign=i===0?-1:1;
+      s.feet.push(pt(sign*spread,-35-sign*f*8));
+      s.knees.push(pt(sign*spread*.9+f*43,baseY+46-sign*f*9));
+      s.angles.push(sign*depth*.045);
+      s.hands.push(pt(sign*depth*122+f*(i?69:53),baseY+31+sign*breath*4));
+    }
+    if(runner) {
+      s.tilt=f*(lead?.29:.13);s.headShift=f*10;
+      s.hands[1].y-=30;s.hands[0].y-=36;
+    }
+    if(hold) {
+      s.hands[1]=pt(depth*42+f*98,baseY-45);
+      s.hands[0]=pt(-depth*21+f*86,baseY-50);
+      s.grip=k==="carry"?0:.5;
+    }
+    // Contact -> weight bearing -> toe off -> heel lift -> knee drive.
+    // The planted shoe travels backward at ground speed through stance.
+    if(m.moving || k==="brake") {
+      const effort=smooth(45,245,m.speed);
+      const stop=k==="brake";
+      const weight=stop?m.brake:1;
+      const start=m.acceleration||0;
+      const phase=m.stride;
+      const bob=Math.sin(phase*tau*2);
+      const len=(runner?126:114)/(m.worldHeight||sizes.field)*464;
+      const sweep=len*.375;
+      s.hip.y+=weight*(bob*12-8+start*15+Math.abs(turning)*17+(stop?29:0));
+      s.hip.x+=weight*(f*(12+start*12)+turning*32+depth*Math.sin(phase*tau)*10);
+      s.tilt=weight*(f*(.23+.09*effort+.19*start)+turning*.29);
+      s.headTilt=-s.tilt*.45;
+      s.headShift=f*(13+start*12)*weight;
+      s.open=false;
+      for(let i=0;i<2;i++) {
+        const sign=i===0?-1:1;
+        const t=(phase+i*.5)%1;
+        const flight=unit((t-.375)/.625);
+        const heel=Math.sin(Math.PI*flight);
+        const knee=pulse(.44,.74,1,t);
+        const advance=t<.375 ? sweep*(.5-t/.375) : sweep*(smooth(0,.91,flight)-.5)-24*heel;
+        const arm=-Math.cos(t*tau+.32);
+        const x=sign*depth*59+advance*f;
+        const y=-36-(74+13*effort)*heel+depth*advance*.19;
+        s.feet[i]=between(s.feet[i],pt(x,y),weight);
+        s.knees[i]=between(s.knees[i],pt(sign*depth*49+f*(41+advance*.46+65*knee),s.hip.y+58-knee*81+depth*advance*.13),weight);
+        s.angles[i]=weight*f*(.97*heel*(1-flight)-.22*Math.cos(t*tau));
+        if(k!=="carry" || i===0) {
+          s.hands[i]=between(s.hands[i],pt(sign*depth*117+f*(39+arm*133),
+            s.hip.y-23-arm*(runner?72:56)-depth*arm*18),weight);
+          s.elbows[i]=pt(sign*depth*97+f*(3+arm*75),s.hip.y-23-arm*23);
+        }
+        if(i===1) s.gloveAngle=arm*.34;
+      }
+      s.dust=stop?weight:0;
+    }
+    if(m.plantBase) {
+      const i=s.feet[0].y>s.feet[1].y?0:1;
+      const to=m.plantBase;
+      const w=1-smooth(0,72,Math.hypot(to.x,to.y));
+      s.feet[i]=between(s.feet[i],pt(to.x,to.y-34),w);
+      s.angles[i]*=1-w;
+      s.tilt+=.12*f*w;
+    }
+    if(k==="brake") {
+      s.tilt=-f*.22*m.brake;
+      s.feet[1].x+=f*40*m.brake;
+    }
+    if(catches.includes(k) || k==="missDive") catchPose(s,m,v,side);
+    if(throws.includes(k)) throwPose(s,m,v);
+    if(k==="tag"||k==="receive") {
+      const tag=k==="tag";
+      s.hip.y+=(tag?48:19)*a;s.hip.x=f*49*a;
+      s.tilt=f*(tag?.47:.32)*a;
+      s.headTilt=-s.tilt*.42;
+      s.feet[0]=between(s.feet[0],m.plant||pt(-f*61,-34),a);
+      s.feet[1]=between(s.feet[1],pt(f*150+depth*69,-34+depth*15),a);
+      s.knees[1]=pt(f*137+depth*57,s.hip.y+28);
+      s.knees[0]=pt(-depth*63+f*23,s.hip.y+49);
+      if(m.plant) {
+        s.knees[0].x=mix(s.knees[0].x,(s.hip.x+m.plant.x)*.53,a);
+        s.feet[1].x=mix(s.feet[1].x,-m.plant.x*.12,a);
+        s.knees[1].x=mix(s.knees[1].x,105*f,a);
+      }
+      s.hands[1]=between(pt(f*85+depth*44,baseY-42),m.target||pt(f*236+depth*48,tag?-46:-195+depth*66),a);
+      s.hands[0]=between(pt(f*81-depth*30,baseY-52),pt(-f*113-depth*119,-139),a);
+      s.gloveAngle=f*(tag?.81:.33)*a;
+      s.frontGlove=true;
+    }
+    if(["fumble","drop","misplay"].includes(k)) {
+      const shock=pulse(-.01,.09,.39,age),search=pulse(.09,.36,.75,age);
+      const wobble=Math.sin(age*26)*shock;
+      s.tilt+=side*(-.37*shock+.31*search)+wobble*.12;
+      s.headTilt=wobble*.24+side*search*.18;
+      s.hip.y+=37*search-15*shock;
+      s.hands[1]=between(s.hands[1],pt(151*depth+f*119,-232+143*search),unit(shock+search));
+      s.hands[0].y-=137*shock;
+      if(m.target) {
+        s.hands[1]=between(s.hands[1],m.target,1-smooth(0,.13,age));
+        s.frontGlove=true;
+      }
+      s.sweat=unit(shock+search);
+    }
+    if(k==="runnerSlide") {
+      // The front cleat reaches the base at the runner's unmodified point.
+      s.hip=between(s.hip,pt(-f*154,-48-depth*29),a);
+      s.tilt=mix(s.tilt,-f*.82,a);s.headTilt=-s.tilt*.56;
+      s.feet[0]=between(s.feet[0],pt(-f*13-depth*26,-30),a);
+      s.feet[1]=between(s.feet[1],pt(-f*128+depth*87,-29-depth*30),a);
+      s.knees[0]=between(s.knees[0],pt(-f*82-depth*14,-54-depth*20),a);
+      s.knees[1]=between(s.knees[1],pt(-f*65+depth*61,-123),a);
+      s.hands[0]=between(s.hands[0],pt(-f*287-depth*125,-39),a);
+      s.hands[1]=between(s.hands[1],pt(-f*45+depth*148,-174),a);
+      s.angles[0]=mix(s.angles[0],-f*.84,a);s.dust=a;
+      s.shadow=1+a*.53;s.shadowX=-f*133*a;
+      s.elbows=[];
+    }
+    return s;
+  }
+
+  function catchPose(s,m,v,side) {
+    const k=m.action,age=m.age;
+    const miss=k==="missDive",dive=miss||k==="diveCatch",jump=k==="jumpCatch";
+    const ground=k==="groundCatch",liner=k==="linerCatch";
+    const a=miss?smooth(-.2,0,age)*(1-smooth(.14,.64,age)):m.level;
+    const f=v.x,z=v.y;
+    const aim=m.target || (dive ? pt(side*248,-126)
+      : ground?pt(f*138+z*19,-40)
+      : jump?pt(f*81+z*92,-496)
+      : liner?pt(f*143+z*76,-202)
+      : k==="reachCatch"?pt(side*220,-178):pt(side*147,-395));
+    const shock=pulse(0,.061,.18,age);
+    const tuck=1-smooth(-.045,.21,age);
+    const spring=jump ? pulse(-.22,-.115,-.033,age)+pulse(.1,.22,.34,age):0;
+    s.frontGlove=true;
+    s.open=ground && age<.085;
+    s.hip.y=mix(s.hip.y,ground?-101:liner?-139:-163,a)+spring*31;
+    s.tilt=mix(s.tilt,(ground?.33:.18)*f+side*(k==="reachCatch"?.32:.05),a)-side*shock*.1;
+    s.headTilt=-s.tilt*.31-(jump||k==="flyCatch"?f*.34*a:0);
+    s.hip.x+=side*(ground?24:34)*a;
+    s.air=jump?85*pulse(-.116,0,.21,age):0;
+    s.hip.y-=s.air;
+    for(let i=0;i<2;i++) {
+      const sign=i?1:-1;
+      s.feet[i]=between(s.feet[i],pt(sign*(Math.abs(z)<.1?f*65:z*(ground?137:103)),-35),a);
+      s.knees[i]=between(s.knees[i],pt(sign*z*98+f*(53+sign*31),s.hip.y+41),a);
+      s.feet[i].y-=s.air*(1+i*.34);
+      s.angles[i]*=1-a;
+    }
+    if(dive) {
+      // Hips, trailing legs and brace arm have separate arcs. The head stays
+      // upright relative to the horizon as the shoulders rotate over the hip.
+      const land=smooth(.01,.17,age),slip=pulse(.025,.22,.52,age);
+      const roll=miss?pulse(.08,.29,.59,age):0;
+      s.air=56*pulse(-.16,-.018,.145,age);
+      s.hip=between(s.hip,pt(-side*33+side*44*slip,-90+land*38-s.air),a);
+      s.tilt=mix(s.tilt,side*(1.24+.22*land+.64*roll),a);
+      s.headTilt=-s.tilt*.58;
+      s.headShift=side*24*a;
+      s.shadow=1+a*.91;
+      s.shadowX=-side*19*a;
+      s.dust=slip;
+      for(let i=0;i<2;i++) {
+        s.feet[i]=between(s.feet[i],pt(-side*(221-i*51-43*slip),-48-s.air*(1.3+i*.65)-i*29-roll*95),a);
+        s.knees[i]=between(s.knees[i],pt(-side*(129-i*29-42*slip),-66-s.air-i*15-roll*21),a);
+        s.angles[i]=mix(s.angles[i],side*(1.1-i*.31),a);
+      }
+      s.sweat=roll;
+    }
+    // When the original catch circle is larger than the sprite, follow the
+    // contact with the body instead of drawing a thin, metre-long forearm.
+    const neck=shoulder(s,1);
+    const distance=Math.hypot(aim.x-neck.x,aim.y-neck.y);
+    if(distance>211) {
+      const t=a*(1-211/distance);
+      const dx=(aim.x-neck.x)*t,dy=(aim.y-neck.y)*t;
+      s.hip.x+=dx;s.hip.y+=dy;
+      for(let i=0;i<2;i++) {
+        s.knees[i].x+=dx*.85;s.knees[i].y+=dy*.94;
+        s.feet[i].x+=dx*.67;s.feet[i].y+=dy*.98;
+      }
+      s.shadowX=(s.shadowX||0)+dx*.75;
+      s.shadowY=dy*.98;
+    }
+    const pocket=pt(s.hip.x+f*84+z*37,s.hip.y-40);
+    const hand=pt(s.hip.x+f*76-z*24,s.hip.y-45);
+    const closing=age>=0 ? 1-tuck : 0;
+    s.hands[1]=between(between(s.hands[1],pocket,closing),aim,a);
+    const bare=dive?pt(-side*50,-42-s.air):ground?
+      pt(s.hands[1].x-56*z-f*32,s.hands[1].y-47):pt(s.hip.x-z*131-f*81,s.hip.y+38);
+    s.hands[0]=between(between(s.hands[0],hand,closing),bare,a);
+    s.frontHand=ground;
+    if(jump||k==="flyCatch") s.headShift-=side*46*a;
+    s.gloveAngle=a*(ground?side*.31:dive?side*1.1:-side*.24);
+    s.elbows=[];
+  }
+
+  function throwPose(s,m,v) {
+    const t=m.phase, under=m.action==="toss",long=m.action==="longThrow";
+    const f=v.x,z=v.y, force=long?1.19:under?.7:1;
+    const load=pulse(-1,-.41,-.06,t);
+    const step=smooth(-.68,-.03,t)*(1-smooth(.25,1,t));
+    const follow=pulse(-.08,.26,1,t);
+    const release=pulse(-.33,0,.25,t);
+    const wind=load*force;
+    s.bodyDir=(s.dir+(load>.56?7:follow>.58?1:0))%8;
+    s.hip=pt(f*(step*55-29*wind),-152-18*wind+32*follow);
+    s.tilt=f*(.29*step+.23*follow-.29*wind)+z*(.16*wind-.18*follow);
+    s.headTilt=-s.tilt*.52;
+    const lead=Math.abs(f)<.1?z:f;
+    s.feet[0]=pt(-lead*(84+21*step),-35-56*follow*force);
+    s.feet[1]=pt(lead*(91+63*step),-35+z*step*14-59*wind);
+    s.knees[0]=pt(-lead*69+f*39,-98-19*follow);
+    s.knees[1]=pt(lead*85+f*72*step,-109-78*wind);
+    s.angles[0]=f*follow*.66;
+    // Exchange, separation, cocked elbow, acceleration, release, follow-through.
+    // Interpolate the wrist in pitcher space, then project it onto screen axes.
+    const keys=under ? [
+      [-1,77,-34,-189],[-.45,-107,-102,-90],[-.19,25,-95,-59],
+      [0,170,-66,-119],[.32,190,-42,-217],[1,64,-119,-119]
+    ] : [
+      [-1,74,-16,-194],[-.78,69,-82,-209],[-.51,-113*force,-149,-259],
+      [-.27,-105*force,-141,-351],[-.12,53,-117,-364],
+      [0,213,-76,-271],[.23,177,51,-144],[.51,83,72,-111],[1,63,-119,-119]
+    ];
+    let j=1;
+    while(j<keys.length-1 && t>keys[j][0]) j++;
+    const p=keys[j-1],q=keys[j],w=unit((t-p[0])/(q[0]-p[0]));
+    const along=mix(p[1],q[1],w),wide=mix(p[2],q[2],w);
+    s.hands[0]=pt(f*along+z*wide,mix(p[3],q[3],w)+z*along*.24);
+    s.hands[1]=pt(f*(87+105*wind-113*step)+z*(38+55*step),-193-33*wind+68*step);
+    s.gloveAngle=-.5*f*wind;
+    s.frontGlove=t<-.7||z>.1;
+    s.frontHand=t<-.7||z>=-.1||release>.5;
+    s.open=t>.015;
+    s.grip=smooth(-1,-.81,t);
+    s.trail=release;
+    s.elbows=[];
+  }
+
+  function shoulder(s,i) {
+    const z=vector(s.bodyDir).y, offset=(i?1:-1)*z*65;
+    return pt(s.hip.x+Math.sin(s.tilt)*80+offset,s.hip.y-Math.cos(s.tilt)*80);
+  }
+  function elbow(s,i) {
+    const start=shoulder(s,i), end=s.hands[i];
+    const h=Math.hypot(end.x-start.x,end.y-start.y);
+    const bend=Math.min(53,Math.sqrt(Math.max(0,83**2-(h*.46)**2)));
+    const front=vector(s.dir);
+    const mid=between(start,end,.47);
+    return pt(mid.x+bend*((i?1:-1)*front.y*.69-front.x*.72),mid.y+bend*.67);
+  }
+  const scale=.625;
+  function cell(g,image,x,y,w,h,dx,dy,dw=w,dh=h) {
+    g.drawImage(image,x*scale,y*scale,w*scale,h*scale,dx,dy,dw,dh);
+  }
+  function piece(g,at,angle,draw) {
+    g.save();g.translate(at.x,at.y);g.rotate(angle);draw();g.restore();
+  }
+  function segment(g,img,id,p,q) {
+    const dx=q.x-p.x,dy=q.y-p.y;
+    const len=Math.max(15,Math.hypot(dx,dy));
+    // Caps overlap at the pivot. Compress foreshortened joints in length only.
+    g.save();g.translate(p.x,p.y);g.rotate(Math.atan2(-dx,dy));
+    const end=id===0?48:64;
+    // Stretch the middle, leaving the cap and cuff at a constant radius.
+    const suffix=id===0?14:34;
+    cell(g,img,id*128,2176+149,128,52,-64,-52,128,53);
+    cell(g,img,id*128,2176+201,128,end,-64,0,128,len+1);
+    cell(g,img,id*128,2176+201+end,128,suffix,-64,len,128,suffix);
+    g.restore();
+  }
+  function leg(g,img,s,i) {
+    const hip=pt(s.hip.x+vector(s.dir).y*(i?37:-37),s.hip.y+18);
+    const knee=s.knees[i],ankle=s.feet[i];
+    segment(g,img,3,knee,ankle);
+    segment(g,img,2,hip,knee);
+    piece(g,ankle,s.angles[i],()=>cell(g,img,s.dir*128,2176,128,128,-64,-64));
+  }
+  function arm(g,img,s,i,handOnly=false) {
+    const hand=s.hands[i],joint=s.elbows[i]||elbow(s,i);
+    const root=shoulder(s,i);
+    const lifted=hand.y<s.hip.y-136 && (i?s.frontGlove:s.frontHand);
+    if(!handOnly){
+      if(!lifted)segment(g,img,1,joint,hand);
+      segment(g,img,0,root,joint);
+      if(i?s.frontGlove:s.frontHand)return;
+    }
+    if(handOnly && lifted)segment(g,img,1,joint,hand);
+    if(i && !s.runner) {
+      const back=vector(s.dir).y<-.4 && !s.frontGlove;
+      piece(g,hand,s.gloveAngle,()=>cell(g,img,back?1184:1024,2176,160,136,-80,-79));
+    } else {
+      const open=!i&&s.open;
+      piece(g,hand,open?Math.atan2(joint.x-hand.x,hand.y-joint.y):0,()=>{
+        if(open)cell(g,img,1344,2176,112,136,-56,-79);
+        else cell(g,img,1464,2176,108,136,-54,-76);
+      });
+    }
+  }
+  function oval(g,x,y,w,h,color) {
+    g.fillStyle=color;g.beginPath();g.ellipse(x,y,w,h,0,0,tau);g.fill();
+  }
+  function ground(g,s,m) {
+    const x=s.shadowX||0,y=s.shadowY||0,r=1-s.air/325;
+    g.save();g.globalAlpha*=r;
+    oval(g,x+5,y,160*r*s.shadow,30,"#1720331a");
+    oval(g,x,y,137*r*s.shadow,22,"#1c112731");
+    for(const foot of s.feet) {
+      if(foot.y>-55) oval(g,foot.x,foot.y+32,44,9,"#130c2636");
+    }
+    if(s.dust>.02 && m.dirt) {
+      const v=vector(m.dir);
+      for(let i=0;i<7;i++) {
+        const a=(m.time*2.6+i*.37)%1;
+        g.globalAlpha=(1-a)*s.dust*.65;
+        oval(g,x-v.x*(79+a*152)+Math.sin(i*7)*67,y-51*a-v.y*a*24,
+          13+29*a,7+18*a,i%2?"#efc381":"#fff1bc");
+      }
+    }
+    g.restore();
+  }
+  function drawRig(g,img,s) {
+    const far=vector(s.dir).x<0?0:1,near=1-far;
+    const front=[s.frontHand,s.frontGlove];
+    leg(g,img,s,far);leg(g,img,s,near);
+    arm(g,img,s,far);
+    piece(g,s.hip,s.tilt,()=>cell(g,img,512+s.bodyDir*192,2176+130,192,182,-96,-127));
+    arm(g,img,s,near);
+    const head=pt(s.hip.x+Math.sin(s.tilt)*88+s.headShift,s.hip.y-Math.cos(s.tilt)*76);
+    piece(g,head,s.tilt+s.headTilt,()=>{
+      cell(g,img,s.dir%4*512,1024+Math.floor(s.dir/4)*288+(s.runner?576:0),512,288,-256,-280);
+    });
+    if(s.trail>.25) {
+      const h=s.hands[0],f=vector(s.dir).x;
+      g.lineCap="round";g.lineWidth=9;g.strokeStyle="rgba(242,250,255,"+s.trail*.58+")";
+      g.beginPath();g.moveTo(h.x-f*132,h.y-56);g.quadraticCurveTo(h.x-f*82,h.y-86,h.x-f*18,h.y-22);g.stroke();
+    }
+    if(front[1])arm(g,img,s,1,true);
+    if(front[0])arm(g,img,s,0,true);
+    if(s.sweat>.05) {
+      g.save();g.globalAlpha*=s.sweat;
+      const x=head.x+132,y=head.y-142-41*(1-s.sweat);
+      g.translate(x,y);g.rotate(.45);g.fillStyle="#68d9ff";g.strokeStyle="#172749";g.lineWidth=5;
+      const drop=new Path2D("M0 -33Q34 12 0 16Q-34 12 0 -33");g.fill(drop);g.stroke(drop);
+      oval(g,-5,2,4,7,"white");g.restore();
+    }
+  }
+
+  // The source pose is used intact at rest. A few pre-baked breathing
+  // positions keep the sole row fixed. There is no per-frame pixel work.
+  const rest = {away:[],home:[]};
+  ready.then(()=>{
+    for (const [team,img] of Object.entries(kits)) {
+      for (let step=1;step<=4;step++) {
+        const c=document.createElement("canvas");
+        c.width=1024;c.height=512;
+        const g=c.getContext("2d");
+        for(let d=0;d<8;d++) {
+          const x=d%4*256,y=Math.floor(d/4)*256;
+          for(let j=0;j<256;j++) {
+            const flex=1-smooth(147,212,j);
+            const hands=pulse(139,181,212,j);
+            const sway=(1-smooth(116,211,j))*(d<4?1:-1);
+            g.drawImage(img,x*1.25,(y+j-step*(flex+.43*hands))*1.25,320,1.25,
+              x+sway*step*.49,y+j,256,1);
+          }
+        }
+        rest[team][step]=c;
+      }
+    }
+  });
+
+  function render(g,m) {
+    const {x,y,team,dir}=m;
+    const img=kits[team],u=m.height/464;
+    if(!img) return null;
+    const still=m.action==="ready";
+    const s=skeleton(m);
+    const world=p=>pt(x+p.x*u,y+p.y*u);
+    g.save();g.translate(x,y);g.scale(u,u);g.imageSmoothingEnabled=true;
+    ground(g,s,m);
+    if(still) {
+      const breath=Math.cos(m.time*2.51+m.seed);
+      const step=Math.round(4*smooth(-.27,1,breath));
+      const c=rest[team][step];
+      if(c)g.drawImage(c,(dir%4)*256,Math.floor(dir/4)*256,256,256,-256,-488,512,512);
+      else cell(g,img,dir%4*512,Math.floor(dir/4)*512,512,512,-256,-488);
+    } else drawRig(g,img,s);
+    g.restore();
+    const glove=world(s.hands[1]),hand=world(s.hands[0]);
+    return {glove,hand,ball:between(glove,hand,s.grip),feet:s.feet.map(world),
+      top:y+(still?-464:s.hip.y-Math.cos(s.tilt)*76-254)*u,
+      center:x+(s.hip.x+Math.sin(s.tilt)*88+s.headShift)*u};
+  }
+  return { ready,render,tracker,skeleton,cue,sizes,motions,catches,throws,directions,direction,vector,pt,between,smooth };
+})();
