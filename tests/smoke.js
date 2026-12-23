@@ -193,6 +193,8 @@ function assert(condition, message) {
 function assertHtmlShell() {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  const lineupCss = fs.readFileSync(path.join(root, "lineup.css"), "utf8");
+  assertIncludesAll(html, ['href="lineup.css"', 'src="lineup.js"', 'id="lineupOpen"'], "lineup controls");
   assertIncludesAll(html, [
     'id="gameCanvas"',
     'id="startMenu"',
@@ -243,23 +245,37 @@ function assertHtmlShell() {
   assertBalancedHtmlTags(html, ["button", "option", "p", "h3", "span"]);
   assertNoMojibake(html, "index.html");
   assert(/\.player-chooser\s*\{[\s\S]*background:\s*transparent;[\s\S]*pointer-events:\s*none;/.test(css), "player chooser parent should not visually or interactively cover both teams");
-  assert(/\.player-chooser\s*\{[\s\S]*inset:\s*34px 0 auto;/.test(css), "player chooser should stay inside the visible game screen");
+  assert(/\.player-chooser\s*\{[^}]*inset:\s*10dvh var\(--edge\)/.test(lineupCss), "chooser should leave the top controls visible");
   assert(/\.chooser-pane\s*\{[\s\S]*position:\s*absolute;[\s\S]*width:\s*50%;/.test(css), "each player chooser pane should be exactly half-width");
   assert(/\.chooser-pane\[data-chooser-team="away"\]\s*\{\s*left:\s*0;/.test(css), "1P chooser pane should stay on the left side");
   assert(/\.chooser-pane\[data-chooser-team="home"\]\s*\{\s*right:\s*0;/.test(css), "2P chooser pane should stay on the right side");
   assert(/\.chooser-pane\.hidden\s*\{\s*display:\s*none;/.test(css), "hidden chooser panes should not cover the opposite team");
-  assert(/overflow-x:\s*hidden;/.test(css), "player chooser should avoid horizontal overflow when five cards are shown");
+  assert(/\.chooser-pane\s*\{[^}]*overflow-x:\s*hidden;/.test(css), "player chooser should avoid horizontal overflow");
   assert(/\.game-shell\.menu-open\s*\{[\s\S]*width:\s*100vw;[\s\S]*max-width:\s*none;/.test(css), "menu-open game shell should use the full viewport width");
   assert(/\.start-menu\.menu-root-mode \.menu-screen-header\s*\{\s*display:\s*none;/.test(css), "selection screen back button should stay hidden on the main title screen");
   assert(/\.game-shell\.result-open \.result-menu-button\s*\{\s*display:\s*inline-flex;/.test(css), "result screen should show the main menu return button");
   assert(/\.game-shell\s*\{[\s\S]*padding:\s*2px 0;/.test(css), "game shell should minimize vertical padding on the play screen");
   assert(/canvas\s*\{[\s\S]*height:\s*calc\(100vh - 8px\);/.test(css), "canvas should stretch vertically to use the screen height");
-  assert(/\.chooser-options\s*\{[\s\S]*gap:\s*2px;/.test(css), "chooser card gaps should be tightly compressed");
-  assert(/\.chooser-option\s*\{\s*display:\s*grid;\s*justify-self:\s*center;\s*width:\s*82%;/.test(css), "chooser cards should be narrowed enough to fit five columns inside each pane");
-  assert(/\.chooser-options\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);/.test(css), "each player chooser pane should show five cards per row");
-  assert(/\.field-role-C\s*\{\s*left:\s*50%;\s*top:\s*17%;/.test(css), "center fielder card should sit in the top outfield row");
-  assert(/\.pitcher-role-pitcher\s*\{\s*left:\s*50%;\s*top:\s*34%;/.test(css), "starting pitcher card should sit below the outfield row");
-  assert(/\.pitcher-role-pitcher5\s*\{\s*left:\s*61%;\s*top:\s*58%;/.test(css), "fifth pitcher card should sit in the lower two-column pitcher row");
+  const teams = html.split('class="lineup-team"').slice(1);
+  assert(teams.length === 2, "both teams should be present");
+  for (const [index, panel] of teams.entries()) {
+    const team = index ? "home" : "away";
+    const [field, reserves] = panel.split('class="lineup-reserves"');
+    const [bullpen, bench] = reserves.split('class="lineup-bench dugout"');
+    const roles = part => [...part.matchAll(/data-role="([^"]+)"/g)].map(match => match[1]).join(",");
+    assert(roles(field) === "L,C,R,SS,2B,pitcher,CA,DH", "the field should contain only the eight starting roles");
+    assert(roles(bullpen) === "pitcher2,pitcher3,pitcher4,pitcher5", "all four relievers belong in the bullpen");
+    assert(roles(bench) === "bench1,bench2,bench3", "each dugout should contain three bench hitters");
+    assertIncludesAll(bench, ["控え野手", 'id="' + team + 'FielderPointStatus"'], "bench and point total");
+    assert((panel.match(/class="menu-player-card"[^>]*role="button" tabindex="0"/g) || []).length === 15,
+      "all lineup slots should support keyboard activation");
+  }
+  const rows = [...lineupCss.matchAll(/\[data-role="(\w+)"\] \{ --x: ([\d.]+)%; --y: ([\d.]+)%/g)];
+  const positions = Object.fromEntries(rows.map(([, role, x, y]) => [role, { x: Number(x), y: Number(y) }]));
+  const { L, C, R, SS, pitcher, CA, DH } = positions;
+  assert(L.x < C.x && C.x < R.x && Math.max(L.y, C.y, R.y) < SS.y, "outfielders should be aligned above the infield");
+  assert(SS.x < pitcher.x && pitcher.x < positions["2B"].x && SS.y < pitcher.y && pitcher.y < CA.y && CA.x < DH.x,
+    "pitcher belongs between the infield and home plate with DH to the right");
 }
 
 assertHtmlShell();
@@ -2871,7 +2887,7 @@ assert(rosterAndPointState.overLimitDisabled === true, "teams over 73 combined p
 assert(rosterAndPointState.overLimitText.includes("/73"), "menu should show the 73-point combined limit");
 assert(rosterAndPointState.pitcherOverLimitDisabled === true, "pitcher-heavy teams over 73 combined points should not be startable");
 assert(rosterAndPointState.pitcherOverLimitText.includes("/73"), "menu should show the combined pitcher point total");
-assert(rosterAndPointState.awayFielderPointText.includes("Bench"), "menu should show the separate bench point total");
+assert(/^\d+\/15 P$/.test(rosterAndPointState.awayFielderPointText), "bench total should show its separate 15-point limit");
 assert(rosterAndPointState.overLimitBatterDisabled === true, "chooser should disable players that would exceed the team point limit");
 assert(rosterAndPointState.overLimitPickBlocked === true, "selecting an over-limit player should be ignored");
 assert(rosterAndPointState.originalCreatorFirst === true, "batter chooser should show the original-player creator as the first card");

@@ -5,8 +5,51 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SIMPLEST BASEBALL</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lineup.css">
 </head>
 <body>
+  <svg class="lineup-symbols" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="ball-streak" x2="0" y2="1">
+          <stop stop-color="#ff8600"/><stop offset=".45" stop-color="#fffde1"/><stop offset=".72" stop-color="#ffc646"/><stop offset="1" stop-color="#a92d12"/>
+        </linearGradient>
+        <radialGradient id="ball-leather" cx=".34" cy=".24" r=".77">
+          <stop stop-color="white"/><stop offset=".52" stop-color="#fffefb"/><stop offset=".76" stop-color="#e6ebfa"/><stop offset="1" stop-color="#8e93b0"/>
+        </radialGradient>
+        <symbol id="lineup-ball" viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="22" fill="url(#ball-leather)" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M11 7Q28 24 11 41M37 7Q20 24 37 41" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M11 7Q28 24 11 41M37 7Q20 24 37 41" fill="none" stroke="currentColor" stroke-width="4.6" stroke-dasharray="1.2 2"/>
+        </symbol>
+        <symbol id="lineup-fastball" viewBox="0 0 91 52">
+          <g fill="url(#ball-streak)" stroke="#ad4a27" stroke-width="1" stroke-linejoin="round">
+            <path d="M54 8 13 26 46 22Z"/><path d="M52 13 1 41 52 30Z"/><path d="M57 26 17 48 62 43Z"/>
+          </g>
+          <use href="#lineup-ball" x="39" y="1" width="50" height="50" color="#cd1439" transform="rotate(22 64 26)"/>
+        </symbol>
+        <symbol id="lineup-bat" viewBox="0 0 40 40">
+          <path d="m3 33 4 4 2-2-1-2 8-8c5-4 12-8 19-15 5-5-1-11-6-6-7 7-11 14-15 19l-8 8-1-1z" fill="white"/>
+          <path d="m16 24 14-16" stroke="currentColor" stroke-width="1.5" opacity=".25"/>
+        </symbol>
+        <symbol id="lineup-back" viewBox="0 0 32 32">
+          <path d="m14 6-10 10 10 10M5 16h23" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="lineup-list" viewBox="0 0 32 32">
+          <path d="m9 4-3 0a3 3 0 0 0-3 3v20a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3h-3v2a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3Z M10 5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2H10Z" fill="currentColor"/>
+          <path d="m8 14 2 2 3-4m3 2h7M8 22l2 2 3-4m3 2h7" fill="none" stroke="#1254a4" stroke-width="2.4" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="lineup-pad" viewBox="0 0 36 32">
+          <path d="M9 5Q4 5 3 12L1 23C0 30 6 30 10 26l4-5h8l4 5c4 4 10 4 9-3l-2-11q-1-7-6-7Z" fill="currentColor"/>
+          <path d="M7 13h8m-4-4v8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="24" cy="15" r="2" fill="#fff"/><circle cx="28" cy="11" r="2" fill="#fff"/>
+        </symbol>
+        <symbol id="lineup-park" viewBox="0 0 52 36">
+          <path d="M6 11V3h7l-2 2 2 2H8v4m34 0V3h7l-2 2 2 2h-5v4M22 7V0h9l-3 3 3 2h-7v2" fill="currentColor"/>
+          <path d="M3 16Q26 2 49 16l-4 15q-19 8-38 0Z" fill="currentColor"/>
+          <path d="M7 18Q26 7 45 18M11 21l2 6M41 21l-2 6M18 30v-7q8-5 16 0v7" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+        </symbol>
+      </defs>
+    </svg>
   <main class="game-shell">
     <header class="top-panel">
       <div>
@@ -37,10 +80,10 @@
           <div class="menu-card">
             <div class="title-logo" aria-label="SIMPLEST BASEBALL">SIMPLEST BASEBALL</div>
             <div class="menu-screen-header">
-              <button id="menuBackButton" class="menu-back-button" type="button">メイン画面へ戻る</button>
+              <button id="menuBackButton" class="menu-back-button" type="button"><span class="lineup-return"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-back"/></svg>戻る</span><span class="menu-return">メイン画面へ戻る</span></button>
               <p class="last-updated">
                 最終修正日時:
-                <time datetime="2026-10-26T06:07:00+09:00">2026年10月26日 06:07</time>
+                <time datetime="2026-12-23T22:27:00+09:00">2026年12月23日 22:27</time>
               </p>
             </div>
             <nav id="menuModeTabs" class="menu-mode-tabs" aria-label="モード選択">
@@ -54,28 +97,26 @@
               <button id="menuSoundToggleButton" class="audio-toggle" type="button" aria-pressed="true">効果音 ON</button>
               <button id="menuBgmToggleButton" class="audio-toggle" type="button" aria-pressed="true">BGM開始</button>
             </div>
-            <section class="mode-panel matchup-panel" data-menu-panel="versus">
-              <div class="menu-grid">
-                <label class="mode-setting-field matchup-play-mode-field">
-                プレイ人数
-                <select id="modeSelect">
+            <section class="mode-panel lineup-settings" data-menu-panel="versus" aria-label="試合設定">
+              <button id="lineupOpen" type="button" title="選択中のポジションの選手一覧を開く"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-list"/></svg>選手選択</button>
+              <label class="lineup-select lineup-mode">
+                <svg aria-hidden="true" class="lineup-icon"><use href="#lineup-pad"/></svg>
+                <select id="modeSelect" aria-label="プレイ人数">
                   <option value="single" selected>一人用</option>
                   <option value="versus">二人用</option>
                   <option value="watch">観戦</option>
                 </select>
               </label>
-
-              <label class="mode-setting-field">
-                先攻
-                <select id="firstBatSelect">
-                  <option value="away" selected>チームA（1P）</option>
-                  <option value="home">チームB（2P）</option>
+              <label class="lineup-select lineup-lead">
+                <span>先攻</span>
+                <select id="firstBatSelect" aria-label="先攻">
+                  <option value="away" selected label="チームA">チームA（1P）</option>
+                  <option value="home" label="チームB">チームB（2P）</option>
                 </select>
               </label>
-
-              <label class="mode-setting-field">
-                試合回数
-                <select id="inningsSelect">
+              <button id="startButton" type="button"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-fastball"/></svg>試合開始</button>
+              <label class="lineup-select lineup-innings">
+                <select id="inningsSelect" aria-label="試合回数">
                   <option value="1">1回</option>
                   <option value="2">2回</option>
                   <option value="3" selected>3回</option>
@@ -83,10 +124,9 @@
                   <option value="9">9回</option>
                 </select>
               </label>
-
-              <label class="mode-setting-field">
-                球場
-                <select id="stadiumSelect">
+              <label class="lineup-select lineup-stadium">
+                <svg aria-hidden="true" class="lineup-icon"><use href="#lineup-park"/></svg>
+                <select id="stadiumSelect" aria-label="球場">
                   <option value="fireworks" selected>大花火スタジアム</option>
                   <option value="hyperOcean">ハイパーオーシャンパーク</option>
                   <option value="riverside">リバーサイドパーク</option>
@@ -94,40 +134,6 @@
                   <option value="nextDome">ネクストドーム</option>
                 </select>
               </label>
-
-              <div class="menu-start-action">
-
-                <button id="startButton" type="button">試合開始</button>
-
-              </div>
-
-
-              <div class="team-setup-field team-preset-away">
-                <label class="team-preset-field">
-                  <span>チームA 初期チーム</span>
-                  <select id="awayPresetSelect">
-                    <option value="tigers">タイガース</option>
-                    <option value="dodgers" selected>ドジャース</option>
-                    <option value="dendos">デンドーズ</option>
-                    <option value="allstar">オールスター</option>
-                    <option value="samurai">侍ジャパン</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="team-setup-field team-preset-home">
-                <label class="team-preset-field">
-                  <span>チームB 初期チーム</span>
-                  <select id="homePresetSelect">
-                    <option value="tigers">タイガース</option>
-                    <option value="dodgers" selected>ドジャース</option>
-                    <option value="dendos">デンドーズ</option>
-                    <option value="allstar">オールスター</option>
-                    <option value="samurai">侍ジャパン</option>
-                  </select>
-                </label>
-              </div>
-            </div>
             </section>
 
             <section class="practice-select-panel mode-panel" data-menu-panel="practice pitchPractice" aria-label="練習モードの選択">
@@ -189,160 +195,207 @@
               </label>
             </section>
 
-            <div class="team-grid mode-panel" data-menu-panel="versus">
-              <section class="team-panel">
-                <div class="team-header">
-                  <div class="team-title-row">
-                    <h3>チームA（1P）</h3>
-                    <div class="team-point-row">
-                      <div id="awayPitcherPointStatus" class="point-status team-point-status pitcher-point-status"></div>
-                      <div id="awayFielderPointStatus" class="point-status team-point-status fielder-point-status"></div>
-                    </div>
-                  </div>
-                  <div class="team-header-actions">
-                    <button id="awayTeamAutoButton" class="team-auto-button" type="button">おまかせ</button>
-                    <button id="awayTeamResetButton" class="team-reset-button" type="button">リセット</button>
-                  </div>
+            <div class="lineup-teams mode-panel" data-menu-panel="versus">
+              <section class="lineup-team" data-team="away" aria-label="チームA">
+                <header class="lineup-heading">
+                  <h3>チームA</h3>
+                  <span class="lineup-owner" id="awayOwner">1P</span>
+                  <label class="lineup-select lineup-preset">
+                    <select id="awayPresetSelect" aria-label="チームA 初期チーム">
+                      <option value="tigers">タイガース</option>
+                      <option value="dodgers" selected>ドジャース</option>
+                      <option value="dendos">デンドーズ</option>
+                      <option value="allstar">オールスター</option>
+                      <option value="samurai">侍ジャパン</option>
+                    </select>
+                  </label>
+                  <span id="awayPitcherPointStatus" class="lineup-total" aria-live="polite"></span>
+                  <button id="awayTeamAutoButton" type="button" class="lineup-auto">おまかせ</button>
+                  <button id="awayTeamResetButton" type="button" class="lineup-reset">リセット</button>
+                </header>
+                <div class="lineup-field">
+                  <article id="awayBatterLCard" class="menu-player-card" data-team="away" data-role="L" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">LF</span>
+                    <div id="awayBatterLStats" class="lineup-meta"></div>
+                    <strong id="awayBatterLName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatterCCard" class="menu-player-card" data-team="away" data-role="C" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">CF</span>
+                    <div id="awayBatterCStats" class="lineup-meta"></div>
+                    <strong id="awayBatterCName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatterRCard" class="menu-player-card" data-team="away" data-role="R" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">RF</span>
+                    <div id="awayBatterRStats" class="lineup-meta"></div>
+                    <strong id="awayBatterRName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatterSSCard" class="menu-player-card" data-team="away" data-role="SS" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">SS</span>
+                    <div id="awayBatterSSStats" class="lineup-meta"></div>
+                    <strong id="awayBatterSSName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatter2BCard" class="menu-player-card" data-team="away" data-role="2B" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">2B</span>
+                    <div id="awayBatter2BStats" class="lineup-meta"></div>
+                    <strong id="awayBatter2BName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayPitcherCard" class="menu-player-card" data-team="away" data-role="pitcher" data-kind="pitcher" role="button" tabindex="0">
+                    <span class="position-picker">P</span>
+                    <div id="awayPitcherStats" class="lineup-meta"></div>
+                    <strong id="awayPitcherName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatterCACard" class="menu-player-card" data-team="away" data-role="CA" data-kind="catcher" role="button" tabindex="0">
+                    <span class="position-picker">C</span>
+                    <div id="awayBatterCAStats" class="lineup-meta"></div>
+                    <strong id="awayBatterCAName" class="lineup-name"></strong>
+                  </article>
+                  <article id="awayBatterDHCard" class="menu-player-card" data-team="away" data-role="DH" data-kind="hitter" role="button" tabindex="0">
+                    <span class="position-picker">DH</span>
+                    <div id="awayBatterDHStats" class="lineup-meta"></div>
+                    <strong id="awayBatterDHName" class="lineup-name"></strong>
+                  </article>
                 </div>
-                <div class="ability-board">
-                  <article id="awayPitcherCard" class="ability-panel pitcher-panel menu-player-card" data-team="away" data-role="pitcher" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">先発</button><strong id="awayPitcherName"></strong></div>
-                    <div id="awayPitcherStats" class="stat-list"></div>
-                  </article>
-                  <article id="awayPitcher2Card" class="ability-panel pitcher-panel menu-player-card" data-team="away" data-role="pitcher2" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え1</button><strong id="awayPitcher2Name"></strong></div>
-                    <div id="awayPitcher2Stats" class="stat-list"></div>
-                  </article>
-                  <article id="awayPitcher3Card" class="ability-panel pitcher-panel menu-player-card" data-team="away" data-role="pitcher3" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え2</button><strong id="awayPitcher3Name"></strong></div>
-                    <div id="awayPitcher3Stats" class="stat-list"></div>
-                  </article>
-                  <article id="awayPitcher4Card" class="ability-panel pitcher-panel menu-player-card" data-team="away" data-role="pitcher4" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え3</button><strong id="awayPitcher4Name"></strong></div>
-                    <div id="awayPitcher4Stats" class="stat-list"></div>
-                  </article>
-                  <article id="awayPitcher5Card" class="ability-panel pitcher-panel menu-player-card" data-team="away" data-role="pitcher5" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え4</button><strong id="awayPitcher5Name"></strong></div>
-                    <div id="awayPitcher5Stats" class="stat-list"></div>
-                  </article>
-                  <article id="awayBatterSSCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="SS" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">ショート</button><strong id="awayBatterSSName"></strong></div>
-                    <div id="awayBatterSSStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatter2BCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="2B" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">セカンド</button><strong id="awayBatter2BName"></strong></div>
-                    <div id="awayBatter2BStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatterLCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="L" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">レフト</button><strong id="awayBatterLName"></strong></div>
-                    <div id="awayBatterLStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatterCCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="C" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">センター</button><strong id="awayBatterCName"></strong></div>
-                    <div id="awayBatterCStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatterRCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="R" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">ライト</button><strong id="awayBatterRName"></strong></div>
-                    <div id="awayBatterRStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatterCACard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="CA" data-kind="catcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">捕手</button><strong id="awayBatterCAName"></strong></div>
-                    <div id="awayBatterCAStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBatterDHCard" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="DH" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">DH</button><strong id="awayBatterDHName"></strong></div>
-                    <div id="awayBatterDHStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBench1Card" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="bench1" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;1</button><strong id="awayBench1Name"></strong></div>
-                    <div id="awayBench1Stats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBench2Card" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="bench2" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;2</button><strong id="awayBench2Name"></strong></div>
-                    <div id="awayBench2Stats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="awayBench3Card" class="ability-panel batter-panel menu-player-card" data-team="away" data-role="bench3" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;3</button><strong id="awayBench3Name"></strong></div>
-                    <div id="awayBench3Stats" class="stat-list compact-stats"></div>
-                  </article>
+                <div class="lineup-reserves">
+                  <section class="lineup-bench bullpen" aria-label="控え投手">
+                    <h4><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-ball"/></svg>控え投手</h4>
+                    <div class="lineup-slots">
+                      <article id="awayPitcher2Card" class="menu-player-card" data-team="away" data-role="pitcher2" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="awayPitcher2Stats" class="lineup-meta"></div>
+                        <strong id="awayPitcher2Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="awayPitcher3Card" class="menu-player-card" data-team="away" data-role="pitcher3" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="awayPitcher3Stats" class="lineup-meta"></div>
+                        <strong id="awayPitcher3Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="awayPitcher4Card" class="menu-player-card" data-team="away" data-role="pitcher4" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="awayPitcher4Stats" class="lineup-meta"></div>
+                        <strong id="awayPitcher4Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="awayPitcher5Card" class="menu-player-card" data-team="away" data-role="pitcher5" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="awayPitcher5Stats" class="lineup-meta"></div>
+                        <strong id="awayPitcher5Name" class="lineup-name"></strong>
+                      </article>
+                    </div>
+                  </section>
+                  <section class="lineup-bench dugout" aria-label="控え野手">
+                    <h4><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-bat"/></svg>控え野手</h4>
+                    <span id="awayFielderPointStatus" class="lineup-bench-total" aria-live="polite"></span>
+                    <div class="lineup-slots">
+                      <article id="awayBench1Card" class="menu-player-card" data-team="away" data-role="bench1" data-kind="hitter" role="button" tabindex="0">
+                        <div id="awayBench1Stats" class="lineup-meta"></div>
+                        <strong id="awayBench1Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="awayBench2Card" class="menu-player-card" data-team="away" data-role="bench2" data-kind="hitter" role="button" tabindex="0">
+                        <div id="awayBench2Stats" class="lineup-meta"></div>
+                        <strong id="awayBench2Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="awayBench3Card" class="menu-player-card" data-team="away" data-role="bench3" data-kind="hitter" role="button" tabindex="0">
+                        <div id="awayBench3Stats" class="lineup-meta"></div>
+                        <strong id="awayBench3Name" class="lineup-name"></strong>
+                      </article>
+                    </div>
+                  </section>
                 </div>
               </section>
-
-              <section class="team-panel">
-                <div class="team-header">
-                  <div class="team-title-row">
-                    <h3>チームB（2P）</h3>
-                    <div class="team-point-row">
-                      <div id="homePitcherPointStatus" class="point-status team-point-status pitcher-point-status"></div>
-                      <div id="homeFielderPointStatus" class="point-status team-point-status fielder-point-status"></div>
-                    </div>
-                  </div>
-                  <div class="team-header-actions">
-                    <button id="homeTeamAutoButton" class="team-auto-button" type="button">おまかせ</button>
-                    <button id="homeTeamResetButton" class="team-reset-button" type="button">リセット</button>
-                  </div>
+              <section class="lineup-team" data-team="home" aria-label="チームB">
+                <header class="lineup-heading">
+                  <h3>チームB</h3>
+                  <span class="lineup-owner" id="homeOwner">CPU</span>
+                  <label class="lineup-select lineup-preset">
+                    <select id="homePresetSelect" aria-label="チームB 初期チーム">
+                      <option value="tigers">タイガース</option>
+                      <option value="dodgers" selected>ドジャース</option>
+                      <option value="dendos">デンドーズ</option>
+                      <option value="allstar">オールスター</option>
+                      <option value="samurai">侍ジャパン</option>
+                    </select>
+                  </label>
+                  <span id="homePitcherPointStatus" class="lineup-total" aria-live="polite"></span>
+                  <button id="homeTeamAutoButton" type="button" class="lineup-auto">おまかせ</button>
+                  <button id="homeTeamResetButton" type="button" class="lineup-reset">リセット</button>
+                </header>
+                <div class="lineup-field">
+                  <article id="homeBatterLCard" class="menu-player-card" data-team="home" data-role="L" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">LF</span>
+                    <div id="homeBatterLStats" class="lineup-meta"></div>
+                    <strong id="homeBatterLName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatterCCard" class="menu-player-card" data-team="home" data-role="C" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">CF</span>
+                    <div id="homeBatterCStats" class="lineup-meta"></div>
+                    <strong id="homeBatterCName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatterRCard" class="menu-player-card" data-team="home" data-role="R" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">RF</span>
+                    <div id="homeBatterRStats" class="lineup-meta"></div>
+                    <strong id="homeBatterRName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatterSSCard" class="menu-player-card" data-team="home" data-role="SS" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">SS</span>
+                    <div id="homeBatterSSStats" class="lineup-meta"></div>
+                    <strong id="homeBatterSSName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatter2BCard" class="menu-player-card" data-team="home" data-role="2B" data-kind="batter" role="button" tabindex="0">
+                    <span class="position-picker">2B</span>
+                    <div id="homeBatter2BStats" class="lineup-meta"></div>
+                    <strong id="homeBatter2BName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homePitcherCard" class="menu-player-card" data-team="home" data-role="pitcher" data-kind="pitcher" role="button" tabindex="0">
+                    <span class="position-picker">P</span>
+                    <div id="homePitcherStats" class="lineup-meta"></div>
+                    <strong id="homePitcherName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatterCACard" class="menu-player-card" data-team="home" data-role="CA" data-kind="catcher" role="button" tabindex="0">
+                    <span class="position-picker">C</span>
+                    <div id="homeBatterCAStats" class="lineup-meta"></div>
+                    <strong id="homeBatterCAName" class="lineup-name"></strong>
+                  </article>
+                  <article id="homeBatterDHCard" class="menu-player-card" data-team="home" data-role="DH" data-kind="hitter" role="button" tabindex="0">
+                    <span class="position-picker">DH</span>
+                    <div id="homeBatterDHStats" class="lineup-meta"></div>
+                    <strong id="homeBatterDHName" class="lineup-name"></strong>
+                  </article>
                 </div>
-                <div class="ability-board">
-                  <article id="homePitcherCard" class="ability-panel pitcher-panel menu-player-card" data-team="home" data-role="pitcher" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">先発</button><strong id="homePitcherName"></strong></div>
-                    <div id="homePitcherStats" class="stat-list"></div>
-                  </article>
-                  <article id="homePitcher2Card" class="ability-panel pitcher-panel menu-player-card" data-team="home" data-role="pitcher2" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え1</button><strong id="homePitcher2Name"></strong></div>
-                    <div id="homePitcher2Stats" class="stat-list"></div>
-                  </article>
-                  <article id="homePitcher3Card" class="ability-panel pitcher-panel menu-player-card" data-team="home" data-role="pitcher3" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え2</button><strong id="homePitcher3Name"></strong></div>
-                    <div id="homePitcher3Stats" class="stat-list"></div>
-                  </article>
-                  <article id="homePitcher4Card" class="ability-panel pitcher-panel menu-player-card" data-team="home" data-role="pitcher4" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え3</button><strong id="homePitcher4Name"></strong></div>
-                    <div id="homePitcher4Stats" class="stat-list"></div>
-                  </article>
-                  <article id="homePitcher5Card" class="ability-panel pitcher-panel menu-player-card" data-team="home" data-role="pitcher5" data-kind="pitcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">控え4</button><strong id="homePitcher5Name"></strong></div>
-                    <div id="homePitcher5Stats" class="stat-list"></div>
-                  </article>
-                  <article id="homeBatterSSCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="SS" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">ショート</button><strong id="homeBatterSSName"></strong></div>
-                    <div id="homeBatterSSStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatter2BCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="2B" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">セカンド</button><strong id="homeBatter2BName"></strong></div>
-                    <div id="homeBatter2BStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatterLCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="L" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">レフト</button><strong id="homeBatterLName"></strong></div>
-                    <div id="homeBatterLStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatterCCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="C" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">センター</button><strong id="homeBatterCName"></strong></div>
-                    <div id="homeBatterCStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatterRCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="R" data-kind="batter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">ライト</button><strong id="homeBatterRName"></strong></div>
-                    <div id="homeBatterRStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatterCACard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="CA" data-kind="catcher" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">捕手</button><strong id="homeBatterCAName"></strong></div>
-                    <div id="homeBatterCAStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBatterDHCard" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="DH" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">DH</button><strong id="homeBatterDHName"></strong></div>
-                    <div id="homeBatterDHStats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBench1Card" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="bench1" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;1</button><strong id="homeBench1Name"></strong></div>
-                    <div id="homeBench1Stats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBench2Card" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="bench2" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;2</button><strong id="homeBench2Name"></strong></div>
-                    <div id="homeBench2Stats" class="stat-list compact-stats"></div>
-                  </article>
-                  <article id="homeBench3Card" class="ability-panel batter-panel menu-player-card" data-team="home" data-role="bench3" data-kind="hitter" role="button" tabindex="0">
-                    <div class="ability-title"><button class="position-picker" type="button">&#25511;&#12360;&#37326;&#25163;3</button><strong id="homeBench3Name"></strong></div>
-                    <div id="homeBench3Stats" class="stat-list compact-stats"></div>
-                  </article>
+                <div class="lineup-reserves">
+                  <section class="lineup-bench bullpen" aria-label="控え投手">
+                    <h4><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-ball"/></svg>控え投手</h4>
+                    <div class="lineup-slots">
+                      <article id="homePitcher2Card" class="menu-player-card" data-team="home" data-role="pitcher2" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="homePitcher2Stats" class="lineup-meta"></div>
+                        <strong id="homePitcher2Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="homePitcher3Card" class="menu-player-card" data-team="home" data-role="pitcher3" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="homePitcher3Stats" class="lineup-meta"></div>
+                        <strong id="homePitcher3Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="homePitcher4Card" class="menu-player-card" data-team="home" data-role="pitcher4" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="homePitcher4Stats" class="lineup-meta"></div>
+                        <strong id="homePitcher4Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="homePitcher5Card" class="menu-player-card" data-team="home" data-role="pitcher5" data-kind="pitcher" role="button" tabindex="0">
+                        <div id="homePitcher5Stats" class="lineup-meta"></div>
+                        <strong id="homePitcher5Name" class="lineup-name"></strong>
+                      </article>
+                    </div>
+                  </section>
+                  <section class="lineup-bench dugout" aria-label="控え野手">
+                    <h4><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-bat"/></svg>控え野手</h4>
+                    <span id="homeFielderPointStatus" class="lineup-bench-total" aria-live="polite"></span>
+                    <div class="lineup-slots">
+                      <article id="homeBench1Card" class="menu-player-card" data-team="home" data-role="bench1" data-kind="hitter" role="button" tabindex="0">
+                        <div id="homeBench1Stats" class="lineup-meta"></div>
+                        <strong id="homeBench1Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="homeBench2Card" class="menu-player-card" data-team="home" data-role="bench2" data-kind="hitter" role="button" tabindex="0">
+                        <div id="homeBench2Stats" class="lineup-meta"></div>
+                        <strong id="homeBench2Name" class="lineup-name"></strong>
+                      </article>
+                      <article id="homeBench3Card" class="menu-player-card" data-team="home" data-role="bench3" data-kind="hitter" role="button" tabindex="0">
+                        <div id="homeBench3Stats" class="lineup-meta"></div>
+                        <strong id="homeBench3Name" class="lineup-name"></strong>
+                      </article>
+                    </div>
+                  </section>
                 </div>
               </section>
             </div>
@@ -409,6 +462,7 @@
   </main>
 
   <script src="script.js"></script>
+  <script src="lineup.js"></script>
   <script src="scenario-test.js"></script>
 </body>
 </html>

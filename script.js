@@ -69,6 +69,7 @@ const practicePitcherSelect = byId("practicePitcherSelect");
 const homeRunDerbyPlayerCountSelect = byId("homeRunDerbyPlayerCountSelect");
 const homeRunDerbyAwayBatterSelect = byId("homeRunDerbyAwayBatterSelect");
 const homeRunDerbyHomeBatterSelect = byId("homeRunDerbyHomeBatterSelect");
+let lineupUI = null; // 選手選択画面の操作と表示は lineup.js が担当。
 const menuPlayerCards = Array.from(document.querySelectorAll(".menu-player-card"));
 const awayBatterSSName = byId("awayBatterSSName");
 const awayBatter2BName = byId("awayBatter2BName");
@@ -1209,8 +1210,8 @@ const defenseRangeTuning = {
   closeHardBallRadius: 204
 };
 
-// 大花火球場の背景画像で、芝とフェンスが接する位置を5度刻みで採取した点列。
-// 描画と判定で同じ画像座標を使うことで、画像の拡大率が変わっても判定線がずれないようにする。
+// 元の大花火球場の芝とフェンスの境界を5度刻みで採取した判定用の原座標。
+// 夏の背景はこの点列をフィールド座標に変換して作成。新しい画像の寸法とは独立。
 const fireworksDefenseBackgroundLayout = Object.freeze({
   sourceFenceRadius: 840,
   sourceHomeX: 1966,
@@ -1375,11 +1376,21 @@ pitcherWaitingSprite.src = "assets/pitchers-waiting.png";
 const teamBPitcherSprite = new Image();
 teamBPitcherSprite.src = "assets/team-b-pitcher.png";
 
+// 白線・ベースを除いた原画。初回守備への切替に備えてメニューからデコードする。
 const matchupFieldBackground = new Image();
-matchupFieldBackground.src = "assets/フィールド画面.png";
+matchupFieldBackground.src = "assets/fireworks-matchup-summer.webp";
 const fireworksDefenseBackground = new Image();
-fireworksDefenseBackground.src = "assets/fireworks-defense-field-fence-repair.webp";
-let matchupHomePlateCover = null;
+fireworksDefenseBackground.src = "assets/fireworks-field-summer.webp";
+const fireworksHorizon = new Image();
+fireworksHorizon.src = "assets/fireworks-horizon-summer.webp";
+
+let fireworksFieldBitmap = null;
+matchupFieldBackground.decode?.().catch(() => {}); // 読み込めない場合は従来の描画に戻る。
+fireworksDefenseBackground.decode?.().then(async () => {
+  if (typeof createImageBitmap === "function") {
+    fireworksFieldBitmap = await createImageBitmap(fireworksDefenseBackground);
+  }
+}).catch(() => {}); // ビットマップが使えない環境では Image を直接描画する。
 
 const batterSpriteSets = {
   away: {
@@ -3859,7 +3870,10 @@ function updateMenuPointStatus() {
 
 function renderPointStatus(element, label, cost, limit, isOver) {
   if (!element) return;
-  element.textContent = limit == null ? `${label} ${cost}` : `${label} ${cost}/${limit}`;
+  const total = limit == null ? `${cost}P 制限なし` : `${cost}/${limit} P`;
+  element.textContent = total;
+  element.title = `${label} ${total}${isOver ? "（上限超過）" : ""}`;
+  element.classList.toggle("no-limit", limit == null);
   element.classList.toggle("over-limit", isOver);
   element.classList.remove("point-status-hidden");
 }
@@ -3923,37 +3937,6 @@ function swapMenuLineupPlayers(team, firstRole, secondRole) {
   menuSelection[team][firstRole] = menuSelection[team][secondRole];
   menuSelection[team][secondRole] = firstPlayerId;
   return true;
-}
-
-function updateLineupCardShell(team, role) {
-  const card = getLineupCard(team, role);
-  if (!card) return;
-  const isBatter = batterRoles.includes(role);
-  const isBench = benchRoles.includes(role);
-  const isPitcher = pitcherRoles.includes(role);
-  batterRoles.forEach((batterRole) => card.classList.remove(`field-role-${batterRole}`));
-  benchRoles.forEach((benchRole) => card.classList.remove(`bench-role-${benchRole}`));
-  pitcherRoles.forEach((pitcherRole) => card.classList.remove(`pitcher-role-${pitcherRole}`));
-  card.classList.toggle("lineup-slot", isBatter);
-  card.classList.toggle("field-symbol", isBatter || isBench);
-  card.classList.toggle("pitcher-list-item", isPitcher);
-  card.classList.toggle("lineup-order-pending", activeLineupOrderPicker?.team === team && activeLineupOrderPicker?.role === role);
-  card.classList.toggle("lineup-slot-dragging", false);
-  card.draggable = isBatter && !isMenuTeamLocked(team);
-  if (isBatter) {
-    const slotNumber = getLineupSlotNumber(team, role);
-    card.classList.add(`field-role-${role}`);
-    card.dataset.slotIndex = String(slotNumber - 1);
-    card.style ||= {};
-    card.style.order = "";
-    card.setAttribute("aria-label", `${teamLabel(team)} ${slotNumber}番 ${getMenuRoleLabel(role)}`);
-  } else {
-    if (isBench) card.classList.add(`bench-role-${role}`);
-    if (isPitcher) card.classList.add(`pitcher-role-${role}`);
-    card.draggable = false;
-    card.style ||= {};
-    card.style.order = "";
-  }
 }
 
 function getBatterDefenseRating(player, role = null) {
@@ -4091,6 +4074,7 @@ function renderOriginalBatterCreator(team, role, kind) {
           <em class="original-cost-badge">${stepper("cost", player.cost, 1, 10, "original-cost-stepper")}P</em>
         </span>
       </strong>
+      <button type="submit" class="original-apply">決定</button>
       <div class="chooser-card-stats compact-stats original-card-stats">
         ${statInput("power", "パワー", player.power)}
         ${statInput("meet", "ミート", player.meet)}
@@ -4167,7 +4151,7 @@ function renderChooserOption(player, team, role, kind) {
   const currentSort = chooserSortStates[team] || chooserSortState;
   return `
     <button class="chooser-option${selectedClass}${unavailableClass}" type="button" data-team="${escapeHtml(team)}" data-role="${escapeHtml(role)}" data-player-id="${escapeHtml(player.id)}" data-kind="${escapeHtml(kind)}" ${unavailable ? "disabled" : ""}>
-      <strong class="chooser-player-title"><span>${escapeHtml(player.name)} <span class="chooser-hand-sort sortable-stat${currentSort.key === "hand" && currentSort.hand === (kind === "pitcher" ? player.throws : player.bats) ? " sort-active" : ""}" data-sort-key="hand" data-sort-hand="${escapeHtml(kind === "pitcher" ? player.throws : player.bats)}">${escapeHtml(side)}</span></span><em class="sortable-stat${currentSort.key === "cost" ? " sort-active" : ""}" data-sort-key="cost">${player.cost ?? 5}P</em></strong>
+      <strong class="chooser-player-title"><span><span class="choice-name">${escapeHtml(player.name)}</span> <span class="chooser-hand-sort sortable-stat${currentSort.key === "hand" && currentSort.hand === (kind === "pitcher" ? player.throws : player.bats) ? " sort-active" : ""}" data-sort-key="hand" data-sort-hand="${escapeHtml(kind === "pitcher" ? player.throws : player.bats)}">${escapeHtml(side)}</span></span><em class="sortable-stat${currentSort.key === "cost" ? " sort-active" : ""}" data-sort-key="cost">${player.cost ?? 5}P</em></strong>
       <div class="chooser-card-stats compact-stats">${getChooserPlayerStats(player, kind, role)}</div>
     </button>
   `;
@@ -4217,6 +4201,7 @@ function openPlayerChooser(card) {
   elements.pane?.classList.remove("hidden");
   renderPlayerChooserOptions(team);
   playerChooser.classList.remove("hidden");
+  lineupUI?.opened(team, card);
 }
 
 function renderPlayerChooserOptions(team = chooserSortState.team) {
@@ -4296,6 +4281,7 @@ function isMenuPlayerUnavailable(team, role, kind, playerId) {
 }
 
 function closePlayerChooser(team = null) {
+  lineupUI?.closing(team);
   if (team) {
     const elements = getChooserElements(team);
     elements.pane?.classList.add("hidden");
@@ -4364,62 +4350,29 @@ const menuPanelElements = {
 
 function renderMenuPlayerPanel(team, role) {
   const panel = menuPanelElements[team][role];
-  if (pitcherRoles.includes(role)) {
-    updateLineupCardShell(team, role);
-    renderMenuPitcherSlot(findSelectedById(pitchers, menuSelection[team][role]), panel.name, panel.stats);
-    const card = getLineupCard(team, role);
-    const picker = card?.querySelector?.(".position-picker");
-    if (picker) picker.textContent = getPitcherRoleShortLabel(role);
-    return;
-  }
-  if (benchRoles.includes(role)) {
-    updateLineupCardShell(team, role);
-    renderMenuBenchSlot(findSelectedById(getPlayerListForRole(role), menuSelection[team][role]), panel.name, panel.stats);
-    const card = getLineupCard(team, role);
-    const picker = card?.querySelector?.(".position-picker");
-    if (picker) picker.textContent = getMenuRoleLabel(role);
-    return;
-  }
-  updateLineupCardShell(team, role);
-  renderMenuFielderSymbol(team, role, findSelectedById(getPlayerListForRole(role), menuSelection[team][role]), panel.name, panel.stats);
   const card = getLineupCard(team, role);
-  const picker = card?.querySelector?.(".position-picker");
-  if (picker) picker.textContent = getMenuRoleLabel(role);
-}
-
-function getPitcherRoleShortLabel(role) {
-  if (role === "pitcher") return "先発";
-  const index = pitcherRoles.indexOf(role);
-  return index > 0 ? `控え${index}` : "控え";
-}
-
-function renderMenuPitcherSlot(player, nameElement, statsElement) {
-  nameElement.textContent = player?.name ?? "未選択";
-  statsElement.innerHTML = `
-    <div class="menu-simple-cost pitcher-cost-only">
-      <strong>${player?.cost ?? 0}</strong>
-    </div>
-  `;
-}
-
-function renderMenuBenchSlot(player, nameElement, statsElement) {
-  nameElement.textContent = player?.name ?? "未選択";
-  statsElement.innerHTML = `
-    <div class="menu-simple-cost bench-cost-only">
-      <strong>${player?.cost ?? 0}</strong>
-    </div>
-  `;
-}
-
-function renderMenuFielderSymbol(team, role, player, nameElement, statsElement) {
-  nameElement.textContent = player?.name ?? "未選択";
-  statsElement.innerHTML = `
-    <div class="field-symbol-info">
-      <button class="lineup-order-button" type="button" data-team="${team}" data-role="${role}">${getLineupSlotNumber(team, role)}番</button>
-      <strong>${player?.cost ?? 0}</strong>
-    </div>
-    ${renderLineupOrderPicker(team, role)}
-  `;
+  const isBatter = batterRoles.includes(role);
+  const isStarter = role === "pitcher";
+  const list = pitcherRoles.includes(role) ? pitchers : getPlayerListForRole(role);
+  const player = findSelectedById(list, menuSelection[team][role]);
+  const name = player?.name ?? "未選択";
+  const cost = (player?.cost ?? 0) + "P";
+  const order = isBatter ? getLineupSlotNumber(team, role) + "番" : isStarter ? "先発" : "";
+  const previous = panel.name.textContent;
+  panel.name.textContent = name;
+  const orderButton = isBatter
+    ? `<button class="lineup-order-button" type="button" data-team="${team}" data-role="${role}" aria-label="${order}の打順を変更" aria-expanded="${activeLineupOrderPicker?.team === team && activeLineupOrderPicker?.role === role}">${order}</button>`
+    : isStarter ? "<span>先発</span>" : "";
+  panel.stats.innerHTML = orderButton + `<span>${cost}</span>` + (isBatter ? renderLineupOrderPicker(team, role) : "");
+  if (!card) return;
+  card.classList.toggle("lineup-empty", !player);
+  card.classList.toggle("lineup-order-pending", activeLineupOrderPicker?.team === team && activeLineupOrderPicker?.role === role);
+  card.draggable = isBatter && card.dataset.kind === "batter" && !isMenuTeamLocked(team);
+  if (isBatter) card.dataset.slotIndex = String(getLineupSlotNumber(team, role) - 1);
+  const label = [teamLabel(team), getMenuRoleLabel(role), order, name, player && cost].filter(Boolean).join(" ");
+  card.setAttribute("aria-label", label);
+  card.title = label;
+  if (previous && previous !== name) lineupUI?.changed(card);
 }
 
 function resetMenuTeam(team) {
@@ -4468,6 +4421,7 @@ function updateMenuAbilityPanels() {
     benchRoles.forEach((role) => renderMenuPlayerPanel(team, role));
   });
   updateMenuPointStatus();
+  lineupUI?.refresh();
   updateSidebarAbilityPanels();
 }
 
@@ -4663,6 +4617,7 @@ function updateMenuModeView(mode = selectedMenuMode) {
   practiceStartButton.classList.toggle("hidden", selectedMenuMode !== "practice");
   pitchingPracticeStartButton.classList.toggle("hidden", selectedMenuMode !== "pitchPractice");
   homeRunDerbyStartButton.classList.toggle("hidden", selectedMenuMode !== "homerDerby");
+  lineupUI?.screen(selectedMenuMode);
   if (selectedMenuMode !== "main") resetMenuGamepadCursors();
   if (selectedMenuMode === "main") {
     menuModeButtons.find((button) => button.dataset.menuMode === "versus")?.focus?.();
@@ -6733,6 +6688,7 @@ function updateMenuGamepadCursor(gamepad, team) {
     setMenuGamepadCursorVisible(team, false);
     return;
   }
+  if (lineupUI?.movePad(gamepad, team)) return;
   ensureMenuGamepadCursor(team);
   if (!cursor.initialized) initializeMenuGamepadCursor(team);
   const directions = getGamepadDirections(gamepad);
@@ -6817,7 +6773,7 @@ function renderMenuGamepadCursor(team) {
 function setMenuGamepadCursorVisible(team, visible) {
   const cursor = gamepadState.menuCursors[team];
   if (!cursor?.element) return;
-  cursor.element.classList.toggle("visible", Boolean(visible));
+  cursor.element.classList.toggle("visible", Boolean(visible) && !lineupUI?.usesCardCursor(team));
 }
 
 function clickMenuGamepadCursor(team) {
@@ -7251,8 +7207,10 @@ function handleGamepadButtonPresses(gamepad, team, options = {}) {
       return;
     }
 
-    if (justPressed(gamepadButtons.A)) clickMenuGamepadCursor(team);
-    if (justPressed(gamepadButtons.B)) closeMenuGamepadOverlay(team);
+    if (!lineupUI?.pressPad(team, justPressed)) {
+      if (justPressed(gamepadButtons.A)) clickMenuGamepadCursor(team);
+      if (justPressed(gamepadButtons.B)) closeMenuGamepadOverlay(team);
+    }
     gamepadState.previousButtons[team] = pressed;
     return;
   }
@@ -14968,56 +14926,12 @@ function getFieldingMoveSpeed(fieldingRating) {
     * fielderSpeedUnit * defenseFielderMoveSpeedScale * ratingSpeedScale;
 }
 
-// 背景の内野は固定し、芝だけを滑らかに伸ばして外野・観客席を遠ざける。
-// フェンス上では従来の画像座標変換と一致し、描画と衝突判定を揃える。
+// 旧原画からの拡大率を検証するために残す。夏の原画は拡大後の座標で作成済み。
 function getFireworksBackgroundScale(sourceRadius, expansion) {
   const layout = fireworksDefenseBackgroundLayout;
   const t = clamp((sourceRadius - layout.sourceInfieldFixedRadius)
     / (layout.sourceOutfieldFullScaleRadius - layout.sourceInfieldFixedRadius), 0, 1);
   return lerp(1, expansion, t * t * (3 - 2 * t));
-}
-
-let fireworksExpandedBackgroundCache = null;
-
-function getExpandedFireworksBackground() {
-  const source = fireworksDefenseBackground;
-  if (!source.naturalHeight || typeof document.createElement !== "function") return null;
-  const expansion = defenseField.fenceDistance / baseDefenseField.fenceDistance;
-  if (fireworksExpandedBackgroundCache?.expansion === expansion
-    && fireworksExpandedBackgroundCache.source === source) return fireworksExpandedBackgroundCache;
-  const layout = fireworksDefenseBackgroundLayout;
-  const surface = document.createElement("canvas");
-  surface.width = Math.ceil(source.naturalWidth * expansion);
-  surface.height = Math.ceil(source.naturalHeight + layout.sourceHomeY * (expansion - 1));
-  const painter = surface.getContext("2d");
-  if (!painter) return null;
-  const homeX = layout.sourceHomeX * expansion;
-  const homeY = layout.sourceHomeY * expansion;
-  function drawAtScale(scale) {
-    painter.drawImage(source, homeX - layout.sourceHomeX * scale, homeY - layout.sourceHomeY * scale,
-      source.naturalWidth * scale, source.naturalHeight * scale);
-  }
-  drawAtScale(expansion);
-  // 同心円の細い帯で芝を伸ばす。横一列の伸縮と違い、両側の観客席を曲げない。
-  for (let radius = layout.sourceOutfieldFullScaleRadius; radius > layout.sourceInfieldFixedRadius; radius -= 1) {
-    const outer = radius * getFireworksBackgroundScale(radius, expansion);
-    const inner = (radius - 1) * getFireworksBackgroundScale(radius - 1, expansion);
-    painter.save();
-    painter.beginPath();
-    painter.arc(homeX, homeY, outer + 0.5, 0, Math.PI * 2);
-    painter.arc(homeX, homeY, Math.max(0, inner - 0.5), 0, Math.PI * 2, true);
-    painter.clip();
-    drawAtScale(getFireworksBackgroundScale(radius - 0.5, expansion));
-    painter.restore();
-  }
-  painter.save();
-  painter.beginPath();
-  painter.arc(homeX, homeY, layout.sourceInfieldFixedRadius + 0.5, 0, Math.PI * 2);
-  painter.clip();
-  drawAtScale(1);
-  painter.restore();
-  fireworksExpandedBackgroundCache = { surface, source, expansion };
-  return fireworksExpandedBackgroundCache;
 }
 
 function getFielderReactionDelay(fielder) {
@@ -20531,116 +20445,243 @@ function drawField() {
   ctx.fillRect(pitcher.x - 9, pitcher.y + 9, 18, 16);
 }
 
-function usesMatchupFieldBackground(stadium = getCurrentStadium()) {
-  return stadium?.id === "fireworks";
-}
+// 地面とスタンドは 121 m の設定で拡張済み。内野は等倍、壁の下端は
+// getActiveFencePolyline() の全23点、上端はその138ユニット上に合わせた。
+// 本塁からの相対座標で指定し、画面を移動してもすべて同じ変換で描く。
+const fireworksArtwork = {
+  unitsPerPixel: 1.25,
+  homeX: 2720,
+  homeY: 2880,
+  boardY: -2146,
+  flagPosts: [
+    [-2400, -2263], [-1860, -2454], [-1360, -2577], [-831, -2654], [-484, -2685],
+    [484, -2687], [831, -2659], [1360, -2585], [1860, -2465], [2400, -2271]
+  ]
+};
 
-function drawMatchupFieldBackground(stadium = getCurrentStadium()) {
-  if (!usesMatchupFieldBackground(stadium)) return false;
-  if (!matchupFieldBackground.complete || !matchupFieldBackground.naturalWidth) return false;
-  ctx.drawImage(matchupFieldBackground, 0, 0, canvas.width, canvas.height);
-  concealMatchupBackgroundHomePlate();
-  return true;
-}
+let fireworksChalkStrip = null;
 
-function concealMatchupBackgroundHomePlate() {
-  const cover = getMatchupHomePlateCover();
-  if (!cover) return;
-  ctx.drawImage(cover, field.plateX - cover.width / 2, field.plateY + 2);
-}
+function getFireworksChalkStrip() {
+  if (fireworksChalkStrip) return fireworksChalkStrip;
+  if (typeof document.createElement !== "function") return null;
+  const strip = document.createElement("canvas");
+  strip.width = 3072;
+  strip.height = 12;
+  const brush = strip.getContext("2d");
+  if (!brush) return null;
 
-function getMatchupHomePlateCover() {
-  if (matchupHomePlateCover) return matchupHomePlateCover;
-  if (!matchupFieldBackground.naturalWidth || !matchupFieldBackground.naturalHeight) return null;
-  const cover = document.createElement("canvas");
-  cover.width = 160;
-  cover.height = 112;
-  const coverContext = cover.getContext("2d");
-  const sourceWidth = matchupFieldBackground.naturalWidth;
-  const sourceHeight = matchupFieldBackground.naturalHeight;
-  coverContext.drawImage(
-    matchupFieldBackground,
-    sourceWidth * 0.57,
-    sourceHeight * 0.93,
-    sourceWidth * 0.1,
-    sourceHeight * 0.065,
-    0,
-    0,
-    cover.width,
-    cover.height
-  );
-  coverContext.globalCompositeOperation = "destination-in";
-  const horizontalFade = coverContext.createLinearGradient(0, 0, cover.width, 0);
-  horizontalFade.addColorStop(0, "rgba(255,255,255,0)");
-  horizontalFade.addColorStop(0.2, "rgba(255,255,255,1)");
-  horizontalFade.addColorStop(0.8, "rgba(255,255,255,1)");
-  horizontalFade.addColorStop(1, "rgba(255,255,255,0)");
-  coverContext.fillStyle = horizontalFade;
-  coverContext.fillRect(0, 0, cover.width, cover.height);
-  const verticalFade = coverContext.createLinearGradient(0, 0, 0, cover.height);
-  verticalFade.addColorStop(0, "rgba(255,255,255,0)");
-  verticalFade.addColorStop(0.18, "rgba(255,255,255,1)");
-  verticalFade.addColorStop(0.82, "rgba(255,255,255,1)");
-  verticalFade.addColorStop(1, "rgba(255,255,255,0)");
-  coverContext.fillStyle = verticalFade;
-  coverContext.fillRect(0, 0, cover.width, cover.height);
-  matchupHomePlateCover = cover;
-  return cover;
-}
-
-function drawFireworksDefenseBackground(stadium = getCurrentStadium()) {
-  if (stadium?.id !== "fireworks") return false;
-  if (!fireworksDefenseBackground.complete || !fireworksDefenseBackground.naturalWidth) return false;
-
-  const layout = fireworksDefenseBackgroundLayout;
-  const { verticalScale, horizontalScale, home } = getFireworksDefenseBackgroundTransform();
-  const expanded = getExpandedFireworksBackground();
-  if (expanded) {
-    const originalVerticalScale = verticalScale / expanded.expansion;
-    const originalHorizontalScale = horizontalScale / expanded.expansion;
-    ctx.drawImage(expanded.surface,
-      home.x - layout.sourceHomeX * horizontalScale,
-      home.y - layout.sourceHomeY * verticalScale,
-      expanded.surface.width * originalHorizontalScale,
-      expanded.surface.height * originalVerticalScale);
-    return true;
+  // 描画で試合の乱数列を消費しない。芯は残し、両縁に粉を散らす。
+  let seed = 1249;
+  const sample = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  brush.fillStyle = "#fffbea";
+  for (let x = 0; x < strip.width; x++) {
+    const half = 2.15 + sample() * 0.85;
+    brush.globalAlpha = 0.78 + sample() * 0.22;
+    brush.fillRect(x, 6 - half, 1, half * 2);
+    for (let side = -1; side <= 1; side += 2) {
+      brush.globalAlpha = sample() * 0.6;
+      brush.fillRect(x, 5.5 + side * (2.3 + sample() * 2.7), 1, 1);
+    }
   }
-  const drawWidth = fireworksDefenseBackground.naturalWidth * horizontalScale;
-  const drawHeight = fireworksDefenseBackground.naturalHeight * verticalScale;
-  ctx.drawImage(
-    fireworksDefenseBackground,
-    home.x - layout.sourceHomeX * horizontalScale,
-    home.y - layout.sourceHomeY * verticalScale,
-    drawWidth,
-    drawHeight
-  );
+  fireworksChalkStrip = strip;
+  return strip;
+}
+
+function drawFireworksChalk(from, to, width) {
+  const strip = getFireworksChalkStrip();
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  ctx.save();
+  if (strip) {
+    ctx.translate(from.x, from.y);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.drawImage(strip, 0, -width, Math.hypot(dx, dy), width * 2);
+  } else {
+    ctx.strokeStyle = "#fffbea";
+    ctx.lineWidth = width;
+    drawLine(from.x, from.y, to.x, to.y);
+  }
+  ctx.restore();
+}
+
+function drawMatchupFieldBackground(stadium) {
+  if (stadium.id !== "fireworks" || !matchupFieldBackground.complete || !matchupFieldBackground.naturalWidth) return false;
+  ctx.drawImage(matchupFieldBackground, 0, 0, canvas.width, canvas.height);
+  const corners = getHomePlatePoints();
+  const slope = Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees));
+  for (const point of [corners[0], corners[1]]) {
+    const x = point.x < field.plateX ? 0 : canvas.width;
+    drawFireworksChalk(point, { x, y: point.y - Math.abs(x - point.x) / slope }, 5.5);
+  }
   return true;
+}
+
+function drawFireworksScoreboard() {
+  ctx.save();
+  ctx.translate(0, fireworksArtwork.boardY);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 22px monospace";
+  ctx.fillStyle = "#c4dcc6";
+  ctx.fillText("TEAM", -203, -298);
+  ctx.fillText("R", 202, -298);
+  const teams = [firstBatTeam, getSecondBatTeam()];
+  const start = Math.max(1, inning - 8);
+  for (let column = 0; column < 9; column++) {
+    const n = start + column;
+    const x = -152 + 38 * column;
+    ctx.fillStyle = "#c4dcc6";
+    ctx.fillText(String(n), x, -298, 34);
+    ctx.fillStyle = "#ffce66";
+    for (let row = 0; row < 2; row++) {
+      if (n < inning || (n === inning && (row === 0 || half === "bottom"))) {
+        ctx.fillText(String(inningScores[teams[row]][n - 1] ?? 0), x, -254 + row * 46, 34);
+      }
+    }
+  }
+  ctx.font = "bold 28px monospace";
+  for (let row = 0; row < 2; row++) {
+    const y = -254 + row * 46;
+    const team = teams[row];
+    ctx.fillStyle = team === battingTeam ? "#ffcc64" : "#d7e4c7";
+    ctx.fillText(team === "away" ? "A" : "B", -203, y);
+    ctx.fillStyle = "#ffce66";
+    ctx.fillText(String(scores[team]), 202, y, 52);
+  }
+  ctx.restore();
+}
+
+function drawFireworksPennant(x, y, index, time) {
+  const phase = time * (0.0026 + index * 0.00008) + index * 2.3;
+  const lift = 5 * Math.sin(phase);
+  const fold = 6 * Math.cos(phase);
+  ctx.save();
+  ctx.translate(x + 2, y);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(20, fold, 36, -6 - fold, 63, lift);
+  ctx.lineTo(62, lift + 32);
+  ctx.bezierCurveTo(37, 25 - fold, 20, 32 + fold, 0, 32);
+  ctx.closePath();
+  ctx.fillStyle = ["#dc4932", "#ffc443", "#0c927d"][index % 3];
+  ctx.fill();
+  ctx.clip();
+  const cloth = ctx.createLinearGradient(fold - 5, 0, 64 + fold, 8);
+  if (cloth?.addColorStop) {
+    cloth.addColorStop(0, "rgba(68,32,36,0.33)");
+    cloth.addColorStop(0.35, "rgba(255,245,196,0.32)");
+    cloth.addColorStop(0.68, "rgba(54,28,36,0.23)");
+    cloth.addColorStop(1, "rgba(255,247,183,0.26)");
+    ctx.fillStyle = cloth;
+    ctx.fillRect(0, -8, 65, 50);
+  }
+  ctx.strokeStyle = "#ffe9a3";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 2);
+  ctx.bezierCurveTo(20, fold + 2, 36, -4 - fold, 63, lift + 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 特大ホームランでだけ映る遠景。左右の空と街並みを半解像度で一枚に収録。
+function drawFireworksHorizon(left, right, top, fieldLeft, fieldTop) {
+  if (top < fieldTop) {
+    ctx.fillStyle = "#0866c9";
+    ctx.fillRect(left, top, right - left, fieldTop - top + 1);
+  }
+  const side = left < fieldLeft ? -1 : right > -fieldLeft ? 1 : 0;
+  if (!side) return;
+  const edge = side < 0 ? fieldLeft : -fieldLeft;
+  const width = side < 0 ? edge - left : right - edge;
+  const x = side < 0 ? left : edge - 1;
+  const sky = fireworksHorizon;
+  const w = sky.naturalWidth / 2;
+  // 画像の読み込み中や極端な飛距離でも原画の端の色で空白を埋める。
+  if (!sky.complete || !w || width > w * 2 || top + canvas.height > fieldTop + sky.naturalHeight * 2) {
+    const image = fireworksDefenseBackground;
+    ctx.drawImage(image, side < 0 ? 0 : image.naturalWidth - 2, 0, 2, image.naturalHeight,
+      x, fieldTop, width + 1, image.naturalHeight * fireworksArtwork.unitsPerPixel);
+  }
+  if (sky.complete && w) {
+    ctx.drawImage(sky, side < 0 ? 0 : w, 0, w, sky.naturalHeight,
+      side < 0 ? edge - 2 * w : x, fieldTop, 2 * w + 1, sky.naturalHeight * 2);
+  }
+}
+
+function drawFireworksDefenseBackground(camera) {
+  const image = fireworksDefenseBackground;
+  const art = fireworksArtwork;
+  const home = defenseField.bases.home;
+  ctx.save();
+  ctx.translate(home.x, home.y);
+  const fieldLeft = -art.homeX * art.unitsPerPixel;
+  const fieldTop = -art.homeY * art.unitsPerPixel;
+  const scale = camera.scale ?? 1;
+  const top = -camera.y / scale - home.y;
+  const left = -camera.x / scale - home.x;
+  const right = left + canvas.width / scale;
+  if (top < fieldTop || left < fieldLeft || right > -fieldLeft) {
+    drawFireworksHorizon(left, right, top, fieldLeft, fieldTop);
+  }
+  ctx.drawImage(fireworksFieldBitmap || image, fieldLeft, fieldTop,
+    image.naturalWidth * art.unitsPerPixel, image.naturalHeight * art.unitsPerPixel);
+  if (top < art.boardY - 180) {
+    if (left < 240 && right > -240) drawFireworksScoreboard();
+    const time = performance.now();
+    art.flagPosts.forEach(([x, y], i) => {
+      if (y + 40 > top && x + 65 > left && x < right) drawFireworksPennant(x, y, i, time);
+    });
+  }
+  ctx.restore();
+}
+
+let fireworksFoulEnds = null;
+
+function getFireworksFoulEnds() {
+  const home = defenseField.bases.home;
+  const points = getActiveFencePolyline();
+  return [defenseField.foulLineInset, canvas.width - defenseField.foulLineInset].map((x, side) => {
+    const direction = { x: x - home.x, y: defenseField.foulLineTopY - home.y };
+    const hit = getPolylineFenceIntersection(home, direction, points);
+    if (hit) return hit.point;
+    // 左翼の最終標本は白線のわずかに手前。角度を維持して同じ深さまで描く。
+    const y = points[side ? points.length - 1 : 0].y;
+    return { x: home.x + direction.x * (y - home.y) / direction.y, y };
+  });
 }
 
 function drawDefenseView() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const stadium = getCurrentStadium();
-  drawStadiumTurfPattern(stadium);
-  drawNextDomeRoofScreen();
+  const hasPaintedField = stadium.id === "fireworks"
+    && fireworksDefenseBackground.complete && fireworksDefenseBackground.naturalWidth > 0;
+  if (!hasPaintedField) {
+    drawStadiumTurfPattern(stadium);
+    drawNextDomeRoofScreen();
+  }
 
   const camera = getDefenseCameraOffset();
   ctx.save();
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.scale ?? 1, camera.scale ?? 1);
 
-  drawHyperOceanBeyondOutfield();
-  drawNextDomeBeyondOutfield();
-  drawRiversideBeyondOutfield();
-  drawSpaceStadiumBeyondOutfield();
-  drawHomeRunVisionBeyondOutfield();
-  drawMStadiumBeyondOutfield();
-  drawShiokazeParkBeyondOutfield();
-  drawAozoraRuralBeyondOutfield();
-  drawStadiumFoulGroundDetails(field.plateY + 42);
-  drawNextDomeFoulGroundDetails(field.plateY + 42);
-  const hasPaintedField = drawFireworksDefenseBackground(stadium);
+  if (hasPaintedField) {
+    drawFireworksDefenseBackground(camera);
+    fireworksFoulEnds ??= getFireworksFoulEnds();
+    for (const end of fireworksFoulEnds) drawFireworksChalk(defenseField.bases.home, end, 5);
+  } else {
+    drawHyperOceanBeyondOutfield();
+    drawNextDomeBeyondOutfield();
+    drawRiversideBeyondOutfield();
+    drawSpaceStadiumBeyondOutfield();
+    drawHomeRunVisionBeyondOutfield();
+    drawMStadiumBeyondOutfield();
+    drawShiokazeParkBeyondOutfield();
+    drawAozoraRuralBeyondOutfield();
+    drawStadiumFoulGroundDetails(field.plateY + 42);
+    drawNextDomeFoulGroundDetails(field.plateY + 42);
 
-  if (!hasPaintedField) {
     ctx.fillStyle = stadium.surface === "obsidian" ? getObsidianFieldFill(field.plateX, defenseField.foulLineTopY, field.plateY + 42) : stadium.surface === "seaBreezeGrass" ? "#82cf5c" : stadium.surface === "spaceGlow" ? getSpaceInfieldFill(field.plateX, defenseField.foulLineTopY, field.plateY + 42) : "#d89548";
     ctx.beginPath();
     ctx.moveTo(field.plateX, field.plateY + 42);
@@ -20671,13 +20712,13 @@ function drawDefenseView() {
     drawAmericanRoyalGrassDetails(field.plateX, field.plateY + 42, defenseField.grassRadius);
     drawSpaceStadiumFieldLights(field.plateX, field.plateY + 42, defenseField.grassRadius);
     drawAmericanRoyalBeyondOutfield();
-  }
 
-  ctx.strokeStyle = "rgba(255,255,255,0.78)";
-  ctx.lineWidth = 5;
-  drawLine(field.plateX, field.plateY + 42, defenseField.foulLineInset, defenseField.foulLineTopY);
-  drawLine(field.plateX, field.plateY + 42, canvas.width - defenseField.foulLineInset, defenseField.foulLineTopY);
-  if (isInfieldOverviewActive()) drawInfieldSurfaceDetails();
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 5;
+    drawLine(field.plateX, field.plateY + 42, defenseField.foulLineInset, defenseField.foulLineTopY);
+    drawLine(field.plateX, field.plateY + 42, canvas.width - defenseField.foulLineInset, defenseField.foulLineTopY);
+    if (isInfieldOverviewActive()) drawInfieldSurfaceDetails();
+  }
   drawDefenseBases();
 
   if (!hasPaintedField) {
@@ -21417,6 +21458,98 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
 }
 
+function drawFireworksContactShadow(x, y, size, strength = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size * 0.24);
+  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  if (shade?.addColorStop) {
+    shade.addColorStop(0, "rgba(26, 27, 34, 0.46)");
+    shade.addColorStop(0.62, "rgba(35, 28, 37, 0.29)");
+    shade.addColorStop(1, "rgba(28, 26, 35, 0)");
+    ctx.globalAlpha *= strength;
+    ctx.fillStyle = shade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.translate(0.34, 0.32);
+    ctx.scale(1.18, 1.08);
+    ctx.globalAlpha *= 0.55;
+    ctx.fillRect(-1, -1, 2, 2);
+  }
+  ctx.restore();
+}
+
+function drawFireworksBase(x, y, label) {
+  drawFireworksContactShadow(x + 3, y + 9, 29);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, 0.91);
+  ctx.rotate(Math.PI / 4);
+  ctx.strokeStyle = "#473938";
+  ctx.lineWidth = 2.4;
+  for (const depth of [3, 0]) {
+    roundRect(-14 + depth, -14 + depth, 28, 28, 4);
+    ctx.fillStyle = depth ? "#ad8c62" : "#fff4d7";
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#fffff5";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-11, 8);
+  ctx.lineTo(-11, -8);
+  ctx.quadraticCurveTo(-11, -11, -8, -11);
+  ctx.lineTo(8, -11);
+  ctx.stroke();
+  ctx.fillStyle = "#deb37b";
+  ctx.fillRect(9, 6, 2, 4);
+  ctx.fillRect(-6, 10, 4, 1.5);
+  ctx.restore();
+  ctx.fillStyle = "#233047";
+  ctx.font = "bold 15px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y + 1);
+}
+
+function drawFireworksHomePlate(points) {
+  ctx.save();
+  ctx.beginPath();
+  points.forEach(({ x, y }) => ctx.lineTo(x, y));
+  ctx.closePath();
+  ctx.shadowColor = "rgba(56, 29, 18, 0.48)";
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 6;
+  ctx.shadowBlur = 6;
+  ctx.strokeStyle = "#96613b";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "#b39a73";
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 4;
+  const surface = ctx.createLinearGradient(points[0].x, points[0].y, points[2].x, points[3].y);
+  if (surface?.addColorStop) {
+    surface.addColorStop(0, "#fffefa");
+    surface.addColorStop(0.72, "#fff9e8");
+    surface.addColorStop(1, "#ebe0cd");
+  }
+  ctx.fillStyle = surface || "#fff9e8";
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.clip();
+  ctx.strokeStyle = "#fffef4";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = "rgba(167, 105, 51, 0.37)";
+  for (const i of [2, 3, 4]) {
+    const { x, y } = points[i];
+    ctx.fillRect(x - 3, y - 3, 6, 1.6);
+    ctx.fillRect(x + 1, y - 8, 2, 2);
+    ctx.fillRect(x - 4, y - 6, 1.8, 1.2);
+  }
+  ctx.restore();
+}
+
 function drawDefenseBases() {
   const { home, first, second, third } = defenseField.bases;
   if (getCurrentStadium().hasSpaceStadium) {
@@ -21424,10 +21557,15 @@ function drawDefenseBases() {
     return;
   }
   ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.72)";
-  ctx.lineWidth = 4;
-  drawLine(first.x, first.y, second.x, second.y);
-  drawLine(second.x, second.y, third.x, third.y);
+  if (getCurrentStadium().id === "fireworks") {
+    drawFireworksChalk(first, second, 4);
+    drawFireworksChalk(second, third, 4);
+  } else {
+    ctx.strokeStyle = "rgba(255,255,255,0.72)";
+    ctx.lineWidth = 4;
+    drawLine(first.x, first.y, second.x, second.y);
+    drawLine(second.x, second.y, third.x, third.y);
+  }
 
   drawBaseDiamond(home.x, home.y, "H", "#fff8df");
   drawBaseDiamond(first.x, first.y, "1", "#fff8df");
@@ -21523,6 +21661,7 @@ function drawSpaceBaseDiamond(x, y, label, index) {
 }
 
 function drawBaseDiamond(x, y, label, color) {
+  if (label && getCurrentStadium().id === "fireworks") return drawFireworksBase(x, y, label);
   ctx.save();
   ctx.fillStyle = "rgba(32,30,24,0.20)";
   ctx.beginPath();
@@ -22460,7 +22599,8 @@ function drawFielderCatchRanges() {
     ctx.beginPath();
     ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
     ctx.fillStyle = fielderCatchRangeDebugStyle.fill;
-    ctx.strokeStyle = fielderCatchRangeDebugStyle.stroke;
+    ctx.strokeStyle = getCurrentStadium().id === "fireworks"
+      ? "rgba(255,104,180,0.36)" : fielderCatchRangeDebugStyle.stroke;
     ctx.lineWidth = 2;
     ctx.fill();
     ctx.stroke();
@@ -22747,10 +22887,14 @@ function drawMiniRunner(x, y, runProgress, options = {}) {
   const slide = options.slide && moving ? clamp((runProgress - 0.87) / 0.1, 0, 1) : 0;
   if (moving) drawRunnerDust(x, y + 30, facing, scale, slide);
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.18)";
-  ctx.beginPath();
-  ctx.ellipse(x, y + 30, 25 * scale, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (getCurrentStadium().id === "fireworks") {
+    drawFireworksContactShadow(x, y + 44 * scale, 39 * scale);
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 30, 25 * scale, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.translate(x, y + bob);
   ctx.scale(scale * facing, scale);
   if (slide > 0) {
@@ -22818,18 +22962,21 @@ function drawDefenseFielder(x, y, role, name, isChosen, runProgress = 0, armPose
   const bob = isChosen && !motion ? Math.sin(runProgress * Math.PI * 10) * 3 : 0;
   const stride = isChosen && !motion ? Math.sin(runProgress * Math.PI * 12) : 0;
   const scale = (isChosen ? 1.08 : 0.96) * (isInfieldOverviewActive() ? 1.28 : 1);
-  const groundY = y + 34 * scale;
-
-  ctx.save();
-  ctx.fillStyle = motion?.lift > 0 ? "rgba(0, 0, 0, 0.12)" : "rgba(0, 0, 0, 0.18)";
-  ctx.beginPath();
-  ctx.ellipse(x, groundY, isChosen ? 30 : 24, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(18,31,28,0.12)";
-  ctx.beginPath();
-  ctx.ellipse(x + 9, groundY + 2, isChosen ? 38 : 31, 10, 0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  if (getCurrentStadium().id === "fireworks") {
+    drawFireworksContactShadow(x, y + 46 * scale, 41 * scale, motion?.lift > 0 ? 0.48 : 1);
+  } else {
+    const groundY = y + 34 * scale;
+    ctx.save();
+    ctx.fillStyle = motion?.lift > 0 ? "rgba(0, 0, 0, 0.12)" : "rgba(0, 0, 0, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(x, groundY, isChosen ? 30 : 24, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(18,31,28,0.12)";
+    ctx.beginPath();
+    ctx.ellipse(x + 9, groundY + 2, isChosen ? 38 : 31, 10, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.translate(x, y + bob);
@@ -23028,6 +23175,7 @@ function drawPlateAndZone() {
     return;
   }
   const points = getHomePlatePoints();
+  if (getCurrentStadium().id === "fireworks") return drawFireworksHomePlate(points);
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   points.forEach((point, index) => {
@@ -23104,7 +23252,8 @@ function drawGoodContactZone() {
   const markerRadius = getGoodContactZoneCenterMarkerRadius();
   ctx.save();
   ctx.fillStyle = "rgba(255, 238, 112, 0.18)";
-  ctx.strokeStyle = "rgba(255, 248, 178, 0.32)";
+  const summer = getCurrentStadium().id === "fireworks";
+  ctx.strokeStyle = summer ? "rgba(255, 248, 178, 0.51)" : "rgba(255, 248, 178, 0.32)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   points.forEach((point, index) => {
@@ -23115,7 +23264,7 @@ function drawGoodContactZone() {
   ctx.fill();
   ctx.stroke();
 
-  ctx.strokeStyle = "rgba(27, 52, 68, 0.16)";
+  ctx.strokeStyle = summer ? "rgba(27, 52, 68, 0.46)" : "rgba(27, 52, 68, 0.16)";
   ctx.fillStyle = "rgba(112, 244, 255, 0.24)";
   ctx.lineWidth = Math.max(1.2, 1.5 * field.plateScale);
   ctx.beginPath();
@@ -23253,6 +23402,9 @@ function drawPitcherSprite(team) {
   const drawHeight = frame === frames.release ? 132 : 148;
   const drawWidth = drawHeight * (frame.sw / frame.sh);
   const footY = pitcher.y + 64;
+  if (getCurrentStadium().id === "fireworks") {
+    drawFireworksContactShadow(pitcher.x, footY - 3, frame === frames.release ? 37 : 28);
+  }
   const drawX = frame === frames.release ? pitcher.x - drawWidth * 0.52 : pitcher.x - drawWidth * 0.5;
   ctx.save();
   if (activePitcher.throws === "L") {
@@ -23387,6 +23539,9 @@ function drawBatterSprite(team) {
   const spriteSet = batterSpriteSets[team];
   const frames = spriteSet.frames;
   const layers = getBatterPoseLayers();
+  if (getCurrentStadium().id === "fireworks") {
+    drawFireworksContactShadow(batter.x, batter.y + 53, 64);
+  }
   ctx.save();
   if (activeBatterSide === "L") {
     ctx.translate(batter.x * 2, 0);
@@ -23529,8 +23684,9 @@ function drawBaseballIcon(x, y, radius = ball.radius, fill = "#ffffff", spin = b
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(62, 55, 48, 0.28)";
-  ctx.lineWidth = Math.max(0.8, radius * 0.08);
+  const pitch = getCurrentStadium().id === "fireworks" && gamePhase === "playing" && ball.active;
+  ctx.strokeStyle = pitch ? "rgba(26, 46, 66, 0.72)" : "rgba(62, 55, 48, 0.28)";
+  ctx.lineWidth = Math.max(pitch ? 1.5 : 0.8, radius * 0.08);
   ctx.beginPath();
   ctx.arc(x, y, radius - 0.5, 0, Math.PI * 2);
   ctx.stroke();
@@ -23632,7 +23788,8 @@ function drawDefenseBall() {
     ctx.save();
     if (!held) {
       const airborne = !throwing && !defenseState.battedBall?.isGrounder && height > 20;
-      ctx.fillStyle = airborne ? "rgba(15,30,18,0.24)" : "rgba(15,30,18,0.4)";
+      const flyShadow = getCurrentStadium().id === "fireworks" ? "rgba(15,30,18,0.36)" : "rgba(15,30,18,0.24)";
+      ctx.fillStyle = airborne ? flyShadow : "rgba(15,30,18,0.4)";
       ctx.beginPath(); ctx.ellipse(point.x, point.y, (airborne ? 15 : 8) / scale, 4 / scale, 0, 0, Math.PI * 2); ctx.fill();
       if (airborne) {
         ctx.strokeStyle = "rgba(190,238,255,0.6)";
@@ -23675,7 +23832,9 @@ function drawDefenseBall() {
   if (drawDefenseCatchBallTransition(elapsedSeconds, radius)) return;
 
   if (heightOffset > 4) {
-    const shadowAlpha = 0.24 - highFlyAmount * 0.14;
+    const shadowAlpha = getCurrentStadium().id === "fireworks"
+      ? 0.32 - highFlyAmount * 0.16
+      : 0.24 - highFlyAmount * 0.14;
     const shadowWidth = highFlyAmount > 0
       ? radius + 14 + heightOffset * 0.024
       : radius + heightOffset * 0.08;
@@ -23727,6 +23886,15 @@ function drawDefenseBall() {
   const defenseThrowBallFill = defenseState.throw?.active && defenseState.throw.throwTimingSuccess
     ? "#ff8a83"
     : "#ffffff";
+  if (getCurrentStadium().id === "fireworks") {
+    ctx.save();
+    ctx.strokeStyle = "rgba(13, 39, 54, 0.8)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y - visualHeightOffset, radius + 0.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   drawBaseballIcon(ball.x, ball.y - visualHeightOffset, radius, defenseThrowBallFill);
 }
 
@@ -25055,6 +25223,7 @@ function gameLoop(time) {
 window.addEventListener("keydown", (event) => {
   unlockBgmAfterUserGesture();
   if (pauseMenuState.active) return;
+  if (lineupUI?.key(event)) return;
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
   keysDown.add(event.code);
   keysDown.add(event.key);
@@ -25334,26 +25503,19 @@ homeTeamResetButton?.addEventListener("click", () => resetMenuTeam("home"));
 soundToggleButtons.forEach((button) => button.addEventListener("click", toggleSoundEffects));
 bgmToggleButtons.forEach((button) => button.addEventListener("click", handleBgmButtonClick));
 menuPlayerCards.forEach((card) => {
-  const picker = card.querySelector(".position-picker");
-  const openCardChooser = (event) => {
-    if (handleLineupOrderButtonClick(event)) return;
-    openPlayerChooser(card);
-  };
-  card.addEventListener("click", openCardChooser);
+  card.addEventListener("click", (event) => {
+    if (handleLineupOrderButtonClick(event)) lineupUI?.orderChanged(card, event);
+    else openPlayerChooser(card);
+  });
   card.addEventListener("keydown", (event) => {
-    if (event.code !== "Enter" && event.code !== "Space") return;
-    if (event.target?.closest?.(".lineup-order-button, .lineup-order-choice")) return;
+    if (event.target !== card || !["Enter", "Space"].includes(event.code)) return;
     event.preventDefault();
-    openCardChooser();
+    if (!event.repeat) card.click();
   });
   card.addEventListener("dragstart", handleLineupDragStart);
   card.addEventListener("dragover", handleLineupDragOver);
   card.addEventListener("drop", handleLineupDrop);
   card.addEventListener("dragend", handleLineupDragEnd);
-  picker.addEventListener("click", (event) => {
-    event.stopPropagation();
-    openCardChooser();
-  });
 });
 chooserClose.addEventListener("click", () => closePlayerChooser("away"));
 chooserCloseHome?.addEventListener("click", () => closePlayerChooser("home"));
@@ -25382,6 +25544,7 @@ function handleChooserOptionsClick(event) {
     const costBadge = event.target.closest(".original-cost-badge");
     if (costBadge) return;
     if (event.target.closest("input, select, button")) return;
+    event.preventDefault();
     submitOriginalBatterCreator(originalForm);
     return;
   }

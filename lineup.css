@@ -1,0 +1,861 @@
+/* 通常対戦の選手選択専用。非表示のモードや試合のレイアウトには適用しない。 */
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  src: url("assets/fonts/MPLUSRounded1c-Black.ttf") format("truetype");
+  font-weight: 900;
+  font-display: swap;
+}
+.lineup-symbols { position: absolute; pointer-events: none; }
+.lineup-return { display: none; }
+
+.game-shell.menu-open:has(#startMenu.menu-mode-versus:not(.hidden)) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+}
+#startMenu.menu-mode-versus:not(.hidden) {
+  --ink: #091542;
+  --round: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --unit: min(1vw, 2dvh);
+  --rim: max(2px, calc(.23 * var(--unit)));
+  --edge: .96vw;
+  --sky: 19dvh;
+  --shiny: linear-gradient(#fff 2%, #f9fbff 40%, #e6ebf3 100%);
+  --blue: linear-gradient(#007bed, #0056ae 48%, #073a81 100%);
+  --lift: inset 0 .12em .15em #fff9, inset 0 -.12em .1em #a8b8cc48, 0 .11em .02em #254679ab, 0 .22em .29em #03184369;
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  display: block;
+  border-radius: 0;
+  overflow: hidden;
+  background: #7bb92d url("assets/lineup-stadium.webp") bottom center / 100% 419% no-repeat;
+  font: 900 calc(1.5 * var(--unit))/1 var(--round);
+  color: var(--ink);
+  font-synthesis: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#startMenu.menu-mode-versus::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 37.25dvh;
+  background: #1c96fa url("assets/lineup-stadium.webp") center bottom / 100% 60dvh no-repeat;
+}
+#startMenu.menu-mode-versus .menu-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 149fr 188fr 154fr 212fr 342fr 161fr 386fr;
+  grid-template-rows: 8.65dvh 1fr;
+  column-gap: 1.06vw;
+  padding: 0 1.72vw;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  color: inherit;
+}
+#startMenu.menu-mode-versus :is(.menu-screen-header,.lineup-settings) { display: contents; }
+#startMenu.menu-mode-versus :is(.last-updated,.menu-return,.menu-actions) { display: none; }
+#startMenu.menu-mode-versus .lineup-return { display: inline-flex; align-items: center; gap: .55em; }
+#startMenu.menu-mode-versus .lineup-icon {
+  display: block;
+  width: 1.2em;
+  height: 1.14em;
+  flex: none;
+  pointer-events: none;
+  fill: currentColor;
+}
+#startMenu.menu-mode-versus :is(:where(#menuBackButton,#lineupOpen,#startButton),.lineup-select,.lineup-auto,.lineup-reset) {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: min(5.6dvh, 3.55vw);
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .32em;
+  padding: 0;
+  margin: 0;
+  border-radius: 5em;
+  border: max(1px,.18vw) solid #fff;
+  box-shadow: var(--lift);
+  font: inherit;
+  font-size: min(1.46vw, 3dvh);
+  white-space: nowrap;
+  text-shadow: 0 .075em .075em #031a5073;
+  transition: transform .12s, filter .12s, box-shadow .12s;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#startMenu.menu-mode-versus :is(#menuBackButton,#lineupOpen) {
+  color: white;
+  background: var(--blue);
+  box-shadow: inset 0 .16em .16em #1384ff70, inset 0 -.23em .22em #00104742, 0 .1em #003374bb, 0 .22em .27em #06245466;
+}
+#startMenu.menu-mode-versus #startButton {
+  height: min(8.15dvh, 5.15vw);
+  color: #091747;
+  font-size: min(2.28vw,4.63dvh);
+  letter-spacing: .015em;
+  text-shadow: 0 .055em .04em #b9652285, 0 -.035em #fff6bc;
+  background: linear-gradient(#ffff94, #ffe733 37%, #ffd300 55%, #ffc312 82%, #ffaf16);
+  border-width: var(--rim);
+  box-shadow: inset 0 0 0 .1em #f18909, inset 0 .2em .04em #fffbbb, inset 0 -.19em .08em #ffdf31,
+              0 .08em #914113, 0 .18em .2em #08206a8a;
+}
+#startMenu.menu-mode-versus #startButton .lineup-icon {
+  width: 2.1em;
+  height: 1.2em;
+  filter: drop-shadow(.04em .085em .04em #74341f8c);
+}
+#startMenu.menu-mode-versus #startButton:disabled {
+  cursor: not-allowed;
+  filter: saturate(.35) brightness(.92);
+}
+#startMenu.menu-mode-versus .lineup-select {
+  background: var(--shiny);
+  height: min(4.75dvh,3.15vw);
+  border: none;
+  color: var(--ink);
+  text-shadow: none;
+}
+#startMenu.menu-mode-versus .lineup-select::after {
+  content: "";
+  position: absolute;
+  right: .65em;
+  width: .57em;
+  height: .32em;
+  border-radius: .09em;
+  background: #09285c;
+  clip-path: polygon(0 0,100% 0,50% 100%);
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus .lineup-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 1.5em .04em .55em;
+  appearance: none;
+  font: inherit;
+  text-align: center;
+  text-align-last: center;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+#startMenu.menu-mode-versus .lineup-select .lineup-icon {
+  position: absolute;
+  left: .46em;
+  color: #073c82;
+}
+#startMenu.menu-mode-versus .lineup-mode { font-size: min(1.33vw,2.72dvh); }
+#startMenu.menu-mode-versus .lineup-mode select { padding-left: 1.95em; }
+#startMenu.menu-mode-versus .lineup-lead { font-size: min(1.39vw,2.82dvh); }
+#startMenu.menu-mode-versus .lineup-lead span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: 0;
+  height: 100%;
+  width: 35%;
+  font-size: .92em;
+  border-radius: 3em 0 0 3em;
+  background: var(--blue);
+  color: #ffea00;
+  text-shadow: 0 .08em #142963;
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus .lineup-lead select { padding-left: 35%; padding-right: 1.18em; }
+#startMenu.menu-mode-versus .lineup-lead::after { right: .52em; }
+#startMenu.menu-mode-versus .lineup-stadium {
+  font-size: min(1.54vw,3.16dvh);
+  height: min(5.13dvh,3.44vw);
+}
+#startMenu.menu-mode-versus .lineup-stadium .lineup-icon { width: 1.55em; left: 8%; }
+#startMenu.menu-mode-versus .lineup-stadium select { padding-left: 19%; padding-right: 12%; }
+#startMenu.menu-mode-versus .lineup-stadium.long select { font-size: .83em; padding-left: 18%; }
+#startMenu.menu-mode-versus .lineup-stadium.long .lineup-icon { left: 5%; width: 1.36em; }
+#startMenu.menu-mode-versus .lineup-innings select { padding-left: 1.28em; }
+#startMenu.menu-mode-versus .lineup-select option { background: white; color: var(--ink); font: inherit; }
+@supports (appearance: base-select) {
+  #startMenu.menu-mode-versus .lineup-select select,
+  #startMenu.menu-mode-versus .lineup-select select::picker(select) { appearance: base-select; }
+  #startMenu.menu-mode-versus .lineup-select select { justify-content: center; align-items: center; }
+  #startMenu.menu-mode-versus .lineup-select select::picker-icon { display: none; }
+  #startMenu.menu-mode-versus .lineup-select select::picker(select) {
+    margin-block: .5em;
+    background: white;
+    padding: .25em;
+    border: 2px solid #e1f3ff;
+    box-shadow: 0 .4em 1em #09205160;
+    border-radius: .9em;
+    max-height: 73dvh;
+    font: 900 clamp(14px,1.32vw,30px)/1.3 var(--round);
+  }
+  #startMenu.menu-mode-versus .lineup-select option { padding: .4em .5em; border-radius: .5em; }
+  #startMenu.menu-mode-versus .lineup-select option:checked { background: #d7efff; color: #064792; }
+  #startMenu.menu-mode-versus .lineup-select option:hover { background: #ffec93; }
+}
+
+/* ホームとビジターで共通の比率。色だけを切り替える。 */
+#startMenu.menu-mode-versus .lineup-teams {
+  position: absolute;
+  inset: var(--sky) var(--edge) 1.1dvh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .72vw;
+  min-height: 0;
+}
+#startMenu.menu-mode-versus :is(.lineup-team,.chooser-pane) {
+  --color: #0056ae;
+  --top: #0874eb;
+  --shade: #00317a;
+  --pale: #a8dfff;
+  --bench: #77bfff;
+  --tint: #d3f0ff;
+  --team-sheen: linear-gradient(var(--top), var(--color) 61%, var(--shade));
+}
+#startMenu.menu-mode-versus :is(.lineup-team[data-team="home"],.chooser-pane[data-chooser-team="home"]) {
+  --color: #d51330;
+  --top: #ff2943;
+  --shade: #940a21;
+  --pale: #ffd3d6;
+  --bench: #ffa2ae;
+  --tint: #ffedf0;
+}
+#startMenu.menu-mode-versus .lineup-team {
+  display: grid;
+  grid-template-rows: 7.3dvh minmax(0,1fr) 15.2dvh;
+  gap: 0;
+  padding: 0 .44vw .88dvh;
+  background: linear-gradient(var(--top),var(--color) 4.8%,var(--shade) 9%,var(--color) 14%,var(--top) 100%);
+  border: var(--rim) solid #fff;
+  box-shadow: inset 0 .15vw .3vw #ffffff8f, inset 0 -.27vw .2vw #00194e4a,
+              0 0 0 .16vw var(--color), 0 .35vw .48vw #0b253994;
+  border-radius: calc(1.85 * var(--unit));
+  min-width: 0;
+  min-height: 0;
+  user-select: none;
+}
+#startMenu.menu-mode-versus .lineup-heading {
+  display: grid;
+  grid-template-columns: 1.54fr .74fr 2.08fr 1.46fr 1fr 1fr;
+  column-gap: .74vw;
+  align-items: center;
+  padding: 0 1.27vw .32dvh 1.49vw;
+  min-width: 0;
+  color: white;
+}
+#startMenu.menu-mode-versus .lineup-heading h3 {
+  margin: 0;
+  white-space: nowrap;
+  text-align: center;
+  font: 900 min(2.15vw,4.4dvh)/1 var(--round);
+  letter-spacing: -.04em;
+  text-shadow: 0 .09em .035em var(--shade), 0 .13em .14em #29031e82;
+}
+#startMenu.menu-mode-versus .lineup-owner {
+  display: grid;
+  place-items: center;
+  font-size: min(1.72vw,3.6dvh);
+  color: var(--color);
+  padding-bottom: .1em;
+  background: linear-gradient(white,var(--pale) 54%,var(--bench));
+  border: max(2px,.18vw) solid white;
+  border-radius: 2em;
+  height: min(4.38dvh,3vw);
+  box-shadow: 0 .09em .07em #000a, 0 .21em .22em #00164a33;
+  text-shadow: 0 .05em white;
+}
+#startMenu.menu-mode-versus .lineup-owner.cpu { font-size: min(1.23vw,2.68dvh); }
+#startMenu.menu-mode-versus .lineup-preset {
+  font-size: min(1.61vw,3.4dvh);
+  border-radius: .28em 2em 2em .28em;
+  height: min(4.58dvh,3.26vw);
+}
+#startMenu.menu-mode-versus .lineup-preset::after { right: .45em; width: .4em; height: .24em; }
+#startMenu.menu-mode-versus .lineup-preset select { padding: 0 1em .06em .16em; letter-spacing: -.035em; }
+#startMenu.menu-mode-versus .lineup-preset.long select { font-size: .93em; }
+#startMenu.menu-mode-versus .lineup-total,
+#startMenu.menu-mode-versus .lineup-bench-total {
+  display: grid;
+  place-content: center;
+  white-space: nowrap;
+  height: min(4.49dvh,3.11vw);
+  font: 900 min(1.34vw,2.8dvh)/1 var(--round);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+  border-radius: 2em;
+  background: linear-gradient(#061b49, #043266);
+  color: #fff;
+  border: .13em solid #59bfff99;
+  text-shadow: 0 .07em .08em #001c4c;
+}
+#startMenu.menu-mode-versus [data-team="home"] .lineup-total {
+  background: linear-gradient(#5a081c, #870322);
+  border-color: #ff839799;
+}
+#startMenu.menu-mode-versus .lineup-total.no-limit { font-size: min(.95vw,1.98dvh); }
+#startMenu.menu-mode-versus :is(.lineup-auto,.lineup-reset) {
+  height: min(4.55dvh,3.14vw);
+  border-radius: .59em;
+  border-width: max(1px,.135vw);
+  font-size: min(1.12vw,2.28dvh);
+  letter-spacing: -.04em;
+  padding-bottom: .08em;
+  box-shadow: inset 0 .15em .16em #fff6, inset 0 -.16em .15em #5e010229,
+              0 .11em .02em #14032984, 0 .24em .31em #080f368c;
+  background: linear-gradient(#ff4745, #eb171a 49%, #b70114);
+  color: white;
+}
+#startMenu.menu-mode-versus .lineup-auto {
+  background: linear-gradient(#fffb83, #ffdf00 44%, #ffbb05);
+  color: #081642;
+  text-shadow: 0 .055em #fffb7e;
+}
+#startMenu.menu-mode-versus .lineup-field {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #7fcd23 url("assets/lineup-field.webp") center top / 100% 103.5% no-repeat;
+  border-radius: calc(1.26 * var(--unit));
+  border: var(--rim) solid white;
+  box-shadow: inset 0 .3vw .5vw #18320f60, 0 .17vw .22vw #0003;
+  margin-bottom: .72dvh;
+}
+/* 先発カードの下にも土が見えるよう、同じ素材のマウンド部分を広げる。 */
+#startMenu.menu-mode-versus .lineup-field::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  background-size: 153% 134%;
+  background-position: 50% 52%;
+  clip-path: ellipse(14.55% 9.55% at 50% 70.9%);
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus .menu-player-card {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
+  justify-items: stretch;
+  color: var(--ink);
+  text-align: center;
+  background: var(--shiny);
+  border: max(1px,.12vw) solid white;
+  box-shadow: inset 0 -.12em .08em #adc0d040, 0 .095em #8398bf, 0 .19em .1em #13264b62, 0 .3em .36em #050e2045;
+  cursor: pointer;
+  touch-action: manipulation;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  transition: scale .13s ease-out, box-shadow .12s, background-color .12s;
+}
+#startMenu.menu-mode-versus .lineup-field .menu-player-card {
+  width: var(--card-width,25.15%);
+  height: 17.1%;
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  translate: -50% -50%;
+  grid-template-columns: 37% 63%;
+  grid-template-rows: 43% 57%;
+  padding: .1em .22em .05em;
+  font-size: min(2.01vw,4.05dvh);
+  border-radius: .58em;
+}
+#startMenu.menu-mode-versus [data-role="L"] { --x: 20.4%; --y: 19.1%; }
+#startMenu.menu-mode-versus [data-role="C"] { --x: 51.5%; --y: 17.3%; --card-width: 24.2%; }
+#startMenu.menu-mode-versus [data-role="R"] { --x: 82.1%; --y: 19.1%; }
+#startMenu.menu-mode-versus [data-role="SS"] { --x: 29.8%; --y: 44.1%; }
+#startMenu.menu-mode-versus [data-role="2B"] { --x: 71.3%; --y: 44.1%; }
+#startMenu.menu-mode-versus [data-role="pitcher"] { --x: 50.8%; --y: 65.4%; --card-width: 26.7%; }
+#startMenu.menu-mode-versus [data-role="CA"] { --x: 40.9%; --y: 88%; --card-width: 27%; }
+#startMenu.menu-mode-versus [data-role="DH"] { --x: 82.3%; --y: 88%; }
+#startMenu.menu-mode-versus .position-picker {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  margin-bottom: .105em;
+  border-radius: 2em;
+  width: 94%;
+  padding-bottom: .07em;
+  font-size: .695em;
+  color: white;
+  background: var(--team-sheen);
+  box-shadow: inset 0 .12em .15em #ffffff4f, inset 0 -.04em .06em #1f152655;
+  text-shadow: 0 .07em .04em #06153460;
+}
+#startMenu.menu-mode-versus .lineup-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: .22em;
+  font-size: .68em;
+  white-space: nowrap;
+}
+#startMenu.menu-mode-versus .lineup-order-button {
+  all: unset;
+  cursor: pointer;
+  padding: .21em .16em;
+  font: inherit;
+  border-radius: .4em;
+}
+#startMenu.menu-mode-versus .lineup-order-button:is(:hover,:focus-visible,[aria-expanded="true"]) {
+  background: #ffe11c;
+  color: #0a1b4a;
+  outline: 1px solid #faba08;
+}
+#startMenu.menu-mode-versus .lineup-name {
+  display: block;
+  grid-column: 1/-1;
+  margin-top: .08em;
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.24;
+  letter-spacing: -.035em;
+  font-weight: 900;
+  overflow: hidden;
+}
+#startMenu.menu-mode-versus .lineup-field .menu-player-card::before {
+  content: "";
+  position: absolute;
+  top: 43.5%;
+  height: max(1px,.113vw);
+  width: 95%;
+  left: 2.5%;
+  background: linear-gradient(90deg, transparent, var(--color) 9% 91%, transparent);
+  opacity: .44;
+}
+#startMenu.menu-mode-versus .lineup-field .lineup-empty .lineup-name { color: #687c9d; font-size: .88em; }
+
+/* 控えは投手4枠、野手3枠のままグラウンドから分離する。 */
+#startMenu.menu-mode-versus .lineup-reserves {
+  display: grid;
+  grid-template-columns: minmax(0,1.57fr) minmax(0,1fr);
+  gap: .38vw;
+}
+#startMenu.menu-mode-versus .lineup-bench {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  grid-template-rows: 30% 1fr;
+  border: var(--rim) solid white;
+  border-radius: calc(1.16 * var(--unit));
+  background: linear-gradient(125deg, var(--bench),var(--pale) 46%,var(--tint));
+  box-shadow: inset 0 0 .45em #fff9, 0 .11vw .17vw #0005;
+}
+#startMenu.menu-mode-versus .lineup-bench h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: .49em;
+  margin: 0 0 0 .15em;
+  padding: 0 .87em .08em .67em;
+  height: 94%;
+  background: var(--team-sheen);
+  font-size: min(1.18vw,2.4dvh);
+  color: white;
+  letter-spacing: .025em;
+  border-radius: 2em;
+  box-shadow: inset 0 .13em .1em #fff4, 0 .07em .07em #051a5377;
+  text-shadow: 0 .08em var(--shade);
+}
+#startMenu.menu-mode-versus .lineup-bench .lineup-icon { width: 1.3em; height: 1.3em; color: var(--color); }
+#startMenu.menu-mode-versus .lineup-bench-total {
+  margin-right: .76em;
+  justify-self: end;
+  height: auto;
+  background: transparent;
+  border: none;
+  color: var(--shade);
+  text-shadow: 0 .05em #fff;
+  font-size: min(1.08vw,2.18dvh);
+}
+#startMenu.menu-mode-versus .lineup-bench-total.no-limit { font-size: min(.87vw,1.83dvh); }
+#startMenu.menu-mode-versus .lineup-team .lineup-heading .over-limit,
+#startMenu.menu-mode-versus .lineup-bench .over-limit {
+  color: #a10016;
+  background: #fff26a;
+  text-shadow: none;
+  border: .09em solid #ed490b;
+  padding: .1em .3em;
+}
+#startMenu.menu-mode-versus .lineup-slots {
+  display: grid;
+  grid-column: 1/-1;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  height: 100%;
+  min-height: 0;
+  gap: .45vw;
+  padding: .73dvh .64vw 1.26dvh;
+}
+#startMenu.menu-mode-versus .dugout .lineup-slots { padding-inline: .8vw; gap: .64vw; }
+#startMenu.menu-mode-versus .lineup-slots .menu-player-card {
+  font-size: min(1.36vw,2.74dvh);
+  border-radius: .61em;
+  grid-template-rows: 53% 47%;
+  padding: .14em .13em;
+  box-shadow: inset 0 -.09em .11em #a5b9cf30, 0 .09em #849cbd, 0 .18em .16em #23386b5c;
+}
+#startMenu.menu-mode-versus .lineup-slots .lineup-name { grid-row: 1; letter-spacing: -.065em; }
+#startMenu.menu-mode-versus .lineup-slots .lineup-meta { font-size: .93em; }
+#startMenu.menu-mode-versus .lineup-slots .menu-player-card:has(.wrap-name) {
+  grid-template-rows: 59% 41%;
+  padding-block: .07em;
+}
+#startMenu.menu-mode-versus .lineup-slots .wrap-name {
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.04;
+  margin-top: 0;
+  max-height: 2.24em;
+}
+#startMenu.menu-mode-versus .lineup-slots .lineup-empty > * { display: none; }
+#startMenu.menu-mode-versus .lineup-slots .lineup-empty::before {
+  content: "+";
+  font-size: 2.32em;
+  color: #255bad;
+  line-height: 1;
+  grid-row: 1/3;
+  padding-bottom: .15em;
+  text-shadow: 0 .05em white;
+}
+
+/* 操作中のカード。カーソルと強調線は名前の外側に描く。 */
+#startMenu.menu-mode-versus .menu-player-card:is([data-cursor],.lineup-order-pending) {
+  z-index: 3;
+  scale: 1.045;
+  background: linear-gradient(#ffffe9 5%, #fff8bc 43%, #fffef5 50%, #fff);
+  outline: max(3px,.33vw) solid #ffe200;
+  box-shadow: 0 0 0 .22vw #ffb600, 0 .29em 0 #d39303, 0 .44em .43em #09201499;
+}
+#startMenu.menu-mode-versus .menu-player-card[data-cursor]::after {
+  content: attr(data-cursor);
+  position: absolute;
+  left: 13%;
+  bottom: calc(100% + .39em);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.23em;
+  height: 1.26em;
+  padding-bottom: .14em;
+  font-size: .83em;
+  color: #091226;
+  background: linear-gradient(#fff77a 0%,#ffdc00 24%,#ffcd00 100%);
+  border-radius: 2em 1.8em 1.8em .3em;
+  border: .075em solid #142351;
+  box-shadow: inset 0 .1em #fff5a9, 0 .11em .08em #09294288;
+  rotate: -7deg;
+  transform-origin: bottom left;
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus .menu-player-card[data-cursor="2P"]::after { color: #780427; }
+#startMenu.menu-mode-versus :is([data-role="L"],[data-role="C"],[data-role="R"])[data-cursor] .lineup-meta::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 12.7%;
+  bottom: 99%;
+  width: .72em;
+  height: .85em;
+  background: linear-gradient(101deg,#ffcd00 60%,#142351 63%);
+  clip-path: polygon(0 0,100% 0,40% 100%);
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus .lineup-field [data-cursor] .position-picker::after {
+  content: "";
+  position: absolute;
+  width: 2.6em;
+  height: 1.1em;
+  right: 3%;
+  bottom: calc(100% + .27em);
+  background: #ffe500;
+  clip-path: polygon(12% 100%,0 36%,9% 24%,21% 88%,12% 100%,37% 87%,31% 5%,43% 1%,48% 86%,37% 87%,59% 84%,67% 8%,78% 13%,69% 88%,59% 84%,84% 89%,92% 35%,100% 44%,91% 100%,84% 89%);
+  filter: drop-shadow(.04em .09em #6a590c);
+  pointer-events: none;
+}
+#startMenu.menu-mode-versus :is([data-role="SS"],[data-role="2B"],[data-role="pitcher"],[data-role="CA"],[data-role="DH"])[data-cursor]::after {
+  inset: 5% auto auto -.28em;
+  translate: -100% 0;
+  rotate: -8deg;
+  border-radius: 2em 1.6em .2em 2em;
+  font-size: .75em;
+}
+#startMenu.menu-mode-versus [data-role="pitcher"][data-cursor] .position-picker::after,
+#startMenu.menu-mode-versus [data-role="CA"][data-cursor] .position-picker::after { display: none; }
+#startMenu.menu-mode-versus .lineup-slots [data-cursor]::after {
+  left: 50%;
+  bottom: auto;
+  top: 100%;
+  translate: -50% -50%;
+  font-size: .66em;
+  rotate: 0deg;
+  border-radius: 2em;
+}
+#startMenu.menu-mode-versus .lineup-order-pending { z-index: 6; }
+#startMenu.menu-mode-versus .lineup-order-picker {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  top: 107%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  padding: .27em;
+  background: var(--shade);
+  border: .13em solid #fff;
+  border-radius: .74em;
+  gap: .15em;
+  box-shadow: 0 .27em .5em #14192d88;
+}
+#startMenu.menu-mode-versus :is([data-role="CA"],[data-role="DH"]) .lineup-order-picker { top: auto; bottom: 107%; }
+#startMenu.menu-mode-versus .lineup-order-choice {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 1.53em;
+  height: 1.79em;
+  border-radius: .48em;
+  font: inherit;
+  background: white;
+  color: var(--ink);
+}
+#startMenu.menu-mode-versus .lineup-order-choice:is(:hover,:focus-visible,.selected) { background: #ffdb1a; }
+#startMenu.menu-mode-versus :is(button,.lineup-select):active:not(:disabled) { transform: translateY(.1em); }
+#startMenu.menu-mode-versus :is(button,.lineup-select):hover:not(:disabled) { filter: brightness(1.055); }
+#startMenu.menu-mode-versus :is(button,select):focus-visible,
+#startMenu.menu-mode-versus .pad-target { outline: max(.22vw,3px) solid #ffdc00; outline-offset: 2px; }
+#startMenu.menu-mode-versus .menu-player-card.lineup-slot-dragging { opacity: .62; }
+@media (prefers-reduced-motion: reduce) {
+  #startMenu.menu-mode-versus :is(.menu-player-card,button,.lineup-select) { transition: none; }
+}
+
+/* 選手一覧は各チームの内側だけでスクロール。 */
+#startMenu.menu-mode-versus .player-chooser {
+  inset: 10dvh var(--edge) auto;
+  z-index: 9;
+  max-height: none;
+  color: var(--ink);
+}
+#startMenu.menu-mode-versus .chooser-split { min-height: 0; }
+#startMenu.menu-mode-versus .chooser-pane {
+  width: calc(50% - .36vw);
+  max-height: 88.7dvh;
+  border: var(--rim) solid white;
+  border-radius: 1.5vw;
+  background: var(--tint);
+  box-shadow: 0 0 0 .2vw var(--color), 0 .8vw 1.9vw #05194166;
+  padding: 0;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color) var(--tint);
+  scroll-padding-top: 4.5em;
+  font-size: clamp(13px,1.08vw,28px);
+  line-height: 1.22;
+}
+#startMenu.menu-mode-versus .chooser-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: .68em 1em;
+  color: white;
+  margin: 0;
+  background: var(--team-sheen);
+  box-shadow: 0 .1em .3em #07276460;
+}
+#startMenu.menu-mode-versus .chooser-header h3 { font: inherit; font-size: 1.38em; margin: 0; }
+#startMenu.menu-mode-versus .chooser-header button,
+#startMenu.menu-mode-versus .original-apply {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: .38em 1.1em .46em;
+  font: inherit;
+  color: var(--ink);
+  background: var(--shiny);
+  box-shadow: var(--lift);
+  border: 2px solid white;
+  border-radius: 2em;
+}
+#startMenu.menu-mode-versus .chooser-options {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  align-items: stretch;
+  padding: .77em;
+  gap: .66em;
+}
+#startMenu.menu-mode-versus :is(.chooser-option,.original-player-creator) {
+  align-content: start;
+  width: 100%;
+  gap: .38em;
+  margin: 0;
+  padding: .45em;
+  color: var(--ink);
+  border-radius: .93em;
+  font: inherit;
+  background: linear-gradient(white,#f6faff);
+  border: 2px solid white;
+  box-shadow: 0 .13em .08em #2a58a54f, 0 .27em .46em #21357c26;
+  transition: background .14s, transform .12s;
+}
+#startMenu.menu-mode-versus .chooser-option:not(.unavailable):hover { background: #fffbd1; }
+#startMenu.menu-mode-versus .chooser-pane .selected { background: #fffcda; border-color: #ffca00; }
+#startMenu.menu-mode-versus .chooser-option.unavailable { opacity: .63; filter: grayscale(.63); }
+#startMenu.menu-mode-versus .chooser-player-title {
+  font-size: 1em;
+  letter-spacing: -.03em;
+  gap: .16em;
+}
+#startMenu.menu-mode-versus .chooser-player-title > span:first-child { display: flex; align-items: center; }
+#startMenu.menu-mode-versus .chooser-player-title em {
+  font-size: .91em;
+  padding: .15em .45em .19em;
+  border-radius: 2em;
+  background: var(--team-sheen);
+}
+#startMenu.menu-mode-versus .chooser-hand-sort { font-size: .8em; padding: .16em .33em; flex: none; }
+#startMenu.menu-mode-versus .chooser-pane [data-sort-key]:is(:hover,.sort-active) {
+  background: #fff1a1;
+  color: var(--ink);
+}
+#startMenu.menu-mode-versus .chooser-card-stats { gap: .26em; }
+#startMenu.menu-mode-versus .chooser-pane .stat-row {
+  grid-template-columns: auto 1fr;
+  gap: .14em;
+  min-height: 2.12em;
+  padding: .17em .32em;
+  border-radius: .43em;
+}
+#startMenu.menu-mode-versus .chooser-pane .stat-name { font-size: .82em; }
+#startMenu.menu-mode-versus .chooser-pane .stat-value { text-align: right; font-size: .96em; }
+#startMenu.menu-mode-versus .chooser-pane .stat-value-line { justify-content: end; }
+#startMenu.menu-mode-versus .chooser-pane .ability-bar { height: .36em; }
+#startMenu.menu-mode-versus .chooser-pane .speed-row { grid-column: 1/-1; }
+#startMenu.menu-mode-versus .chooser-option[data-kind="pitcher"] .stamina-stat-row { grid-column: 1/-1; }
+#startMenu.menu-mode-versus .chooser-option .pitch-cross {
+  grid-column: 1/-1;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  grid-template-rows: repeat(3,1.48em);
+}
+#startMenu.menu-mode-versus .chooser-pane :is(.cross-core,.cross-cell span) { font-size: .78em; }
+#startMenu.menu-mode-versus .chooser-pane .cross-cell strong { font-size: .94em; }
+
+#startMenu.menu-mode-versus .original-player-creator {
+  grid-column: 1/-1;
+  grid-template-columns: minmax(0,1fr) auto;
+  column-gap: .8em;
+  padding: .6em .8em;
+  cursor: default;
+}
+#startMenu.menu-mode-versus .original-player-title { grid-row: 1; gap: .6em; }
+#startMenu.menu-mode-versus .original-player-creator :is(.original-name-input,.original-hand-select) {
+  flex: auto;
+  background: #e6f5ff;
+  border-radius: .55em;
+  height: 2.12em;
+  padding: 0 .52em;
+  font: inherit;
+}
+#startMenu.menu-mode-versus .original-player-creator .original-hand-select {
+  flex: none;
+  width: 4.2em;
+  appearance: auto;
+}
+#startMenu.menu-mode-versus .original-apply {
+  grid-column: 2;
+  grid-row: 1;
+  background: linear-gradient(#fffb76,#ffca0b);
+  padding-inline: .82em;
+  cursor: pointer;
+}
+#startMenu.menu-mode-versus .original-point-status {
+  font-size: .9em;
+  padding: .28em;
+  color: var(--shade);
+}
+#startMenu.menu-mode-versus .original-point-status::before { content: "残り "; }
+#startMenu.menu-mode-versus .original-over-budget .original-point-status { color: white; }
+#startMenu.menu-mode-versus .original-card-stats {
+  grid-column: 1/-1;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+#startMenu.menu-mode-versus .original-card-stats .stat-row { grid-template-columns: auto 1fr; }
+#startMenu.menu-mode-versus .original-card-stats .ability-bar { grid-column: 1/-1; }
+#startMenu.menu-mode-versus .original-player-creator .original-stepper {
+  grid-template-columns: 1.75em 1.9em 1.75em;
+  grid-template-rows: 1.64em;
+  align-items: center;
+  gap: .13em;
+}
+#startMenu.menu-mode-versus .original-player-creator .original-step-button {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  grid-area: auto;
+  background: var(--tint);
+  border: 1px solid var(--pale);
+  border-radius: .42em;
+  font: inherit;
+  color: var(--shade);
+  font-size: .86em;
+  padding: 0;
+}
+#startMenu.menu-mode-versus .original-player-creator .original-step-value {
+  grid-area: 1/2;
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  text-align: center;
+  padding: 0;
+}
+#startMenu.menu-mode-versus .original-player-creator .original-cost-stepper input { color: white; }
+#startMenu.menu-mode-versus .original-player-creator :focus-visible { outline: 2px solid #f90; outline-offset: -2px; }
+@media (max-width: 1100px) {
+  #startMenu.menu-mode-versus .chooser-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #startMenu.menu-mode-versus .original-card-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 810px) {
+  #startMenu.menu-mode-versus .chooser-pane { font-size: 11px; }
+  #startMenu.menu-mode-versus .original-player-title { grid-template-columns: 1fr; }
+  #startMenu.menu-mode-versus .chooser-options { gap: .48em; padding: .5em; }
+}
+
+/* 横向きタブレットでタッチできる面積を確保する。 */
+@media (max-aspect-ratio: 8/5) {
+  #startMenu.menu-mode-versus :is(.lineup-select,.lineup-auto,.lineup-reset) { height: min(5dvh,4vw); }
+  #startMenu.menu-mode-versus .lineup-order-button { padding-block: .51em; }
+  #startMenu.menu-mode-versus .lineup-bench h4 { font-size: 1.29vw; }
+  #startMenu.menu-mode-versus .lineup-total.no-limit { font-size: 1.05vw; }
+  #startMenu.menu-mode-versus .lineup-bench-total { font-size: 1.2vw; }
+  #startMenu.menu-mode-versus .lineup-bench-total.no-limit { font-size: .94vw; }
+  #startMenu.menu-mode-versus .lineup-field .menu-player-card { font-size: 2.13vw; }
+}
+#startMenu.menu-mode-versus .lineup-field .menu-player-card:active,
+#startMenu.menu-mode-versus .lineup-slots .menu-player-card:active { scale: .985; }
+#startMenu.menu-mode-versus .menu-player-card:focus-visible:not([data-cursor],.lineup-order-pending) { outline: 3px solid white; }
+#startMenu.menu-mode-versus .lineup-order-choice.pad-target { background: #ffed56; color: #071644; }
+#startMenu.menu-mode-versus .lineup-order-choice.selected:not(:focus-visible,.pad-target) { background: #c7e8ff; }
+#startMenu.menu-mode-versus .lineup-order-choice.pad-target,
+#startMenu.menu-mode-versus .lineup-order-choice:focus-visible { outline-offset: -2px; }
+#startMenu.menu-mode-versus :is([data-role="R"],[data-role="DH"]) .lineup-order-picker { left: 43%; }
+#startMenu.menu-mode-versus .lineup-order-pending .position-picker::after { display: none; }
