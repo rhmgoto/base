@@ -68,6 +68,15 @@ async function main() {
     };
     drawBaseballIcon = (x,y) => held.push(point(x,y));
     const advanceTo = time => __advanceTime(time - performance.now());
+    // Locate a landmark in a cropped sheet part after all Canvas transforms,
+    // including the mirror for a left-handed pitcher.
+    function landmark(width, height, offsetX, offsetY) {
+      const call = calls.find(c => c[8] === width && c[9] === height);
+      assert.ok(call, "Missing pitch part " + width + "x" + height);
+      const [a,b,c,d,e,f] = call;
+      const x = call[10] + offsetX, y = call[11] + offsetY;
+      return [a*x+c*y+e, b*x+d*y+f];
+    }
     modeSelect.value = "versus";
     startGame("versus");
     for (const side of ["R","L"]) {
@@ -84,27 +93,57 @@ async function main() {
       assert.equal(launch - pitcher.windupTime, 940);
       const { startX, startY } = pendingPitch;
       held = [];
-      for (const elapsed of [0,165,319,570]) {
+      const rubberY = pitcher.y + 72;
+      const plantX = pitcher.x + (left ? -12 : 12);
+      const plantY = rubberY + (494 - 425) * .3;
+      function checkPlant(spike) {
+        assert.ok(Math.hypot(spike[0]-plantX, spike[1]-plantY) < .01, "Lead foot slipped after landing");
+      }
+      for (const elapsed of [0,165,319,470,570,610,638]) {
         advanceTo(launch-940+elapsed);
+        calls = [];
         drawPitcher(); drawBatter();
+        if (elapsed >= 470) {
+          const back = landmark(83,200,41,191);
+          assert.ok(Math.abs(back[1]-rubberY) < .01, "Pivot foot slipped during leg lift");
+        }
       }
       assert.equal(held.length, 0);
-      for (const elapsed of [695,820,906,939.999]) {
+      const delivery = [640,660,695,725,751,752,820,880,906,925,939.999];
+      let previousToe = -Infinity;
+      for (const elapsed of delivery) {
         advanceTo(launch-940+elapsed);
+        calls = [];
         drawPitcher();
+        if (elapsed < 752) {
+          const back = landmark(141,165,22,157);
+          const front = landmark(80,213,40,208);
+          assert.ok(Math.abs(back[1]-rubberY) < .01, "Pivot foot slid toward home");
+          assert.ok(front[1] > previousToe && front[1] <= plantY + .01);
+          previousToe = front[1];
+        } else if (elapsed < 875) checkPlant(landmark(222,482,133,474));
+        else if (elapsed < 920) checkPlant(landmark(203,477,88,469));
+        else checkPlant(landmark(307,461,145,452));
       }
-      assert.equal(held.length, 4);
+      assert.ok(Math.abs(previousToe-plantY) < .1);
+      assert.equal(held.length, delivery.length);
       const [x,y] = held.at(-1);
       assert.ok(Math.hypot(x-startX,y-startY) < .01);
+      const fingers = landmark(141,211,114,200);
+      assert.ok(Math.hypot(fingers[0]-x,fingers[1]+ball.radius-y) < .01);
       advanceTo(launch);
       releasePendingPitch();
-      drawPitcher();
-      assert.equal(held.length, 4);
+      for (const elapsed of [0,48,116,224,300]) {
+        advanceTo(launch+elapsed);
+        calls = [];
+        drawPitcher();
+        checkPlant(landmark(307,461,145,452));
+      }
+      assert.equal(held.length, delivery.length);
       assert.equal(ball.pitchStartTime, launch);
       assert.ok(ball.active && ball.inPitch);
       assert.equal(ball.x, startX);
       assert.equal(ball.y, startY);
-      advanceTo(launch+300);
       for (const type of ["strong","weak","grounder"]) {
         resetSwing();
         startSwing(performance.now(),type);

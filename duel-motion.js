@@ -4,9 +4,9 @@
 // Sheet coordinates are local to the 512 px cells, ordered as in the two JSONs.
 duelMotion = (() => {
   const pitching = {
-    scale: .3, anchor: [256, 494], restY: 72, plantY: 136, frontX: 12,
-    lift: .15, hold: .48, stride: .62, plant: .80, throw: .95,
-    follow: 116, settle: 224, recover: 490,
+    scale: .3, anchor: [256, 494], restY: 72, rearToeY: 425, frontX: 12,
+    lift: .15, hold: .48, stride: .56, separate: .68, plant: .80, throw: .93,
+    through: -20, follow: 116, settle: 224, stepBack: 315, recover: 490,
     hand: [184, 191], breath: 3
   };
   const batting = {
@@ -114,18 +114,22 @@ duelMotion = (() => {
       set.top = part(set, 166, 22, 180, 260);
       set.bottom = part(set, 193, 268, 122, 234);
       set.glove = part(set, 211, 174, 87, 81, "M218 224 Q219 173 237 178 Q292 181 293 229 L275 248 L237 248 Z");
-      lift.top = part(lift, 150, 22, 192, 247);
+      lift.top = part(lift, 150, 22, 192, 247, "M150 22 H342 V269 H284 Q219 227 169 219 H150 Z");
       lift.back = part(lift, 204, 303, 83, 200, "M222 303 L289 325 V505 H208 L225 407 Z");
       lift.shoe = part(lift, 151, 309, 84, 74, "M151 316 L227 316 V382 H151 Z");
       lift.leg = part(lift, 148, 222, 163, 161, "M160 226 Q186 215 210 229 L284 273 L314 279 Q301 360 219 298 L221 312 L241 375 L146 383 Z");
-      stride.body = part(stride, 160, 28, 229, 475, "M188 28 H390 V504 H164 V303 L203 207 L193 181 Z");
+      // Keep the support leg and the stepping leg independent of the jersey.
+      stride.body = part(stride, 160, 28, 229, 277, "M188 28 H390 V305 H295 V271 H164 L203 207 L193 181 Z");
+      stride.returnTop = part(stride, 111, 28, 278, 277, "M111 28 H390 V305 H295 V271 H111 Z");
+      stride.rear = part(stride, 168, 268, 141, 165, "M168 268 H296 V292 Q257 290 245 325 L222 355 L232 433 H168 Z");
+      stride.lead = part(stride, 237, 286, 80, 213, "M245 324 Q248 295 286 288 L306 301 L317 499 H237 V361 Z");
       stride.hand = part(stride, 111, 183, 46, 50, "M112 196 L141 183 L154 201 L150 232 L112 232 Z");
       cock.body = part(cock, 173, 20, 222, 482, "M241 20 H397 V504 H177 V227 L216 171 L218 86 Z");
       cock.hand = part(cock, 170, 50, 52, 56, "M170 93 L180 48 H222 L219 87 L194 103 Z");
       reach.body = part(reach, 172, 25, 203, 477, "M185 26 H378 V504 H171 V248 L190 219 L220 195 L207 155 Z");
       reach.hand = part(reach, 132, 139, 98, 110, "M134 141 L172 140 L219 171 Q239 184 218 234 L199 224 L182 249 L132 249 Z");
       follow.body = part(follow, 85, 42, 307, 461, "M85 43 H392 V274 L293 275 L258 255 L250 280 L277 502 H85 Z");
-      follow.arm = part(follow, 212, 211, 141, 211, "M218 222 Q255 191 284 242 L350 337 V421 H290 L244 287 Z");
+      follow.arm = part(follow, 212, 211, 141, 211, "M218 222 Q255 191 284 242 L350 337 V421 H290 L289 334 L251 276 L230 277 Z");
     } else {
       const [stance, load, step, contact, high, finish] = frames;
       // Remove the original barrel at the glove. The same black bat is
@@ -239,7 +243,7 @@ duelMotion = (() => {
     ctx.restore();
   }
 
-  function setPose(frames, up, breath) {
+  function setPose(frames, up, breath, drop, team) {
     const [set, lift] = frames;
     if (up < .08) {
       draw(set.bottom);
@@ -253,19 +257,41 @@ duelMotion = (() => {
     ctx.save();
     ctx.translate(offset, 0);
     draw(lift.back, -17 - offset);
-    link(245, 279, 250, 351, 50, white);
+    ctx.translate(0, drop);
+    link(245, 279, 250, 351 - drop, 50, white);
+    if (turn >= .5 && up <= .94) link(221, 224, 246, 252, 53, kit(team));
     if (turn < .5) draw(set.top, -8 * turn, -breath, -.04 * turn, 256, 272);
     else draw(lift.top, 0, -breath, .055 * (1 - turn), 258, 262);
     if (up > .94) {
       draw(lift.leg);
     } else {
-      const kx = mix(278, 195, turn);
+      const kx = mix(278, 195, turn) + drop * .8;
       const ky = mix(365, 252, up);
-      const sx = mix(277, 198, smooth(.15, .96, up));
-      const sy = mix(435, 318, up);
+      const sx = mix(277, 198, smooth(.15, .96, up)) + drop * .45;
+      const sy = mix(435, 318, up) - drop * .4;
       strideLeg(274, 282, kx, ky, sx, sy);
       draw(lift.shoe, sx - 198, sy - 318, -.36 * (1 - turn), 198, 318);
     }
+    ctx.restore();
+  }
+
+  function strideFeet(frame, weight, returning) {
+    const remaining = 1 - weight;
+    // The rear toe stays at the rubber as the knee bends and the belt drops.
+    const extension = (pitching.anchor[1] - pitching.rearToeY) * remaining;
+    ctx.save();
+    ctx.translate(0, frame.rear.y);
+    ctx.scale(1, 1 + extension / (pitching.rearToeY - frame.rear.y));
+    draw(frame.rear, 0, -frame.rear.y);
+    ctx.restore();
+    // Swing the lead cleat out from the hip. On the way back, lift it off
+    // the ground before drawing it alongside the pivot foot.
+    const bend = returning ? Math.sin(weight * Math.PI) * .18 : remaining * .54;
+    ctx.save();
+    ctx.translate(275, 294);
+    ctx.rotate(remaining * (returning ? .07 : .42));
+    ctx.scale(1, 1 - bend);
+    draw(frame.lead, -275, -294);
     ctx.restore();
   }
 
@@ -274,13 +300,31 @@ duelMotion = (() => {
   function throwingHand(p, age, tx, ty) {
     const stride = smooth(.62, .755, p);
     const cock = smooth(.75, .89, p);
-    const fire = fraction(.91, 1, p);
-    const drive = fire * fire;
+    const fire = fraction(.89, 1, p);
+    const drive = fire * fire * (2 - fire);
     const cross = smooth(0, pitching.follow, age);
     return {
       x: mix(mix(mix(-14, -33, stride), -21, cock), tx, drive) + 38 * cross,
-      y: mix(mix(mix(-10, 28, stride), -1, cock), ty, drive) + 5 * Math.sin(cross * Math.PI) + 3 * cross
+      y: mix(mix(mix(-14, 6, stride), -32, cock), ty, drive) + 5 * Math.sin(cross * Math.PI) + 3 * cross
     };
+  }
+
+  function followArm(arm, age, hx, hy) {
+    // Shoulder (244,242) to fingertips (326,411) in the follow-through cell.
+    // The fingers trace the back of the ball until it leaves the hand. Keep
+    // the sleeve's width constant as the arm swings through and foreshortens.
+    const armAngle = Math.atan2(82, 169);
+    const dx = hx - 244, dy = hy - 242 - ball.radius / pitching.scale;
+    const free = smooth(0, 52, age);
+    const finish = .61 * (1 - smooth(36, pitching.follow, age))
+      - .13 * smooth(pitching.follow, pitching.settle, age);
+    ctx.save();
+    ctx.translate(244, 242);
+    ctx.rotate(mix(-Math.atan2(dx, dy), finish - armAngle, free));
+    ctx.scale(1, mix(Math.hypot(dx, dy) / Math.hypot(82, 169), 1, free));
+    ctx.rotate(armAngle);
+    draw(arm, -244, -242);
+    ctx.restore();
   }
 
   function pitch(team) {
@@ -297,42 +341,48 @@ duelMotion = (() => {
     const flip = activePitcher.throws === "L" ? -1 : 1;
     const s = cfg.scale;
     const stride = smooth(cfg.stride, cfg.plant, p);
-    const recovery = smooth(cfg.settle, cfg.recover, age);
-    const weight = stride * (1 - recovery);
-    const foot = mix(cfg.restY, cfg.plantY, weight);
+    // In the stride cell the back spike touches y=425 and the front y=494.
+    // Register those two points instead of sliding the whole sprite forward.
+    const returning = age >= cfg.stepBack;
+    const weight = stride * (1 - smooth(cfg.stepBack, cfg.recover, age));
+    const stepDepth = cfg.anchor[1] - cfg.rearToeY;
+    const plantY = cfg.restY + stepDepth * s;
+    const beltDrop = stepDepth * weight;
     const breath = Math.sin((now - state.idleOffset) * .0037) * cfg.breath;
     const boost = isReliefBoostActive(activePitcher);
     ctx.save();
     ctx.translate(pitcher.x, pitcher.y);
     ctx.scale(flip, 1);
-    drawFireworksContactShadow(-6 + 16 * weight, foot - 2, 31 + 10 * weight);
-    drawFireworksContactShadow(-7 + 19 * weight, foot - 1, 17, 1.24);
-    dust(cfg.frontX, cfg.plantY, age + pitchWindupDuration * (1 - cfg.plant), .7);
+    const planted = smooth(.62, 1, weight);
+    drawFireworksContactShadow(-7, cfg.restY - 2, 31, 1 - .72 * planted);
+    if (planted > 0) drawFireworksContactShadow(cfg.frontX, plantY - 1, 26, 1.24 * planted);
+    dust(cfg.frontX, plantY, age + pitchWindupDuration * (1 - cfg.plant), .7);
     if (boost) {
       ctx.shadowBlur = 14;
       ctx.shadowColor = "#ff4630";
     }
-    if (p < .684 || recovery > .75) {
-      const up = p < .675 ? smooth(cfg.lift, cfg.hold, p) * (1 - smooth(.602, .709, p)) : 0;
-      ctx.translate(-cfg.anchor[0] * s, foot - cfg.anchor[1] * s);
+    if (p < cfg.separate) {
+      const up = smooth(cfg.lift, cfg.hold, p) * (1 - .78 * weight);
+      ctx.translate(-cfg.anchor[0] * s, cfg.restY - cfg.anchor[1] * s);
       ctx.scale(s, s);
-      setPose(frames, up, breath);
+      setPose(frames, up, breath, beltDrop, team);
     } else {
       const [, , stridePose, cock, reach, follow] = frames;
       const releaseX = ((pendingPitch ? event.startX : event.x) - pitcher.x) * flip;
       const releaseY = (pendingPitch ? event.startY : event.y) - pitcher.y;
       const hand = throwingHand(p, age, releaseX, releaseY);
-      const index = recovery > .36 ? 2 : age >= 48 ? 5 : p >= cfg.throw ? 4 : p >= cfg.plant ? 3 : 2;
+      const index = returning ? 2 : age >= cfg.through ? 5 : p >= cfg.throw ? 4 : p >= cfg.plant ? 3 : 2;
       const anchor = [0, 0, 277, 306, 260, 230][index];
-      const x = mix(0, cfg.frontX, weight) - s * anchor;
-      const y = foot - cfg.anchor[1] * s;
+      const x = cfg.frontX - s * anchor;
+      const y = cfg.restY + (beltDrop - cfg.anchor[1]) * s;
       const hx = (hand.x - x) / s;
       const hy = (hand.y - y) / s;
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(s, s);
-      if (recovery > .36) {
-        draw(stridePose);
+      if (index === 2) strideFeet(stridePose, weight, returning);
+      if (returning) {
+        draw(stridePose.returnTop);
       } else if (index === 2 || index === 3) {
         const raised = index === 3;
         const ax = raised ? 222 : 207;
@@ -345,23 +395,24 @@ duelMotion = (() => {
         draw(raised ? cock.hand : stridePose.hand, hx - (raised ? 198 : 137), hy - (raised ? 79 : 207));
       } else if (index === 4) {
         draw(reach.body);
-        const down = smooth(-38, 8, age);
+        const down = smooth(-62, cfg.through, age);
         const elbow = 187 + 29 * down;
-        const elbowY = mix(151, 261, down);
+        const elbowY = mix(151, 269, down);
+        // Transfer the ball from the palm to the fingertips at release.
+        const palmY = hy - 42 * smooth(-45, cfg.through, age);
         link(209, 195, elbow, elbowY, 52, kit(team));
-        link(elbow, elbowY, hx + 10, hy - 15, 40, kit(team));
-        draw(reach.hand, hx - cfg.hand[0], hy - cfg.hand[1], -.38 * smooth(0, 52, age), ...cfg.hand);
+        link(elbow, elbowY, hx + 10, palmY - 15, 40, kit(team));
+        draw(reach.hand, hx - cfg.hand[0], palmY - cfg.hand[1]);
       } else {
-        const through = smooth(36, cfg.follow, age);
         draw(follow.body);
-        draw(follow.arm, 0, 0, .61 * (1 - through) - .13 * smooth(cfg.follow, cfg.settle, age), 244, 242);
+        followArm(follow.arm, age, hx, hy);
       }
       ctx.restore();
       ctx.shadowBlur = 0;
       if (pendingPitch) drawBaseballIcon(hand.x, hand.y, ball.radius, "#fff", 0);
     }
     ctx.restore();
-    if (boost) drawTemporaryBoostFloatingLabel(pitcher.x, pitcher.y + foot - 116, getReliefPitcherBoostLabel(activePitcher));
+    if (boost) drawTemporaryBoostFloatingLabel(pitcher.x, pitcher.y + cfg.restY + beltDrop * s - 116, getReliefPitcherBoostLabel(activePitcher));
     return true;
   }
 
