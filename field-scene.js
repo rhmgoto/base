@@ -131,6 +131,15 @@ fieldScene = (() => {
       return;
     }
     if(play.unifiedCircleCatchComplete||play.rundown||secured||hit.wallHit)return;
+    // 切り替え直後はまだ前フレームとの位置差がない。守備側の実際の目標へ踏み出す。
+    if(overview && time<.1 && !m.distance && !recovery && isInfielderRole(player.role)) {
+      const goal=getDefenseFielderMovementTarget(player,time);
+      if(goal && length(m,goal)>1) {
+        look(m,goal);
+        m.action="run";m.moving=true;m.acceleration=1;
+        m.speed=getFielderSpeed(player)*.5;
+      }
+    }
     // Anticipate only a nearby playable ball. The simulation alone decides
     // who actually gets it, including picks by a non-selected backup.
     const radius=getFielderCatchRangeRadius(player,hit);

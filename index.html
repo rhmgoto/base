@@ -6,6 +6,7 @@
   <title>SIMPLEST BASEBALL</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="lineup.css">
+  <link rel="stylesheet" href="modes.css">
 </head>
 <body>
   <svg class="lineup-symbols" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
@@ -48,6 +49,69 @@
           <path d="M3 16Q26 2 49 16l-4 15q-19 8-38 0Z" fill="currentColor"/>
           <path d="M7 18Q26 7 45 18M11 21l2 6M41 21l-2 6M18 30v-7q8-5 16 0v7" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
         </symbol>
+        <linearGradient id="mode-wood" x2="1" y2="0">
+          <stop stop-color="#9c4617"/><stop offset=".19" stop-color="#f6a342"/><stop offset=".4" stop-color="#ffec9c"/><stop offset=".72" stop-color="#ffc05c"/><stop offset="1" stop-color="#b95711"/>
+        </linearGradient>
+        <linearGradient id="mode-gold" x2="1" y2=".18">
+          <stop stop-color="#fd8211"/><stop offset=".2" stop-color="#ffcf13"/><stop offset=".37" stop-color="#fff9a4"/><stop offset=".59" stop-color="#ffda16"/><stop offset=".88" stop-color="#ffa307"/><stop offset="1" stop-color="#e05804"/>
+        </linearGradient>
+        <radialGradient id="mode-shell" cx=".32" cy=".08" r=".84">
+          <stop stop-color="#62c6ff"/><stop offset=".37" stop-color="#1879eb"/><stop offset=".78" stop-color="#0448aa"/><stop offset="1" stop-color="#031943"/>
+        </radialGradient>
+        <linearGradient id="mode-leather" x2=".35" y2="1">
+          <stop stop-color="#ffbd56"/><stop offset=".6" stop-color="#e47822"/><stop offset="1" stop-color="#a0360d"/>
+        </linearGradient>
+        <g id="mode-bat" stroke="#471f26" stroke-width="3" stroke-linejoin="round">
+          <path fill="url(#mode-wood)" d="M-5 48V18C-5 1-12-13-12-45Q-12-53 0-53T12-45C12-13 5 1 5 18V48Z"/>
+          <path fill="#d52b32" d="M-5 18H5v29H-5Z"/>
+          <path stroke="#ffb656" stroke-width="2" d="m-5 22 10 5m-10 3 10 5m-10 3 10 5"/>
+          <rect fill="url(#mode-wood)" x="-9" y="45" width="18" height="8" rx="3"/>
+          <path stroke="#fffbce" stroke-linecap="round" d="M-5-44Q-6-34-4-21"/>
+        </g>
+        <path id="mode-glint" d="M0-13Q1-2 10 0 1 1 0 13-1 1-10 0-1-2 0-13" fill="#fff39c" stroke="#ec8100" stroke-width="1.2"/>
+        <symbol id="mode-match" viewBox="0 0 112 108">
+          <use href="#mode-bat" transform="translate(56 54) rotate(46) scale(1.1)"/>
+          <use href="#mode-bat" transform="translate(56 54) rotate(-46) scale(1.1)"/>
+          <circle cx="56" cy="60" r="33" fill="#0a1b4c"/>
+          <use href="#lineup-ball" x="23" y="27" width="66" height="66" color="#da1534" transform="rotate(21 56 60)"/>
+          <use href="#mode-glint" transform="translate(56 14) scale(.85)"/>
+        </symbol>
+        <symbol id="mode-batting" viewBox="0 0 112 108">
+          <use href="#mode-bat" transform="translate(61 51) rotate(43)"/>
+          <g stroke="#061c50" stroke-width="3.5" stroke-linejoin="round">
+            <path d="M9 76Q5 30 43 24 84 17 91 60L54 75 41 98Q21 99 9 76Z" fill="url(#mode-shell)"/>
+            <path d="M53 61Q69 50 94 56L108 65Q103 74 63 69" fill="#1d79da"/>
+            <path d="M45 63Q63 55 64 83L59 95 42 98Q37 74 45 63Z" fill="url(#mode-shell)"/>
+            <circle cx="52" cy="78" r="5" fill="#061738" stroke="#408de8" stroke-width="2.5"/>
+            <path d="M19 54Q24 35 42 33" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" opacity=".74"/>
+            <path d="M62 31Q73 41 75 52M34 56l4-4m-12 2 4-4" stroke-linecap="round" fill="none"/>
+          </g>
+          <use href="#mode-glint" transform="translate(19 34) scale(.8)"/>
+        </symbol>
+        <symbol id="mode-pitching" viewBox="0 0 112 108">
+          <g stroke="#542319" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M31 92Q7 77 5 48C3 38 13 36 18 42L29 57 17 29C14 16 26 13 32 23L44 45 35 18C32 6 46 2 51 13L61 40 59 18C58 5 74 6 76 18L80 50 89 36C95 25 108 33 106 43L99 69Q94 84 76 93Z" fill="url(#mode-leather)"/>
+            <path d="M24 61Q34 68 32 78M37 57l-8-17M53 47l-5-16M71 44l-1-16M83 74Q95 65 94 48" fill="none" stroke="#983808"/>
+            <path d="M15 54Q10 42 8 46M25 29q-2-8 3-4M42 19q-3-9 3-6M66 21q-2-10 3-6M98 38l-5 5" stroke="#ffe38a" stroke-width="3"/>
+            <path d="M31 88Q26 49 58 39 86 35 83 71L71 86Z" fill="#9d3916"/>
+            <use href="#lineup-ball" x="34" y="31" width="51" height="51" color="#d01939" stroke="none" transform="rotate(-22 60 56)"/>
+            <path d="M34 74Q50 85 79 73L85 91Q53 109 28 92Z" fill="url(#mode-leather)"/>
+            <path d="m39 81-2 6m11-3-1 7m11-7v7m10-9 1 7m7-10 2 6" stroke="#5b2918"/>
+          </g>
+        </symbol>
+        <symbol id="mode-trophy" viewBox="0 0 112 108">
+          <g stroke="#82340a" stroke-width="3" stroke-linejoin="round">
+            <path fill="none" stroke-width="11" d="M24 28H9Q9 51 37 55M88 28h15Q103 51 75 55"/>
+            <path fill="none" stroke="#ffc51d" stroke-width="6" d="M24 28H9Q9 51 37 55M88 28h15Q103 51 75 55"/>
+            <path fill="url(#mode-gold)" d="M48 59H64Q62 76 78 80L77 86H35L34 80Q50 76 48 59Z"/>
+            <path fill="url(#mode-gold)" d="M24 16H88Q90 62 56 69 22 62 24 16Z"/>
+            <rect x="19" y="10" width="74" height="11" rx="5" fill="url(#mode-gold)"/>
+            <path fill="#f5700d" stroke="#bc530a" stroke-width="2" d="m56 25 5 10 12 2-9 8 2 11-10-5-10 5 2-11-9-8 12-2z"/>
+            <path fill="#243463" stroke="#091542" d="M31 84H81L87 99H25Z"/>
+            <rect x="40" y="87" width="32" height="9" rx="2" fill="url(#mode-gold)" stroke-width="1"/>
+          </g>
+          <use href="#mode-glint" transform="translate(20 14)"/><use href="#mode-glint" transform="translate(93 58) scale(.8)"/>
+        </symbol>
       </defs>
     </svg>
   <main class="game-shell">
@@ -78,7 +142,7 @@
 
         <section id="startMenu" class="start-menu" aria-label="ゲーム開始メニュー">
           <div class="menu-card">
-            <div class="title-logo" aria-label="SIMPLEST BASEBALL">SIMPLEST BASEBALL</div>
+            <img class="title-logo" src="assets/mode-title.svg" alt="SIMPLEST BASEBALL">
             <div class="menu-screen-header">
               <button id="menuBackButton" class="menu-back-button" type="button"><span class="lineup-return"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-back"/></svg>戻る</span><span class="menu-return">メイン画面へ戻る</span></button>
               <p class="last-updated">
@@ -87,15 +151,27 @@
               </p>
             </div>
             <nav id="menuModeTabs" class="menu-mode-tabs" aria-label="モード選択">
-              <button id="scenarioOpen" type="button">場面テスト</button>
-              <button class="menu-mode-button active" type="button" data-menu-mode="versus">通常対戦</button>
-              <button class="menu-mode-button" type="button" data-menu-mode="practice">打撃練習</button>
-              <button class="menu-mode-button" type="button" data-menu-mode="pitchPractice">投球練習</button>
-              <button class="menu-mode-button" type="button" data-menu-mode="homerDerby">ホームラン競争</button>
+              <button class="menu-mode-button" type="button" data-menu-mode="versus">
+                <svg aria-hidden="true"><use href="#mode-match"/></svg>通常対戦
+              </button>
+              <button class="menu-mode-button" type="button" data-menu-mode="practice">
+                <svg aria-hidden="true"><use href="#mode-batting"/></svg>打撃練習
+              </button>
+              <button class="menu-mode-button" type="button" data-menu-mode="pitchPractice">
+                <svg aria-hidden="true"><use href="#mode-pitching"/></svg>投球練習
+              </button>
+              <button class="menu-mode-button" type="button" data-menu-mode="homerDerby">
+                <svg aria-hidden="true"><use href="#mode-trophy"/></svg>ホームラン競争
+              </button>
             </nav>
+            <button id="scenarioOpen" type="button"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-list"/></svg>場面テスト</button>
             <div class="menu-audio-controls root-menu-audio audio-controls" aria-label="メニュー音声設定">
-              <button id="menuSoundToggleButton" class="audio-toggle" type="button" aria-pressed="true">効果音 ON</button>
-              <button id="menuBgmToggleButton" class="audio-toggle" type="button" aria-pressed="true">BGM開始</button>
+              <div><button id="menuSoundToggleButton" class="audio-toggle" type="button" aria-pressed="true">効果音 ON</button>
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 11h6l9-8v26l-9-8H2z"/><path d="M21 10q6 6 0 12m4-17q11 11 0 22" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>
+              </div>
+              <div><button id="menuBgmToggleButton" class="audio-toggle" type="button" aria-pressed="true">BGM開始</button>
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 5 29 1v22h-4V10l-11 2.4V26h-4z"/><ellipse cx="8" cy="26" rx="6" ry="5"/><ellipse cx="23" cy="23" rx="6" ry="5"/></svg>
+              </div>
             </div>
             <section class="mode-panel lineup-settings" data-menu-panel="versus" aria-label="試合設定">
               <button id="lineupOpen" type="button" title="選択中のポジションの選手一覧を開く"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-list"/></svg>選手選択</button>
@@ -136,63 +212,93 @@
               </label>
             </section>
 
-            <section class="practice-select-panel mode-panel" data-menu-panel="practice pitchPractice" aria-label="練習モードの選択">
-              <div class="practice-mode-settings">
-                <div class="mode-section-heading">
-                  <h2 id="practicePanelTitle">打撃練習</h2>
-                </div>
-                <label>
-                  <span id="practiceBatterLabel">練習打者</span>
-                  <select id="practiceBatterSelect"></select>
-                </label>
-                <label>
-                  <span id="practicePitcherLabel">打撃投手（CPU）</span>
-                  <select id="practicePitcherSelect"></select>
+            <section class="setup-panel mode-panel" data-menu-panel="practice pitchPractice" aria-labelledby="practicePanelTitle">
+              <div class="setup-title">
+                <svg class="batting-practice-control" aria-hidden="true"><use href="#mode-batting"/></svg>
+                <svg class="pitching-practice-control" aria-hidden="true"><use href="#mode-pitching"/></svg>
+                <h2 id="practicePanelTitle">打撃練習</h2>
+              </div>
+              <label class="setup-player">
+                <span class="setup-role"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-bat"/></svg><span id="practiceBatterLabel">練習打者</span></span>
+                <span class="setup-owner">1P</span>
+                <span class="setup-select"><span class="setup-name" aria-hidden="true"></span>
+                  <select id="practiceBatterSelect" aria-label="練習打者"></select>
+                </span>
+                <span class="setup-stats" aria-hidden="true"></span>
+              </label>
+              <label class="setup-player red">
+                <span class="setup-role"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-ball"/></svg><span id="practicePitcherLabel">打撃投手</span></span>
+                <span class="setup-owner">CPU</span>
+                <span class="setup-select"><span class="setup-name" aria-hidden="true"></span>
+                  <select id="practicePitcherSelect" aria-label="打撃投手"></select>
+                </span>
+                <span class="setup-stats" aria-hidden="true"></span>
+              </label>
+              <div class="setup-options">
+                <label class="batting-practice-control">
+                  <span>投球操作</span>
+                  <span class="setup-select">
+                    <select id="practicePitcherControlSelect">
+                      <option value="auto" selected>CPU</option>
+                      <option value="manual">マニュアル</option>
+                    </select>
+                  </span>
                 </label>
                 <label class="batting-practice-control">
-                  投球操作
-                  <select id="practicePitcherControlSelect">
-                    <option value="auto" selected>CPU</option>
-                    <option value="manual">マニュアル</option>
-                  </select>
-                </label>
-                <label class="batting-practice-control">
-                  打撃投手タイプ
-                  <select id="practicePitcherTypeSelect">
-                    <option value="A" selected>A：コーナー直球</option>
-                    <option value="B">B：コース丁寧</option>
-                    <option value="C">C：通常CPU</option>
-                  </select>
+                  <span>打撃投手タイプ</span>
+                  <span class="setup-select">
+                    <select id="practicePitcherTypeSelect">
+                      <option value="A" selected>A：コーナー直球</option>
+                      <option value="B">B：コース丁寧</option>
+                      <option value="C">C：通常CPU</option>
+                    </select>
+                  </span>
                 </label>
                 <label class="pitching-practice-control">
-                  CPU打者タイプ
-                  <select id="pitchingPracticeBatterTypeSelect">
-                    <option value="A" selected>A：打つ気なし</option>
-                    <option value="B">B：打ってくる</option>
-                  </select>
+                  <span>CPU打者タイプ</span>
+                  <span class="setup-select">
+                    <select id="pitchingPracticeBatterTypeSelect">
+                      <option value="A" selected>A：打つ気なし</option>
+                      <option value="B">B：打ってくる</option>
+                    </select>
+                  </span>
                 </label>
               </div>
             </section>
 
-            <section class="home-run-derby-settings mode-panel" data-menu-panel="homerDerby" aria-label="ホームラン競争の選択">
-              <div class="mode-section-heading">
-                <h2>ホームラン競争</h2>
+            <section class="setup-panel mode-panel" data-menu-panel="homerDerby" aria-labelledby="derbyTitle">
+              <div class="setup-title">
+                <svg aria-hidden="true"><use href="#mode-trophy"/></svg>
+                <h2 id="derbyTitle">ホームラン競争</h2>
               </div>
-              <label>
-                人数
-                <select id="homeRunDerbyPlayerCountSelect">
-                  <option value="1" selected>一人用</option>
-                  <option value="2">二人用</option>
-                </select>
+              <label class="setup-player">
+                <span class="setup-role"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-bat"/></svg>先攻打者</span>
+                <span class="setup-owner">1P</span>
+                <span class="setup-select"><span class="setup-name" aria-hidden="true"></span>
+                  <select id="homeRunDerbyAwayBatterSelect" aria-label="1P 打者"></select>
+                </span>
+                <span class="setup-stats" aria-hidden="true"></span>
               </label>
-              <label>
-                1P 打者
-                <select id="homeRunDerbyAwayBatterSelect"></select>
+              <label class="setup-player red">
+                <span class="setup-role"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-bat"/></svg>後攻打者</span>
+                <span class="setup-owner">CPU</span>
+                <span class="setup-select"><span class="setup-name" aria-hidden="true"></span>
+                  <select id="homeRunDerbyHomeBatterSelect" aria-label="CPU 打者"></select>
+                </span>
+                <span class="setup-stats" aria-hidden="true"></span>
               </label>
-              <label>
-                2P 打者
-                <select id="homeRunDerbyHomeBatterSelect"></select>
-              </label>
+              <div class="setup-options">
+                <label>
+                  <span>プレイ人数</span>
+                  <span class="setup-select">
+                    <select id="homeRunDerbyPlayerCountSelect">
+                      <option value="1" selected>一人用</option>
+                      <option value="2">二人用</option>
+                    </select>
+                  </span>
+                </label>
+                <div class="derby-rule"><strong id="derbyBalls"></strong>最終球のホームランは2点</div>
+              </div>
             </section>
 
             <div class="lineup-teams mode-panel" data-menu-panel="versus">
@@ -401,9 +507,9 @@
             </div>
 
             <div class="menu-actions">
-              <button id="practiceStartButton" type="button">打撃練習開始</button>
-              <button id="pitchingPracticeStartButton" type="button">投球練習開始</button>
-              <button id="homeRunDerbyStartButton" type="button">ホームラン競争開始</button>
+              <button id="practiceStartButton" type="button"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-fastball"/></svg>打撃練習開始</button>
+              <button id="pitchingPracticeStartButton" type="button"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-fastball"/></svg>投球練習開始</button>
+              <button id="homeRunDerbyStartButton" type="button"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-fastball"/></svg>ホームラン競争開始</button>
             </div>
             <section id="playerChooser" class="player-chooser hidden" aria-label="選手一覧">
               <div class="chooser-split">
@@ -506,6 +612,7 @@
   <script src="field-motion.js"></script>
   <script src="field-scene.js"></script>
   <script src="lineup.js"></script>
+  <script src="modes.js"></script>
   <script src="scenario-test.js"></script>
 </body>
 </html>

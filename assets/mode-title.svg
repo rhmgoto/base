@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 390" role="img" aria-label="SIMPLEST BASEBALL">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset=".5" stop-color="#fff"/><stop offset=".51" stop-color="#c4ecff"/><stop offset="1" stop-color="#f3fcff"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff898"/><stop offset=".18" stop-color="#fff737"/><stop offset=".49" stop-color="#ffde00"/><stop offset=".5" stop-color="#ffbb0b"/><stop offset=".97" stop-color="#ff9008"/>
+    </linearGradient>
+    <linearGradient id="tail" x2="0" y2="1">
+      <stop stop-color="#ff4b2d"/><stop offset=".55" stop-color="#f31026"/><stop offset="1" stop-color="#990637"/>
+    </linearGradient>
+    <path id="A" d="M0 144 23 0H80L103 144H67L64 117H39L36 144ZM43 87H60L52 25H50Z"/>
+    <path id="B" d="M0 0H80L98 18V58L85 71 100 85V126L82 144H0ZM35 29V56H63V29ZM35 86V115H65V86Z"/>
+    <path id="E" d="M0 0H94V31H36V56H86V86H36V113H95V144H0Z"/>
+    <path id="L" d="M0 0H36V112H94V144H0Z"/>
+    <path id="S" d="M0 18 18 0H81L98 17V48H63V29H35V54L81 63 99 79V126L81 144H18L0 126V96H35V115H64V89L17 81 0 64Z"/>
+    <g id="simplest">
+      <use xlink:href="#S"/><path d="M111 0H150V144H111Z"/>
+      <path d="M163 144V0H210L229 76 248 0H295V144H261V61L239 144H217L196 61V144Z"/>
+      <path d="M308 0H389L406 17V77L389 94H344V144H308ZM344 31V63H371V31Z"/>
+      <use xlink:href="#L" x="418"/><use xlink:href="#E" x="524"/><use xlink:href="#S" x="631"/>
+      <path d="M739 0H843V34H809V144H773V34H739Z"/>
+    </g>
+    <g id="baseball">
+      <use xlink:href="#B"/><use xlink:href="#A" x="109"/><use xlink:href="#S" x="221"/><use xlink:href="#E" x="332"/>
+      <use xlink:href="#B" x="440"/><use xlink:href="#A" x="549"/><use xlink:href="#L" x="664"/><use xlink:href="#L" x="770"/>
+    </g>
+    <g id="type" transform="translate(104 15) skewX(-10)" fill-rule="evenodd">
+      <use xlink:href="#simplest" transform="translate(166 17) scale(.63 .6)"/>
+      <use xlink:href="#baseball" y="122"/>
+    </g>
+    <g id="stars">
+      <path d="M60 80H198V104H60ZM94 47H211V64H94Z" fill="#006dd5" stroke="#09215d" stroke-width="9"/>
+      <path d="M210 9 222 38 253 40 229 61 236 92 210 75 182 91 190 60 166 39 198 37Z" fill="url(#sun)" stroke="#09215d" stroke-width="8"/>
+    </g>
+    <g id="mark">
+      <use xlink:href="#type" stroke-width="24"/>
+      <path d="M51 336Q385 272 915 293L844 341Q556 296 51 336Z" fill="url(#tail)" stroke-width="15"/>
+    </g>
+    <radialGradient id="ball" cx=".28" cy=".26" r=".75">
+      <stop stop-color="#fff"/><stop offset=".58" stop-color="#fefeff"/><stop offset=".89" stop-color="#d0e1fa"/><stop offset="1" stop-color="#869bc5"/>
+    </radialGradient>
+    <path id="seams" d="M-38-39Q6 0-38 39M38-39Q-6 0 38 39"/>
+  </defs>
+  <g stroke-linejoin="round" fill="#081f58" stroke="#081f58">
+    <g transform="translate(22 10) skewX(-10)">
+      <use xlink:href="#stars" transform="translate(-4 0)"/><use xlink:href="#stars" transform="translate(1022 0) scale(-1 1)"/>
+    </g>
+    <use xlink:href="#type" stroke="#fff" stroke-width="39" y="8"/>
+    <use xlink:href="#type" stroke="#fff" stroke-width="39"/>
+    <path d="M51 336Q385 272 915 293L844 341Q556 296 51 336Z" stroke="white" stroke-width="29"/>
+    <use xlink:href="#mark" y="8"/><use xlink:href="#mark"/>
+    <g transform="translate(104 15) skewX(-10)" stroke="none" fill-rule="evenodd">
+      <use xlink:href="#simplest" transform="translate(166 23) scale(.63 .6)" fill="#009df1"/>
+      <use xlink:href="#simplest" transform="translate(166 17) scale(.63 .6)" fill="url(#ice)"/>
+      <use xlink:href="#baseball" y="130" fill="#d44309"/>
+      <use xlink:href="#baseball" y="122" fill="url(#sun)"/>
+    </g>
+    <path fill="#fffd8d" stroke="none" d="M656 304 872 301 866 318 758 309 807 307Z"/>
+    <g transform="translate(882 307) rotate(30)">
+      <circle r="62" stroke="white" stroke-width="12"/>
+      <circle r="55" fill="url(#ball)" stroke-width="9"/>
+      <g stroke="#e21236" fill="none">
+        <use xlink:href="#seams" stroke-width="4"/>
+        <use xlink:href="#seams" stroke-width="12" stroke-dasharray="3 5"/>
+      </g>
+    </g>
+  </g>
+</svg>

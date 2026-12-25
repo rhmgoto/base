@@ -90,11 +90,11 @@ function series(paint) {
     ["reverse","grounder",-.79,.65,0,false],
     // These seeds cause infrequent actions through the original catch logic.
     ["direct","scorchingGrounder",-.36,.89,0,true,568],
-    ["reach","outfieldLiner",-.62,.45,.53,true,739],
-    ["misplay","grounder",0,.96,0,true,1195],
-    ["toss","hardGrounder",-.21,.84,0,true,1765],
+    ["reach","outfieldLiner",-.438,.45,.53,true,781691],
+    ["misplay","grounder",0,.96,0,true,294052],
+    ["toss","hardGrounder",-.21,.84,0,true,4914],
     ["fly","chaseFly",-.85,.75,.8,true,28099],
-    ["miss","outfieldLiner",-.39,.51,.59,true,40753],
+    ["miss","outfieldLiner",-.546,.51,.59,true,998049],
     ["high","frontDrop",-.35,.92,.78,true,32089]
   ];
   for(const [title,type,dx,power,ratio,loaded,playSeed=112] of specs) {
@@ -135,6 +135,12 @@ function series(paint) {
       const before=now();
       draw();
       samples.push([title,camKey,now()-before,poses.length]);
+      if(i<=1 && ["short","second","popup"].includes(title)) {
+        for(const role of ["P","2B","SS"]) {
+          const player=poses.find(m=>m.key==="defense:"+role);
+          if(!player?.moving || player.action!=="run")errors.push(title+" delayed "+role+" at frame "+i);
+        }
+      }
       if(seed!==previous)errors.push(title+" render consumed a game random number");
       if(poses.some(m=>!m.pose||!Number.isFinite(m.pose.hand.x+m.pose.glove.y)))errors.push("invalid pose "+title);
       if(play.throw?.manualWait && poses.some(m=>FieldMotion.throws.includes(m.action)))errors.push("early throw");

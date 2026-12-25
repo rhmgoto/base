@@ -72,6 +72,7 @@ const homeRunDerbyHomeBatterSelect = byId("homeRunDerbyHomeBatterSelect");
 let fieldScene = null; // 守備・走塁の表示専用。試合の判定には使わない。
 let duelMotion = null; // 投打の描画専用。素材が未準備なら従来の描画を使用。
 let lineupUI = null; // 選手選択画面の操作と表示は lineup.js が担当。
+let modeUI = null; // タイトルと練習・ホームラン競争の選択画面。
 const menuPlayerCards = Array.from(document.querySelectorAll(".menu-player-card"));
 const awayBatterSSName = byId("awayBatterSSName");
 const awayBatter2BName = byId("awayBatter2BName");
@@ -1790,6 +1791,7 @@ function renderPracticePlayerSelects() {
     away: homeRunDerbyAwayBatterSelect?.value || getAllHitters()[0]?.id || "",
     home: homeRunDerbyHomeBatterSelect?.value || getAllHitters()[0]?.id || ""
   };
+  modeUI?.refresh();
 }
 
 function getPracticePitchers() {
@@ -2473,6 +2475,7 @@ function createDefenseState() {
   return {
     active: false,
     startTime: 0,
+    lastMovementElapsedSeconds: 0,
     duration: 1500,
     fielders: [],
     chosenFielder: null,
@@ -4640,10 +4643,11 @@ function updateMenuModeView(mode = selectedMenuMode) {
   }
   const isPitchingPractice = selectedMenuMode === "pitchPractice";
   practicePanelTitle.textContent = isPitchingPractice ? "投球練習" : "打撃練習";
-  practiceBatterLabel.textContent = isPitchingPractice ? "打者" : "練習打者";
-  practicePitcherLabel.textContent = isPitchingPractice ? "投手" : "打撃投手（CPU）";
+  practiceBatterLabel.textContent = isPitchingPractice ? "対戦打者" : "練習打者";
+  practicePitcherLabel.textContent = isPitchingPractice ? "練習投手" : "打撃投手";
   document.querySelectorAll(".batting-practice-control").forEach((element) => element.classList.toggle("hidden", isPitchingPractice));
   document.querySelectorAll(".pitching-practice-control").forEach((element) => element.classList.toggle("hidden", !isPitchingPractice));
+  modeUI?.refresh();
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
 function startGame(modeOverride = null) {
@@ -6757,7 +6761,7 @@ function updatePlayerChooserGamepadScroll(gamepad, team, verticalInput = 0) {
 }
 
 function updateMenuGamepadCursorVisibility() {
-  teamIds.forEach((team) => setMenuGamepadCursorVisible(team, gamePhase === "menu" && canUseMenuGamepadCursor(team)));
+  teamIds.forEach((team) => setMenuGamepadCursorVisible(team, canUseMenuGamepadCursor(team) && gamepadState.teamIndexes[team] !== null));
 }
 
 function ensureMenuGamepadCursor(team) {
@@ -6777,16 +6781,19 @@ function initializeMenuGamepadCursor(team) {
   const rootModeButton = selectedMenuMode === "main" && team === "away"
     ? document.querySelector('.menu-mode-button[data-menu-mode="versus"]')
     : null;
-  const card = rootModeButton || document.querySelector(`.menu-player-card[data-team="${team}"]`);
+  const modeTarget = rootModeButton || modeUI?.padTarget(team);
+  const card = modeTarget || document.querySelector(`.menu-player-card[data-team="${team}"]`);
   const rect = card?.getBoundingClientRect?.();
-  cursor.x = rect ? rect.left + rect.width / 2 : fallbackX;
-  cursor.y = rect ? rect.top + rect.height / 2 : fallbackY;
+  cursor.x = rect?.width ? rect.left + rect.width * (modeTarget ? .75 : .5) : fallbackX;
+  cursor.y = rect?.height ? rect.top + rect.height * (modeTarget ? .17 : .5) : fallbackY;
   cursor.initialized = true;
 }
 
 function renderMenuGamepadCursor(team) {
   const cursor = gamepadState.menuCursors[team];
   if (!cursor?.element) return;
+  cursor.element.classList.toggle("near-right", cursor.x > window.innerWidth - Math.max(36, window.innerWidth * .05));
+  cursor.element.classList.toggle("near-top", cursor.y < Math.max(26, window.innerHeight * .07));
   cursor.element.style.transform = `translate(${Math.round(cursor.x)}px, ${Math.round(cursor.y)}px)`;
 }
 
@@ -11696,7 +11703,7 @@ function alignFieldingTimeWithBallArrival(battedBall, outcome, fieldingTarget, f
 function getDefenseFielderArrivalTime(fielder, fieldingTarget) {
   if (!fielder || !fieldingTarget) return 0;
   const distance = Math.hypot(fieldingTarget.x - fielder.x, fieldingTarget.y - fielder.y);
-  return getFielderReactionDelay(fielder) + distance / getFielderSpeed(fielder);
+  return getFielderTravelTime(fielder, distance);
 }
 
 function getDefenseBallFieldingArrivalTime(battedBall, fieldingTarget) {
@@ -13229,7 +13236,7 @@ function resolveGrounderPickupThrow(fielder, battedBall, outcome, fieldingTarget
   const pickupDelay = battedBall.isGrounder ? 0.34 : battedBall.isLiner ? 0.46 : 0.58;
   const pickupTime = Math.max(
     battedBall.ballTime + pickupDelay,
-    getFielderReactionDelay(fielder) + distance / getFielderSpeed(fielder) + 0.22
+    getFielderTravelTime(fielder, distance) + 0.22
   );
   const targetBase = getBatterRunnerTargetBase(outcome, battedBall, fieldingTarget, fielder, runner);
   const throwRunner = createBatterRunner(activeBatter);
@@ -14486,11 +14493,8 @@ function chooseDefenseFielder(fielders, battedBall) {
     const fieldingPoint = getDefenseFielderRouteTarget(fielder, battedBall);
     const distance = Math.hypot(fieldingPoint.x - fielder.x, fieldingPoint.y - fielder.y);
     const roleFit = getDefenseRoleFit(fielder, battedBall);
-    const speed = getFielderSpeed(fielder);
-    const quickBuntReaction = fielder.role === "P" && isPitcherHandledGrounder(battedBall);
-    const reactionDelay = quickBuntReaction ? getFielderReactionDelay({ ...fielder, quickBuntReaction }) : getFielderReactionDelay(fielder);
-    const score = reactionDelay + distance / speed - roleFit;
-    const candidate = { ...fielder, quickBuntReaction, distanceToTarget: distance, fieldingPoint, roleFit, reactionDelay, score };
+    const score = getFielderTravelTime(fielder, distance) - roleFit;
+    const candidate = { ...fielder, distanceToTarget: distance, fieldingPoint, roleFit, score };
     return !best || candidate.score < best.score ? candidate : best;
   }, null);
 }
@@ -14503,7 +14507,7 @@ function chooseBuntDefenseFielder(fielders, battedBall) {
     const distanceToTarget = Math.hypot((fielder.x ?? 0) - fieldingPoint.x, (fielder.y ?? 0) - fieldingPoint.y);
     const pitcherChargeBonus = fielder.role === "P" ? -260 : 0;
     const score = distanceToTarget + pitcherChargeBonus;
-    if (!best || score < best.score) return { ...fielder, quickBuntReaction: fielder.role === "P", fieldingPoint, distanceToTarget, score };
+    if (!best || score < best.score) return { ...fielder, fieldingPoint, distanceToTarget, score };
     return best;
   }, null) || chooseDefenseFielder(fielders, battedBall);
 }
@@ -14976,13 +14980,34 @@ function getFireworksBackgroundScale(sourceRadius, expansion) {
   return lerp(1, expansion, t * t * (3 - 2 * t));
 }
 
-function getFielderReactionDelay(fielder) {
-  if (fielder?.quickBuntReaction) return 0.04;
+function getFielderStartDuration(fielder) {
   const fielding = getOpenEndedAbilityRating(fielder?.fielding ?? fielder?.speed ?? 5);
   const delay = fielding <= fielderReactionDelayTuning.midpointFielding
     ? fielderReactionDelayTuning.slowest - (fielding - 1) * ((fielderReactionDelayTuning.slowest - fielderReactionDelayTuning.midpointDelay) / 4)
     : fielderReactionDelayTuning.midpointDelay - (fielding - fielderReactionDelayTuning.midpointFielding) * ((fielderReactionDelayTuning.midpointDelay - fielderReactionDelayTuning.fastest) / 5);
   return clamp(delay, 0.08, fielderReactionDelayTuning.slowest);
+}
+
+function getFielderReactionDelay(fielder) {
+  return isInfielderRole(fielder?.role) ? 0 : getFielderStartDuration(fielder);
+}
+
+// 内野は打球と同時に最高速の半分で踏み出し、従来の反応時間を使って等加速する。
+// 外野は従来どおり反応時間が過ぎてから走る。
+function getFielderRunDistance(fielder, elapsedSeconds) {
+  const speed = getFielderSpeed(fielder);
+  const t = Math.max(0, elapsedSeconds - getFielderReactionDelay(fielder));
+  if (!isInfielderRole(fielder.role)) return speed * t;
+  const ramp = getFielderStartDuration(fielder);
+  return speed * (t < ramp ? t * (0.5 + 0.25 * t / ramp) : t - 0.25 * ramp);
+}
+
+// 上の移動距離の逆算。守備担当の決定と捕球予測にも実際の走行と同じ時間を使う。
+function getFielderTravelTime(fielder, distance) {
+  const run = Math.max(0, distance) / getFielderSpeed(fielder);
+  if (!isInfielderRole(fielder.role)) return getFielderReactionDelay(fielder) + run;
+  const ramp = getFielderStartDuration(fielder);
+  return run < 0.75 * ramp ? ramp * (Math.sqrt(1 + 4 * run / ramp) - 1) : run + 0.25 * ramp;
 }
 
 function isPitcherHandledGrounder(battedBall) {
@@ -15021,8 +15046,7 @@ function getInfieldPopupFlyCatch(fielder, battedBall, fieldingPoint = null) {
   if (routeGap > infieldRange) {
     return { caught: false, fieldingTime: Infinity, routeGap };
   }
-  const reactionDelay = getFielderReactionDelay(fielder) * 0.68;
-  const fielderTime = reactionDelay + Math.max(0, routeGap - (76 + fielding * 12)) / Math.max(1, getFielderSpeed(fielder));
+  const fielderTime = getFielderTravelTime(fielder, routeGap - (76 + fielding * 12));
   const ballTime = Math.max(0.72, battedBall.ballTime ?? 1.1);
   const catchWindow = 0.55 + fielding * 0.04 + speed * 0.02;
   if (fielderTime > ballTime + catchWindow) {
@@ -15062,10 +15086,8 @@ function getGuaranteedSlowInfieldGrounderPickup(fielder, battedBall, fieldingPoi
   if (routeGap > softRollReach) {
     return { caught: false, fieldingTime: Infinity, ballArrival: Infinity, fielderTime: Infinity, routeGap };
   }
-  const reactionDelay = getFielderReactionDelay(fielder);
   const lowMobilityPenalty = speed < 3 ? (3 - speed) * 0.24 : 0;
-  const fielderTime = reactionDelay * 0.88
-    + Math.max(0, routeGap - (64 + fielding * 18 + speed * 8)) / getFielderSpeed(fielder)
+  const fielderTime = getFielderTravelTime(fielder, routeGap - (64 + fielding * 18 + speed * 8))
     + lowMobilityPenalty;
   const ballArrival = getBattedBallRouteArrivalTime(fieldingPoint, battedBall);
   const secureWindow = 0.18 + fielding * 0.03 + speed * 0.02;
@@ -15105,8 +15127,7 @@ function resolveMiddleInfieldBouncePickup(fielder, battedBall, outcome, runner) 
   const fielding = getFielderFieldingRating(fielder);
   const speed = getFielderSpeedRating(fielder);
   const routeGap = Math.hypot(fieldingPoint.x - fielder.x, fieldingPoint.y - fielder.y);
-  const reactionDelay = getFielderReactionDelay(fielder);
-  const fielderTime = reactionDelay * 0.82 + Math.max(0, routeGap - (88 + fielding * 13)) / getFielderSpeed(fielder);
+  const fielderTime = getFielderTravelTime(fielder, routeGap - (88 + fielding * 13));
   const ballArrival = getBattedBallRouteArrivalTime(fieldingPoint, battedBall);
   const pickupWindow = 0.18
     + fielding * 0.032
@@ -15153,8 +15174,7 @@ function getInfielderRouteBodyCatch(fielder, battedBall, fieldingPoint) {
   const timeGrace = battedBall.isGrounder ? 0.22 + fielding * 0.012 + (isHardGrounder(battedBall) ? 0.2 : 0) : 0.08 + fielding * 0.006;
   if (battedBall.isGrounder && (isSlowInfieldBounceGrounder(battedBall) || isSoftInfieldGrounder(battedBall))) {
     const ballArrival = getBattedBallRouteArrivalTime(point, battedBall);
-    const fielderTime = getFielderReactionDelay(fielder) * 0.88
-      + Math.max(0, routeGap - (64 + fielding * 18 + speed * 8)) / getFielderSpeed(fielder);
+    const fielderTime = getFielderTravelTime(fielder, routeGap - (64 + fielding * 18 + speed * 8));
     if (fielderTime > ballArrival + timeGrace) {
       return { caught: false, routeGap, timeGrace };
     }
@@ -15286,17 +15306,13 @@ function resolveDefenseOutcome(fielder, battedBall, runner = null) {
   }
 
   const fieldingPoint = fielder.fieldingPoint || battedBall.target;
-  const speed = getFielderSpeed(fielder);
   const fielderReach = getStableFielderCatchRangeRadius(fielder);
   const adjustedFielderReach = fielderReach;
   const distanceToTarget = Number.isFinite(fielder.distanceToTarget)
     ? fielder.distanceToTarget
     : Math.hypot(fieldingPoint.x - fielder.x, fieldingPoint.y - fielder.y);
   const runDistance = Math.max(0, distanceToTarget - adjustedFielderReach);
-  const reactionDelay = getFielderReactionDelay(fielder);
-  const fielderTime = runDistance <= 0
-    ? 0
-    : reactionDelay + runDistance / speed;
+  const fielderTime = runDistance <= 0 ? 0 : getFielderTravelTime(fielder, runDistance);
   const ballTime = battedBall.ballTime;
   const routeProgress = getBattedBallRouteProgressForPoint(fieldingPoint, battedBall);
   const useRouteArrivalTime = isInfielderRole(fielder.role)
@@ -15434,7 +15450,7 @@ function updateDefensePlay(now) {
     addDefenseVisualEvent("捕球！", defenseState.target, "#aee7ff", 650);
   }
 
-  const previousMovementElapsed = defenseState.lastMovementElapsedSeconds ?? elapsedSeconds;
+  const previousMovementElapsed = defenseState.lastMovementElapsedSeconds ?? 0;
   const movementDeltaSeconds = clamp(elapsedSeconds - previousMovementElapsed, 0, 0.08);
   defenseState.outfieldPursuit = getLiveOutfieldPursuit(elapsedSeconds);
   defenseState.fielders = defenseState.fielders.map((fielder) => {
@@ -15470,8 +15486,7 @@ function updateDefensePlay(now) {
     const dx = chaseTarget.x - fielder.x;
     const dy = chaseTarget.y - fielder.y;
     const distance = Math.hypot(dx, dy) || 1;
-    const runSeconds = Math.max(0, elapsedSeconds - getFielderReactionDelay(fielder));
-    const maxRunDistance = getFielderSpeed(fielder) * runSeconds;
+    const maxRunDistance = getFielderRunDistance(fielder, elapsedSeconds);
     const runProgress = clamp(maxRunDistance / distance, 0, 1);
     const current = clampFielderOutsideRiversideRiver(clampPointInsideFence({
       x: fielder.x + dx * runProgress,
@@ -16044,7 +16059,21 @@ function getDefenseFielderMovementTarget(fielder, elapsedSeconds) {
   if (shouldInfielderAttemptRollingRoute(fielder, defenseState.battedBall, defenseState.target)) {
     return getInfielderRollingAttemptTarget(fielder, defenseState.battedBall, defenseState.target);
   }
-  return null;
+  return getInfieldCoverStep(fielder);
+}
+
+function getInfieldCoverStep(fielder) {
+  const hit = defenseState.battedBall;
+  if (!isInfielderRole(fielder.role) || !hit?.target || hit.fenceOver || defenseState.pickoff
+    || defenseState.rundown || defenseState.unifiedCircleCatchComplete) return null;
+  if (!hit.isGrounder && !hit.isFoulBall && !isInsideInfieldOverview(hit.target)) return null;
+  // 捕球に向かわない選手も一歩だけ寄る。打球と逆側の二遊間は二塁をカバーする。
+  const opposite = (fielder.x - field.centerX) * (hit.target.x - field.centerX) < 0;
+  const target = opposite ? defenseField.bases.second : hit.target;
+  const dx = target.x - fielder.x;
+  const dy = target.y - fielder.y;
+  const step = Math.min(1, 52 / (Math.hypot(dx, dy) || 1));
+  return { x: fielder.x + dx * step, y: fielder.y + dy * step };
 }
 
 // 打球の落下点にいちばん近い外野手。担当エリアの持ち主を決める。
@@ -21985,6 +22014,12 @@ function shouldHoldCameraForShortDefenseThrow(throwState, elapsedSeconds) {
   return distance <= 820 && elapsedSeconds <= (throwState.endTime ?? throwState.startTime) + 0.2;
 }
 
+function isInsideInfieldOverview(p) {
+  const { first, second, third, home } = defenseField.bases;
+  return p && p.x >= third.x - 90 && p.x <= first.x + 90
+    && p.y >= second.y - 130 && p.y <= home.y + 100;
+}
+
 function isInfieldOverviewActive() {
   if (isStealOverviewActive()) return true;
   if (gamePhase !== "defense" || !defenseState.active) return false;
@@ -21992,13 +22027,10 @@ function isInfieldOverviewActive() {
   const hit = defenseState.battedBall;
   if (!hit || hit.fenceOver) return false;
   if (hit.isFoulBall) return true;
-  const { first, second, third, home } = defenseField.bases;
-  const inside = p => p && p.x >= third.x - 90 && p.x <= first.x + 90
-    && p.y >= second.y - 130 && p.y <= home.y + 100;
   const elapsed = Math.max(0, (performance.now() - defenseState.startTime) / 1000);
   const point = getDefenseBallPoint(0, 0, elapsed);
-  if (defenseState.throw && !defenseState.throw.manualWait && elapsed >= defenseState.throw.startTime) return inside(point);
-  return inside(point) && (hit.isGrounder || hit.trajectory === "grounder" || inside(hit.target));
+  if (defenseState.throw && !defenseState.throw.manualWait && elapsed >= defenseState.throw.startTime) return isInsideInfieldOverview(point);
+  return isInsideInfieldOverview(point) && (hit.isGrounder || hit.trajectory === "grounder" || isInsideInfieldOverview(hit.target));
 }
 
 function isStealOverviewActive() {
@@ -24839,7 +24871,7 @@ function gameLoop(time) {
 window.addEventListener("keydown", (event) => {
   unlockBgmAfterUserGesture();
   if (pauseMenuState.active) return;
-  if (lineupUI?.key(event)) return;
+  if (lineupUI?.key(event) || modeUI?.key(event)) return;
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
   keysDown.add(event.code);
   keysDown.add(event.key);

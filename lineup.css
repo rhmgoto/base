@@ -1,4 +1,4 @@
-/* 通常対戦の選手選択専用。非表示のモードや試合のレイアウトには適用しない。 */
+/* 選手選択と各モードのメニューで共通の書体と配色。 */
 @font-face {
   font-family: "M PLUS Rounded 1c";
   src: url("assets/fonts/MPLUSRounded1c-Black.ttf") format("truetype");
@@ -8,21 +8,23 @@
 .lineup-symbols { position: absolute; pointer-events: none; }
 .lineup-return { display: none; }
 
-.game-shell.menu-open:has(#startMenu.menu-mode-versus:not(.hidden)) {
-  height: 100dvh;
-  min-height: 0;
-  overflow: clip;
-}
-#startMenu.menu-mode-versus:not(.hidden) {
+#startMenu, #scenarioDialog, .gamepad-menu-cursor {
   --ink: #091542;
   --round: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  --shiny: linear-gradient(#fff 2%, #f9fbff 40%, #e6ebf3 100%);
+  --blue: linear-gradient(#007bed, #0056ae 48%, #073a81 100%);
+  --gold: linear-gradient(#ffff94, #ffe733 37%, #ffd300 55%, #ffc312 82%, #ffaf16);
+  --lift: inset 0 .12em .15em #fff9, inset 0 -.12em .1em #a8b8cc48, 0 .11em .02em #254679ab, 0 .22em .29em #03184369;
+  --gold-lift: inset 0 0 0 .1em #f18909, inset 0 .2em .04em #fffbbb, inset 0 -.19em .08em #ffdf31,
+               0 .08em #914113, 0 .18em .2em #08206a8a;
+}
+
+/* 通常対戦の選手選択 */
+#startMenu.menu-mode-versus:not(.hidden) {
   --unit: min(1vw, 2dvh);
   --rim: max(2px, calc(.23 * var(--unit)));
   --edge: .96vw;
   --sky: 19dvh;
-  --shiny: linear-gradient(#fff 2%, #f9fbff 40%, #e6ebf3 100%);
-  --blue: linear-gradient(#007bed, #0056ae 48%, #073a81 100%);
-  --lift: inset 0 .12em .15em #fff9, inset 0 -.12em .1em #a8b8cc48, 0 .11em .02em #254679ab, 0 .22em .29em #03184369;
   position: fixed;
   inset: 0;
   height: 100vh;
@@ -60,7 +62,7 @@
 #startMenu.menu-mode-versus :is(.menu-screen-header,.lineup-settings) { display: contents; }
 #startMenu.menu-mode-versus :is(.last-updated,.menu-return,.menu-actions) { display: none; }
 #startMenu.menu-mode-versus .lineup-return { display: inline-flex; align-items: center; gap: .55em; }
-#startMenu.menu-mode-versus .lineup-icon {
+#startMenu .lineup-icon {
   display: block;
   width: 1.2em;
   height: 1.14em;
@@ -103,10 +105,9 @@
   font-size: min(2.28vw,4.63dvh);
   letter-spacing: .015em;
   text-shadow: 0 .055em .04em #b9652285, 0 -.035em #fff6bc;
-  background: linear-gradient(#ffff94, #ffe733 37%, #ffd300 55%, #ffc312 82%, #ffaf16);
+  background: var(--gold);
   border-width: var(--rim);
-  box-shadow: inset 0 0 0 .1em #f18909, inset 0 .2em .04em #fffbbb, inset 0 -.19em .08em #ffdf31,
-              0 .08em #914113, 0 .18em .2em #08206a8a;
+  box-shadow: var(--gold-lift);
 }
 #startMenu.menu-mode-versus #startButton .lineup-icon {
   width: 2.1em;

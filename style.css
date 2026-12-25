@@ -2064,57 +2064,9 @@ button {
   cursor: pointer;
 }
 
-.menu-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .team-setup-field label {
   grid-template-columns: minmax(176px, max-content) minmax(0, 1fr);
   gap: 8px;
-}
-
-.menu-actions button {
-  min-height: 34px;
-  margin-top: 0;
-  padding: 0 8px;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.practice-select-panel {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
-  padding: 8px;
-  border: 2px solid rgba(46, 75, 91, 0.22);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.practice-mode-settings,
-.practice-pitcher-settings,
-.home-run-derby-settings {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
-.practice-mode-settings label,
-.home-run-derby-settings label {
-  grid-template-columns: minmax(160px, max-content) minmax(0, 1fr);
-  gap: 10px;
-}
-
-.practice-mode-settings,
-.home-run-derby-settings {
-  padding: 6px;
-  border: 2px solid rgba(46, 75, 91, 0.16);
-  border-radius: 6px;
-  background: rgba(255, 240, 184, 0.42);
 }
 
 .menu-card > button {
@@ -2173,8 +2125,6 @@ button {
   .menu-status-row,
   .team-grid,
   .team-setup-field,
-  .practice-select-panel,
-  .menu-actions,
   .player-picks,
   .ability-board {
     grid-template-columns: 1fr;
@@ -2189,9 +2139,7 @@ button {
 
   .menu-card label,
   .mode-setting-field,
-  .team-setup-field label,
-  .practice-mode-settings label,
-  .home-run-derby-settings label {
+  .team-setup-field label {
     grid-template-columns: 1fr;
     gap: 4px;
   }
@@ -2207,106 +2155,18 @@ button {
 }
 
 
-.menu-mode-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.menu-mode-button {
-  min-height: 48px;
-  margin: 0;
-  padding: 0 10px;
-  color: #233047;
-  font-size: 16px;
-  font-weight: 900;
-  background: #f8fbff;
-  border: 3px solid rgba(46, 75, 91, 0.46);
-  border-radius: 8px;
-  box-shadow: 0 5px 0 rgba(35, 48, 71, 0.18);
-}
-
-.menu-mode-button.active {
-  color: #ffffff;
-  background: #2f6fb2;
-  border-color: #173e72;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22), 0 5px 0 rgba(35, 48, 71, 0.22);
-}
-
 .mode-panel.hidden,
 .menu-actions button.hidden,
-.practice-select-panel .hidden {
+.setup-panel .hidden {
   display: none;
-}
-
-.mode-section-heading {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-}
-
-.mode-section-heading h2 {
-  margin: 0;
-  color: #233047;
-  font-size: 18px;
 }
 
 .matchup-panel {
   display: block;
 }
 
-.practice-select-panel.mode-panel,
-.home-run-derby-settings.mode-panel {
-  margin-top: 8px;
-}
-
-.home-run-derby-settings.mode-panel {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 8px;
-  border: 2px solid rgba(46, 75, 91, 0.22);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.home-run-derby-settings.mode-panel label {
-  grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
-  gap: 8px;
-}
-
-.mode-panel.hidden,
-.home-run-derby-settings.mode-panel.hidden {
-  display: none;
-}
-
-@media (max-width: 760px) {
-  .menu-mode-tabs,
-  .home-run-derby-settings.mode-panel {
-    grid-template-columns: 1fr;
-  }
-}
-
 .start-menu.menu-root-mode .menu-screen-header {
   display: none;
-}
-
-.start-menu.menu-root-mode .menu-card {
-  display: grid;
-  align-content: center;
-}
-
-.start-menu.menu-root-mode .menu-mode-tabs {
-  width: min(920px, 100%);
-  margin: 0 auto;
-}
-
-.root-menu-audio {
-  width: min(360px, 100%);
-  margin: 12px auto 0;
 }
 
 .start-menu:not(.menu-root-mode) .menu-mode-tabs,
@@ -2314,46 +2174,10 @@ button {
   display: none;
 }
 
-.start-menu.menu-root-mode .menu-mode-button[data-menu-mode="versus"] {
-  outline: 4px solid rgba(255, 227, 116, 0.82);
-  outline-offset: 3px;
-}
-
 .title-logo {
   display: none;
 }
 
-.start-menu.menu-root-mode {
-  background:
-    linear-gradient(180deg, rgba(10, 24, 36, 0.2), rgba(10, 24, 36, 0.58)),
-    url("assets/title picture.png") center / cover no-repeat;
-}
-
-.start-menu.menu-root-mode .title-logo {
-  display: block;
-  margin: 0 auto 24px;
-  color: #ffffff;
-  font-family: Impact, "Arial Black", "Yu Gothic", sans-serif;
-  font-size: clamp(44px, 7vw, 98px);
-  font-weight: 900;
-  line-height: 0.95;
-  letter-spacing: 0;
-  text-align: center;
-  text-shadow:
-    0 5px 0 #163f88,
-    0 9px 0 #bf4331,
-    0 14px 20px rgba(0, 0, 0, 0.6);
-}
-.start-menu.menu-root-mode .menu-card {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  overflow: hidden;
-}
-
-.start-menu.menu-root-mode .menu-mode-button {
-  background: rgba(248, 251, 255, 0.92);
-}
 /* Pop selection screen refresh */
 .start-menu:not(.menu-root-mode) {
   background:
@@ -2368,9 +2192,7 @@ button {
   box-shadow: inset 0 0 0 3px rgba(18, 88, 151, 0.7), 0 18px 34px rgba(10, 37, 69, 0.32);
 }
 
-.start-menu:not(.menu-root-mode) .matchup-panel,
-.start-menu:not(.menu-root-mode) .practice-select-panel,
-.start-menu:not(.menu-root-mode) .home-run-derby-settings.mode-panel {
+.start-menu:not(.menu-root-mode) .matchup-panel {
   background: rgba(223, 243, 255, 0.88);
   border-color: rgba(255, 255, 255, 0.82);
   box-shadow: inset 0 0 0 2px rgba(48, 132, 198, 0.35), 0 8px 18px rgba(10, 48, 90, 0.18);
@@ -2681,21 +2503,6 @@ button {
   top: calc(100% + 8px);
 }
 
-.start-menu:not(.menu-root-mode) .menu-actions {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  min-height: 88px;
-  margin-top: 10px;
-}
-
-.start-menu:not(.menu-root-mode) .menu-actions button {
-  width: min(340px, 30vw);
-  min-height: 72px;
-  padding: 0 18px;
-  font-size: 18px;
-  border-radius: 8px;
-}
 /* Wider selection cards for long names */
 .start-menu:not(.menu-root-mode) .field-symbol {
   width: clamp(143px, 23.1%, 194px);
@@ -2723,62 +2530,6 @@ button {
 .start-menu:not(.menu-root-mode) .bench-role-bench3 {
   top: 75%;
 }
-/* Mode-specific selection backgrounds */
-.start-menu.menu-mode-practice {
-  background:
-    linear-gradient(180deg, rgba(7, 23, 42, 0.1), rgba(7, 23, 42, 0.42)),
-    url("assets/batting.png") center / cover no-repeat;
-}
-
-.start-menu.menu-mode-pitchPractice {
-  background:
-    linear-gradient(180deg, rgba(7, 23, 42, 0.1), rgba(7, 23, 42, 0.42)),
-    url("assets/pitch3.png") center / cover no-repeat;
-}
-
-.start-menu.menu-mode-homerDerby {
-  background:
-    linear-gradient(180deg, rgba(7, 23, 42, 0.1), rgba(7, 23, 42, 0.42)),
-    url("assets/homerun.png") center / cover no-repeat;
-}
-
-.start-menu.menu-mode-practice .menu-card,
-.start-menu.menu-mode-pitchPractice .menu-card,
-.start-menu.menu-mode-homerDerby .menu-card {
-  background: rgba(18, 78, 137, 0.78);
-  backdrop-filter: blur(1px);
-}
-/* Clear mode artwork backgrounds */
-.start-menu.menu-mode-practice .menu-card,
-.start-menu.menu-mode-pitchPractice .menu-card,
-.start-menu.menu-mode-homerDerby .menu-card {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.start-menu.menu-mode-practice .practice-select-panel,
-.start-menu.menu-mode-pitchPractice .practice-select-panel,
-.start-menu.menu-mode-homerDerby .home-run-derby-settings.mode-panel {
-  background: rgba(248, 251, 255, 0.86);
-  border-color: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 10px 24px rgba(9, 35, 68, 0.22);
-}
-
-/* Larger menu controls for easier selection */
-.start-menu.menu-root-mode .menu-mode-tabs {
-  width: min(1180px, 100%);
-  gap: 12px;
-}
-
-.start-menu.menu-root-mode .menu-mode-button {
-  min-height: 72px;
-  padding: 0 18px;
-  font-size: 22px;
-  line-height: 1.15;
-}
-
 .start-menu:not(.menu-root-mode) .matchup-panel {
   padding: 8px;
 }
@@ -2809,45 +2560,6 @@ button {
   padding: 4px 12px;
   font-size: 18px;
   font-weight: 800;
-}
-
-.start-menu.menu-mode-practice .practice-select-panel,
-.start-menu.menu-mode-pitchPractice .practice-select-panel {
-  padding: 14px;
-}
-
-.start-menu.menu-mode-practice .practice-mode-settings,
-.start-menu.menu-mode-pitchPractice .practice-mode-settings {
-  gap: 10px;
-  padding: 12px;
-}
-
-.start-menu.menu-mode-practice .practice-mode-settings label,
-.start-menu.menu-mode-pitchPractice .practice-mode-settings label {
-  grid-template-columns: minmax(200px, max-content) minmax(0, 1fr);
-  gap: 12px;
-  font-size: 18px;
-  line-height: 1.2;
-}
-
-.start-menu.menu-mode-practice .practice-mode-settings select,
-.start-menu.menu-mode-pitchPractice .practice-mode-settings select {
-  min-height: 46px;
-  padding: 5px 12px;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-@media (max-width: 760px) {
-  .start-menu.menu-root-mode .menu-mode-button {
-    min-height: 64px;
-    font-size: 20px;
-  }
-
-  .start-menu.menu-mode-practice .practice-mode-settings label,
-  .start-menu.menu-mode-pitchPractice .practice-mode-settings label {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (pointer: coarse) and (orientation: landscape) {
@@ -3006,18 +2718,9 @@ button:focus-visible, select:focus-visible {
   font-size: 16px !important;
 }
 /* 場面テスト：試合画面を覆わず、到達時刻をサイドに残す。 */
-#scenarioDialog { width: min(780px, 92vw); max-height: 90vh; overflow: auto; background: #263449; color: #fff8df; border: 3px solid #dfce8c; border-radius: 12px; }
-#scenarioDialog::backdrop { background: rgba(0,0,0,.65); }
-.scenario-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
-.scenario-grid > label { display: flex; flex-direction: column; gap: 5px; }
-.scenario-grid input[type=number], .scenario-grid select { width: 100%; padding: 8px; box-sizing: border-box; }
-.scenario-grid fieldset label { display: inline-block; margin-right: 8px; }
-.scenario-actions { display: flex; gap: 12px; }
 .scenario-status { background: #263449; color: #fff8df; padding: 12px; border: 2px solid #dfce8c; border-radius: 8px; }
 .scenario-status[hidden] { display: none; }
 .scenario-status button { display: block; width: 100%; margin: 7px 0; padding: 8px; }
 .scenario-status button:disabled { opacity: .45; cursor: default; }
 .scenario-status p, #scenarioEvents { font-size: 13px; line-height: 1.5; }
 #scenarioEvents { max-height: 260px; overflow: auto; padding-left: 22px; }
-#scenarioError { color: #ffaaa0; }
-@media(max-width:600px) { .scenario-grid { grid-template-columns: 1fr; } }

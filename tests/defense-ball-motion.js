@@ -184,6 +184,43 @@ const result = vm.runInContext(`(() => {
         : initial.lift === 0 && initial.drop === 0 && initial.rotation === 0;
     }
   }
+  // 守備画面で最初の更新を行う前に、打球からの移動時間が消えないこと。
+  startGame('versus');
+  for (const label of ['centerReturnGrounder', 'popup']) {
+    startDefensePlay(hitLabels[label], 'hit', 0.35, 0, normalize({x: -0.35, y: -1}),
+      {unifiedDistanceRatio: 0.23, quality: 0.5});
+    const play = defenseState;
+    const firstFrame = 1000 / 60;
+    __advanceTime(firstFrame);
+    updateDefensePlay(performance.now());
+    const infield = play.fielders.filter(f => isInfielderRole(f.role));
+    checks[label + 'ImmediateInfieldStep'] = isInfieldOverviewActive() && infield.length === 3
+      && infield.every(f => {
+        const target = getDefenseFielderMovementTarget(f, firstFrame / 1000);
+        const pos = getDefenseFielderDrawPosition(f);
+        return target && Math.hypot(pos.x - f.x, pos.y - f.y) > 0.22
+          && (pos.x - f.x) * (target.x - f.x) + (pos.y - f.y) * (target.y - f.y) > 0;
+      });
+    checks[label + 'OutfieldTimingUnchanged'] = play.fielders.filter(f => !isInfielderRole(f.role))
+      .every(f => f.currentX === f.x && f.currentY === f.y);
+    if (label === 'popup') {
+      const cover = infield.filter(f => f.role !== play.chosenFielder.role);
+      checks.popupCoverLimited = cover.length === 2 && cover.every(f => {
+        const target = getDefenseFielderMovementTarget(f, 0);
+        return target && Math.hypot(target.x - f.x, target.y - f.y) < 60;
+      });
+    }
+  }
+  for (const role of ['P', '2B', 'SS']) {
+    checks[role + 'StartAndArrival'] = [1, 5, 10].every(fielding => {
+      const f = {role, fielding, x: 0, y: 0};
+      return getFielderReactionDelay(f) === 0 && getFielderRunDistance(f, 1 / 120) > 0
+        && [0.01, 0.25, 0.5, 1, 1.5, 3].every(t => {
+          const target = {x: getFielderRunDistance(f, t), y: 0};
+          return Math.abs(getDefenseFielderArrivalTime(f, target) - t) < 1e-8;
+        });
+    });
+  }
   return checks;
 })()`, context);
 for (const [name, passed] of Object.entries(result)) assert(passed, name);
