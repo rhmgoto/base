@@ -1030,6 +1030,7 @@ const battedBallSpeedMultiplier = {
   fly: 1
 };
 const battedBallPaceMultiplier = 1.3;
+const battedBallTravelEase = 0.22;
 // 飛距離・高さは保ち、内外野・ファウルを含むフライの滞空時間だけ5%短縮する。
 const flyBallFlightTimeScale = 0.95;
 
@@ -1053,6 +1054,10 @@ const defenseRollTuning = {
   hardEndSpeedRatio: 0.24,
   slowRollTimeScale: 1.18,
   hardRollTimeScale: 0.94,
+  slowGrounderSpeed: 300,
+  hardGrounderSpeed: 900,
+  maxAirBallRollSpeed: 920,
+  maxAirBallRollSeconds: 5.2,
   frontDropRollMin: 240,
   frontDropRollMax: 520,
   frontFlyDropRollMin: 260,
@@ -2476,6 +2481,7 @@ function createDefenseState() {
     ballPath: { x: 0, y: -1 },
     battedBall: null,
     landingTarget: null,
+    grounderFirstBounce: null,
     outcome: null,
     runner: null,
     baseRunners: [],
@@ -11341,6 +11347,9 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     homeRunFireworks: createHomeRunFireworks(battedBall),
     resolved: false
   };
+  if (battedBall.isGrounder && !battedBall.isBunt && !battedBall.wallHit && !battedBall.fenceOver) {
+    defenseState.grounderFirstBounce = getDefenseBallPoint(0, 0, battedBall.ballTime);
+  }
 
   const metricText = getBattedBallMetricText(battedBall);
   const baseMessage = battedBall.fenceOver
@@ -13275,9 +13284,10 @@ function getDefenseFieldingTarget(battedBall, outcome) {
   const rollSpeedDistanceScale = hardGrounder
     ? lerp(0.92, 1.18, rollSpeedRatio)
     : lerp(0.72, 1.24, rollSpeedRatio);
-  const rollDistance = hardGrounder
+  const carry = hardGrounder
     ? clamp(scaledRollDistance * grounderRollScale * outfieldRollScale * hardGrounderTuning.rollDistanceScale * rollSpeedDistanceScale, hardGrounderTuning.rollMinDistance, hardGrounderTuning.rollMaxDistance * grounderRollScale * outfieldRollScale)
     : scaledRollDistance * grounderRollScale * outfieldRollScale * rollSpeedDistanceScale;
+  const rollDistance = limitAirBallRollDistance(battedBall, carry);
   const projectedTarget = {
     x: battedBall.target.x + battedBall.direction.x * rollDistance,
     y: battedBall.target.y + battedBall.direction.y * rollDistance
@@ -13298,7 +13308,7 @@ function getDefenseFieldingTarget(battedBall, outcome) {
     if (shouldBounceIntoStands(battedBall, projectedTarget)) {
       battedBall.groundRuleDouble = true;
     }
-    return clampPointInsideFence(projectedTarget, outfieldFenceFieldingInset);
+    return clampRollTargetInsideFence(battedBall, projectedTarget, outfieldFenceFieldingInset);
   }
   return clampPointInsideFence(projectedTarget, 12);
 }
@@ -13329,14 +13339,27 @@ function getBuntRollDistanceScale(quality = 0.45) {
   return clamp(2.1 - q * 0.55, 1.35, 2.1);
 }
 
+function clampRollTargetInsideFence(hit, projected, inset) {
+  if (!isPastOutfieldFence(projected)) return projected;
+  // 着地がフェンス際なら、内側へ戻す幅を残り距離より小さくして逆走を防ぐ。
+  const fence = getFenceIntersectionFromPoint(hit.target, hit.direction);
+  if (!fence || fence.travelDistance < 0.001) return clampPointInsideFence(hit.target, 0.001);
+  const distance = fence.travelDistance - Math.min(inset, fence.travelDistance * 0.5);
+  return {
+    x: hit.target.x + hit.direction.x * distance,
+    y: hit.target.y + hit.direction.y * distance
+  };
+}
+
 function getLineEdgeRollTarget(battedBall, outcome = {}) {
   const extraBaseRoll = outcome.kind === "double" || outcome.scoreType === "double";
   const lineCarry = Math.abs(battedBall.direction?.x ?? 0);
   const powerRoll = clamp((battedBall.power ?? 0.82) - 0.72, 0, 0.42) * 520;
   const lineRoll = lineCarry * 180;
   const directionalScale = getDirectionalFieldScale(battedBall.direction || { x: 0, y: -1 });
-  const rollDistance = clamp(randomBetween(extraBaseRoll ? 580 : 420, extraBaseRoll ? 1080 : 780) + powerRoll + lineRoll, 430, 1280)
-    * directionalScale;
+  const carry = clamp(randomBetween(extraBaseRoll ? 580 : 420, extraBaseRoll ? 1080 : 780) + powerRoll + lineRoll, 430, 1280)
+    * directionalScale * lerp(1, 1.2, getBattedBallRollSpeedRatio(battedBall));
+  const rollDistance = limitAirBallRollDistance(battedBall, carry);
   const projectedTarget = {
     x: battedBall.target.x + battedBall.direction.x * rollDistance,
     y: battedBall.target.y + battedBall.direction.y * rollDistance
@@ -13347,7 +13370,7 @@ function getLineEdgeRollTarget(battedBall, outcome = {}) {
     battedBall.foulCrossingPoint = foulCrossing;
     return foulCrossing;
   }
-  return clampPointInsideFence(projectedTarget, 10);
+  return clampRollTargetInsideFence(battedBall, projectedTarget, 10);
 }
 
 function isOutfieldFrontDropBall(battedBall) {
@@ -13394,7 +13417,9 @@ function getOutfieldFrontDropRollTarget(battedBall) {
   const maxRoll = isLineStyle ? defenseRollTuning.lineDropRollMax : isFrontFlyDrop ? defenseRollTuning.frontFlyDropRollMax : defenseRollTuning.frontDropRollMax;
   const powerRoll = clamp((battedBall.power ?? 0.6) - 0.5, 0, 0.35) * (isLineStyle ? 210 : 150);
   // 同じ打球の到達点を再計算してもぶれないよう、打球速度から決める。
-  const rollDistance = clamp(lerp(minRoll, maxRoll, getBattedBallRollSpeedRatio(battedBall)) + powerRoll, minRoll, maxRoll + 90);
+  const speedRatio = getBattedBallRollSpeedRatio(battedBall);
+  const carry = (lerp(minRoll, maxRoll, speedRatio) + powerRoll) * lerp(1, 1.2, speedRatio);
+  const rollDistance = limitAirBallRollDistance(battedBall, clamp(carry, minRoll, maxRoll + 90));
   const projectedTarget = {
     x: battedBall.target.x + battedBall.direction.x * rollDistance,
     y: battedBall.target.y + battedBall.direction.y * rollDistance
@@ -13405,18 +13430,18 @@ function getOutfieldFrontDropRollTarget(battedBall) {
     battedBall.foulCrossingPoint = foulCrossing;
     return foulCrossing;
   }
-  return clampPointInsideFence(projectedTarget, 18);
+  return clampRollTargetInsideFence(battedBall, projectedTarget, 18);
 }
 
 function getDeepDriveFrontRollTarget(battedBall) {
   const fenceRoom = Math.max(0, defenseField.fenceDistance - (battedBall.flightDistance ?? battedBall.landingDistance ?? 0) - 90);
   const powerRoll = clamp((battedBall.power ?? 1.1) - 1.0, 0, 0.72) * 360;
-  const rollDistance = clamp(fenceRoom * 0.4 + powerRoll + randomBetween(160, 360), 520, 1260);
+  const rollDistance = limitAirBallRollDistance(battedBall, clamp(fenceRoom * 0.4 + powerRoll + randomBetween(160, 360), 520, 1260));
   const projectedTarget = {
     x: battedBall.target.x + battedBall.direction.x * rollDistance,
     y: battedBall.target.y + battedBall.direction.y * rollDistance
   };
-  return clampPointInsideFence(projectedTarget, 18);
+  return clampRollTargetInsideFence(battedBall, projectedTarget, 18);
 }
 
 function getHomeRunFielderWatchTarget(battedBall) {
@@ -15641,7 +15666,10 @@ function resolveUnifiedCircleMissAfterArrival(elapsedSeconds) {
     fieldingTime: elapsedSeconds
   };
   defenseState.outcome = missedOutcome;
-  defenseState.target = getUnfieldedBallRollTarget(battedBall, missedOutcome);
+  // 既に落下点を越えて転がる軌道なら、捕球予測が外れても終点を引き直さない。
+  if (!isRollingPastLanding(battedBall, defenseState.target)) {
+    defenseState.target = getUnfieldedBallRollTarget(battedBall, missedOutcome);
+  }
   if (defenseState.runner && !defenseState.runner.manualControlled) {
     const nextBase = getBatterRunnerTargetBase(
       missedOutcome,
@@ -15728,17 +15756,18 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
   demoteBatterRunnerTargetIfBaseTaken(defenseState.runner, defenseState.baseRunners);
   defenseState.forceTargets = createForceTargetsForPlay(battedBall, outcome);
   if (outcome.needsThrow) {
+    // 実際に拾った時点で転がりは終了。停止予測を使い直すと送球準備が遅れる。
     defenseState.throw = createThrowState(chosenFielder, fieldingPoint, outcome, defenseState.runner, {
       manualWait: isManualThrowControl(),
       targetBase: getInitialDefenseThrowTargetBase(outcome, battedBall, defenseState.runner, {
         fielder: chosenFielder,
         fieldingTarget: fieldingPoint,
         baseRunners: defenseState.baseRunners,
-        minStartTime: getFieldingTimeForThrowDecision(outcome, battedBall, fieldingPoint, chosenFielder),
+        minStartTime: elapsedSeconds,
         autoFallback: !isManualThrowControl()
       }),
       baseRunners: defenseState.baseRunners,
-      minStartTime: getFieldingTimeForThrowDecision(outcome, battedBall, fieldingPoint, chosenFielder)
+      minStartTime: elapsedSeconds
     });
   } else {
     defenseState.throw = null;
@@ -16710,9 +16739,16 @@ function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
   };
 }
 
+function isRollingPastLanding(hit, target) {
+  if (!hit?.origin || !hit.target || !target || hit.isBunt || hit.isFoulBall || hit.wallHit || hit.fenceOver || hit.groundRuleDouble) return false;
+  const { origin, target: landing } = hit;
+  return (target.x - landing.x) * (landing.x - origin.x) + (target.y - landing.y) * (landing.y - origin.y) > 0;
+}
+
 function getGrounderContinuousRollDuration(battedBall, landing, target) {
   const firstHopSeconds = Math.max(0.1, battedBall?.ballTime ?? 0.45);
   const rollSeconds = getDefenseRollDuration(battedBall, landing, target);
+  if (isRollingPastLanding(battedBall, target)) return firstHopSeconds + rollSeconds;
   const speedRatio = getBattedBallRollSpeedRatio(battedBall);
   const postBounceBlend = lerp(0.94, 0.8, speedRatio);
   return Math.max(0.5, firstHopSeconds + rollSeconds * postBounceBlend);
@@ -16720,7 +16756,8 @@ function getGrounderContinuousRollDuration(battedBall, landing, target) {
 
 function getDefenseGrounderTravelSeconds() {
   const hit = defenseState.battedBall;
-  return defenseState.outcome?.caught
+  // 外野まで抜けるゴロの速度は、追い付く野手の予定時刻に左右されない。
+  return defenseState.outcome?.caught && !isRollingPastLanding(hit, defenseState.target)
     ? Math.max(0.1, defenseState.outcome.fieldingTime ?? hit?.ballTime ?? 1)
     : getGrounderContinuousRollDuration(hit, defenseState.landingTarget || defenseState.target, defenseState.target);
 }
@@ -16748,19 +16785,14 @@ function shouldResetTrailAtLanding(elapsedSeconds) {
 }
 
 function getRollingEaseProgress(progress, battedBall = defenseState.battedBall) {
-  const t = clamp(progress, 0, 1);
-  if (isDeepDriveFrontLandingBall(battedBall)) {
-    return getNaturalRollingProgress(t, battedBall, 0.18);
-  }
-  if (isOutfieldFrontLandingBall(battedBall)) {
-    return getSoftOutfieldDropRollProgress(t, battedBall);
-  }
-  return getNaturalRollingProgress(t, battedBall);
+  return getNaturalRollingProgress(progress, battedBall);
 }
 
-function getSoftOutfieldDropRollProgress(progress, battedBall = defenseState.battedBall) {
-  const t = clamp(progress, 0, 1);
-  return getNaturalRollingProgress(t, battedBall, 0.24);
+function getRollEndSpeedRatio(battedBall) {
+  if (isDeepDriveFrontLandingBall(battedBall)) return 0.18;
+  if (battedBall?.target && isOutfieldFrontLandingBall(battedBall)) return 0.24;
+  return lerp(defenseRollTuning.minimumEndSpeedRatio, defenseRollTuning.hardEndSpeedRatio,
+    getBattedBallRollSpeedRatio(battedBall));
 }
 
 function getBattedBallRollSpeedRatio(battedBall) {
@@ -16771,19 +16803,37 @@ function getBattedBallRollSpeedRatio(battedBall) {
   return clamp(powerRatio * 0.42 + exitSpeedRatio * 0.58, 0, 1);
 }
 
-function getNaturalRollingProgress(progress, battedBall = defenseState.battedBall, minimumEndSpeedRatio = null) {
-  const t = clamp(progress, 0, 1);
-  const speedRatio = getBattedBallRollSpeedRatio(battedBall);
-  const endSpeedRatio = minimumEndSpeedRatio ?? lerp(
-    defenseRollTuning.minimumEndSpeedRatio,
-    defenseRollTuning.hardEndSpeedRatio,
-    speedRatio
-  );
+function getRollingDistanceIntegral(t, endSpeedRatio) {
   // 摩擦による減速に終盤の制動を加え、終点で速度がゼロになるよう積分する。
-  // 速さを残したまま位置だけ clamp すると、最後に急停止して見える。
-  const distance = t - (1 - endSpeedRatio) * t * t / 2 - endSpeedRatio * Math.pow(t, 13) / 13;
-  const totalDistance = (1 + endSpeedRatio) / 2 - endSpeedRatio / 13;
-  return clamp(distance / totalDistance, 0, 1);
+  return t - (1 - endSpeedRatio) * t * t / 2 - endSpeedRatio * Math.pow(t, 13) / 13;
+}
+
+function getNaturalRollingProgress(progress, battedBall = defenseState.battedBall) {
+  const t = clamp(progress, 0, 1);
+  const ratio = getRollEndSpeedRatio(battedBall);
+  return getRollingDistanceIntegral(t, ratio) / getRollingDistanceIntegral(1, ratio);
+}
+
+function getAirBallRollAverageSpeed(hit, landing = hit?.target) {
+  if (!hit || hit.isGrounder || hit.isBunt || hit.wallHit || hit.fenceOver || hit.isFoulBall || hit.groundRuleDouble) return 0;
+  const distance = hit.origin && landing
+    ? Math.hypot(landing.x - hit.origin.x, landing.y - hit.origin.y)
+    : hit.flightDistance;
+  if (!(distance > 0 && hit.ballTime > 0)) return 0;
+  // 空中軌道の終端では smoothstep の傾きが 0。残る直線成分が着地直前の水平速度。
+  const incoming = distance * (1 - battedBallTravelEase) / hit.ballTime;
+  const speedRatio = getBattedBallRollSpeedRatio(hit);
+  const retention = hit.isLiner || isDeepDriveFrontLandingBall(hit)
+    ? lerp(0.78, 0.93, speedRatio)
+    : lerp(0.66, 0.82, speedRatio);
+  const initialSpeed = Math.min(incoming * retention, defenseRollTuning.maxAirBallRollSpeed);
+  return initialSpeed * getRollingDistanceIntegral(1, getRollEndSpeedRatio(hit));
+}
+
+function limitAirBallRollDistance(hit, distance) {
+  // 高く上がって勢いの弱い飛球は、停止までの時間を制限しても着地で加速させない。
+  const averageSpeed = getAirBallRollAverageSpeed(hit);
+  return averageSpeed > 0 ? Math.min(distance, averageSpeed * defenseRollTuning.maxAirBallRollSeconds) : distance;
 }
 
 function getDefenseRollDuration(battedBall, landing, target) {
@@ -16795,6 +16845,16 @@ function getDefenseRollDuration(battedBall, landing, target) {
       wallReboundTuning.minRollSeconds,
       wallReboundTuning.maxRollSeconds
     );
+  }
+  const averageSpeed = getAirBallRollAverageSpeed(battedBall, landing);
+  if (averageSpeed > 0) return Math.max(0.08, rollDistance / averageSpeed);
+  if (battedBall?.isGrounder && isRollingPastLanding(battedBall, target)) {
+    // ゴロは打撃から停止まで一つの減速曲線で進む。初回バウンド分は二重に足さない。
+    const speed = lerp(defenseRollTuning.slowGrounderSpeed, defenseRollTuning.hardGrounderSpeed,
+      getBattedBallRollSpeedRatio(battedBall));
+    const distance = Math.hypot(target.x - battedBall.origin.x, target.y - battedBall.origin.y);
+    const travelTime = distance / (speed * getRollingDistanceIntegral(1, getRollEndSpeedRatio(battedBall)));
+    return Math.max(0.08, travelTime - (battedBall.ballTime ?? 0.45));
   }
   const trajectory = battedBall?.trajectory;
   const baseSpeed = isDeepDriveFrontLandingBall(battedBall)
@@ -16824,7 +16884,7 @@ function getBattedBallTravelProgress(progress) {
   const trajectory = defenseState.battedBall?.trajectory;
   const smooth = clamped * clamped * (3 - 2 * clamped);
   if (trajectory === "fly" || trajectory === "liner" || trajectory === "grounder") {
-    return lerp(clamped, smooth, 0.22);
+    return lerp(clamped, smooth, battedBallTravelEase);
   }
   return 1 - Math.pow(1 - clamped, 1.35);
 }
@@ -22220,6 +22280,7 @@ function getHomeRunStandFocusPoint() {
 function getBattedBallFirstLandingPoint(battedBall) {
   if (!battedBall?.target) return null;
   if (defenseState?.active && defenseState.battedBall === battedBall) {
+    if (defenseState.grounderFirstBounce) return defenseState.grounderFirstBounce;
     if (defenseState.outcome?.caught && !defenseState.outcome?.needsThrow && defenseState.target) {
       return defenseState.target;
     }
@@ -22401,11 +22462,11 @@ function drawPostLandingBounceMarker() {
   const holdSeconds = getPostLandingHoldSeconds(battedBall);
   const holdAge = elapsedSeconds - ballTime;
   if (holdAge > 0.55) return;
-  const rollT = getDefenseRollProgress(elapsedSeconds, ballTime);
-  if (rollT > 0.68) return;
+  const rollTime = getDefenseRollDuration(battedBall, defenseState.landingTarget || defenseState.target, defenseState.target);
+  if (holdAge > rollTime * 0.68) return;
 
   const isLandingHold = holdAge < holdSeconds;
-  const bouncePhase = getPostLandingBounceVisualPhase(rollT, battedBall);
+  const bouncePhase = getPostLandingBouncePhase(holdAge, battedBall, rollTime);
   const alpha = isLandingHold
     ? (1 - holdAge / 0.55) * (0.42 + bouncePhase * 0.2)
     : (1 - holdAge / 0.55) * (0.26 + bouncePhase * 0.28);
@@ -23546,7 +23607,14 @@ function getDefenseBallHeightAtPoint(progress, elapsedSeconds = 0) {
     return Math.max(0, point.y - visualY);
   }
   if (battedBall?.isGrounder && !battedBall.wallHit && !battedBall.fenceOver) {
-    return getGrounderFlightHeight(elapsedSeconds / getDefenseGrounderTravelSeconds(), battedBall);
+    const travelTime = getDefenseGrounderTravelSeconds();
+    if (battedBall.isBunt || battedBall.isFoulBall) {
+      return getGrounderFlightHeight(elapsedSeconds / travelTime, battedBall);
+    }
+    // ゴロの最初の接地を、野手が拾うまでの時間で引き延ばさない。
+    const firstHop = Math.min(travelTime, getBattedBallFirstLandingTime(battedBall));
+    if (elapsedSeconds <= firstHop) return getGrounderFlightHeight(elapsedSeconds / firstHop, battedBall);
+    return getPostLandingBounceHeight(elapsedSeconds - firstHop, battedBall, travelTime - firstHop);
   }
   if (defenseState.outcome?.caught && !defenseState.outcome?.needsThrow) {
     const fieldingTime = Math.max(0.1, defenseState.outcome.fieldingTime ?? battedBall?.ballTime ?? 1);
@@ -23564,8 +23632,9 @@ function getDefenseBallHeightAtPoint(progress, elapsedSeconds = 0) {
     }
     if (battedBall?.wallHit) return getWallHitAfterImpactHeight(elapsedSeconds - ballTime, battedBall);
     if (battedBall?.fenceOver) return 0;
-    const rollT = getDefenseRollProgress(elapsedSeconds, ballTime);
-    return getPostLandingBounceHeight(rollT, battedBall);
+    const landing = defenseState.landingTarget || defenseState.target;
+    const rollTime = getDefenseRollDuration(battedBall, landing, defenseState.target);
+    return getPostLandingBounceHeight(elapsedSeconds - ballTime, battedBall, rollTime);
   }
   if (trajectory === "grounder") return getGrounderFlightHeight(progress, battedBall);
   return getBattedBallFlightHeight(progress, battedBall);
@@ -23590,7 +23659,7 @@ function getGrounderFlightHeight(progress, battedBall) {
     const lateDipSoftener = Math.sin(Math.min(1, t / 0.82) * Math.PI) * 2.4;
     return Math.max(0, skim + lateDipSoftener);
   }
-  // 跳ねる間隔と高さを徐々に小さくし、終盤は地面を転がる。
+  if (!battedBall?.isFoulBall) return getParabolicArcHeight(t, 8);
   const phase = 3 * t + 2 * t * t;
   return Math.abs(Math.sin(phase * Math.PI)) * 8 * Math.pow(1 - t, 2);
 }
@@ -23601,23 +23670,26 @@ function getBattedBallFlightHeight(progress, battedBall) {
   return getParabolicArcHeight(t, battedBall.maxHeight ?? 120);
 }
 
-function getPostLandingBouncePhase(rollProgress, battedBall) {
-  const t = clamp(rollProgress, 0, 1);
-  const bounceCount = isHardInfieldFirstBounceGrounder(battedBall) ? 1.45 : isDeepDriveFrontLandingBall(battedBall) ? 1.35 : isOutfieldFrontLandingBall(battedBall) ? 1.05 : battedBall?.isSoftDrop ? 1.8 : battedBall?.isLiner ? 2.15 : 2.35;
-  return Math.abs(Math.sin(t * Math.PI * bounceCount));
+function getPostLandingBouncePhase(seconds, battedBall, rollTime = Infinity) {
+  // 接地ごとに鉛直速度を落とす。次の滞空時間はその比、高さは比の二乗になる。
+  const rebound = 0.55;
+  const firstHop = battedBall?.isGrounder ? 0.26 : battedBall?.isLiner ? 0.32 : 0.4;
+  let duration = Math.min(firstHop, rollTime * 0.5);
+  let height = (duration / firstHop) ** 2;
+  for (let hop = 0; hop < 3 && duration > 0; hop++) {
+    if (seconds < duration) return getParabolicArcHeight(seconds / duration, height);
+    seconds -= duration;
+    duration *= rebound;
+    height *= rebound * rebound;
+  }
+  return 0;
 }
 
-function getPostLandingBounceVisualPhase(rollProgress, battedBall) {
-  const t = clamp(rollProgress, 0, 1);
-  const lateRollDamping = Math.pow(1 - t, 1.65);
-  return getPostLandingBouncePhase(t, battedBall) * lateRollDamping;
-}
-
-function getPostLandingBounceHeight(rollProgress, battedBall) {
-  const t = clamp(rollProgress, 0, 1);
-  const bounceHeight = isHardInfieldFirstBounceGrounder(battedBall) ? 7.5 : isDeepDriveFrontLandingBall(battedBall) ? 6.5 : isOutfieldFrontLandingBall(battedBall) ? 4.4 : battedBall?.isSoftDrop ? 20 : battedBall?.isLiner ? 17 : 13;
-  const damping = Math.pow(1 - t, isHardInfieldFirstBounceGrounder(battedBall) ? 3.75 : isDeepDriveFrontLandingBall(battedBall) ? 2.1 : isOutfieldFrontLandingBall(battedBall) ? 3.8 : 3.35);
-  return getPostLandingBouncePhase(t, battedBall) * bounceHeight * damping;
+function getPostLandingBounceHeight(seconds, battedBall, rollTime = Infinity) {
+  const height = battedBall?.isGrounder ? (isHardInfieldFirstBounceGrounder(battedBall) ? 5 : 3.5)
+    : isDeepDriveFrontLandingBall(battedBall) ? 6.5 : isOutfieldFrontLandingBall(battedBall) ? 4.4
+    : battedBall?.isLiner ? 7 : 9;
+  return getPostLandingBouncePhase(seconds, battedBall, rollTime) * height;
 }
 
 function getWallHitFlightHeight(progress, battedBall) {

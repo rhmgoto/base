@@ -61,6 +61,48 @@ const result = vm.runInContext(`(() => {
     checks['rollDecelerates' + power] = slowing && previous === 1;
     checks['rollStopsSmoothly' + power] = lastSpeed < 0.00001;
   }
+  // 野手に遮られない打球を、打撃から停止まで同じ時計で追う。
+  const origin = { ...defenseField.bases.home };
+  const direction = { x: 0, y: -1 };
+  const atDepth = depth => ({ x: origin.x, y: origin.y - depth });
+  const pointAt = time => getDefenseBallPoint(0, 0, time);
+  const heightAt = time => getDefenseBallHeightAtPoint(0, time);
+  for (const [trajectory, depth, ballTime, flags] of [
+    ['grounder', 620, 0.37, { isGrounder: true, isLineEdgeGrounder: true, power: 0.96, exitSpeedKmh: 140 }],
+    ['liner', 1030, 1.25, { isLiner: true, isLineDrop: true, power: 0.68, exitSpeedKmh: 127 }],
+    ['fly', 1020, 2.81, { isFrontDrop: true, isSoftDrop: true, power: 0.55, exitSpeedKmh: 95 }]
+  ]) {
+    const landing = atDepth(depth);
+    const hit = { origin, direction, trajectory, target: landing, flightDistance: depth,
+      landingDistance: depth, ballTime, maxHeight: 120, ...flags };
+    const target = hit.isGrounder ? atDepth(1700) : getDefenseFieldingTarget(hit, { kind: 'single' });
+    defenseState = { ...createDefenseState(), active: true, origin, landingTarget: landing, target,
+      battedBall: hit, duration: 10000, outcome: { caught: true, needsThrow: true, fieldingTime: 7 } };
+    const end = ballTime + getDefenseRollDuration(hit, landing, target);
+    const step = 1 / 120;
+    const before = pointAt(ballTime - step).y - pointAt(ballTime).y;
+    const after = pointAt(ballTime).y - pointAt(ballTime + step).y;
+    checks[trajectory + 'KeepsMomentum'] = after > before * 0.6 && after <= before;
+    checks[trajectory + 'TouchesDown'] = Math.abs(heightAt(ballTime)) < 0.001
+      && heightAt(ballTime + 0.14) > 0 && heightAt(ballTime + 0.8) === 0;
+    checks[trajectory + 'RollsOnGround'] = pointAt(ballTime + 0.8).y - target.y > 150;
+    let speed = before;
+    let slowing = true;
+    for (let t = ballTime; t < end; t += step) {
+      const delta = pointAt(t).y - pointAt(t + step).y;
+      if (delta < -1e-8 || delta > speed + 1e-8) slowing = false;
+      speed = delta;
+    }
+    checks[trajectory + 'SlowsToRest'] = slowing && speed < 0.1 && Math.abs(pointAt(end).y - target.y) < 0.001;
+    const during = pointAt(ballTime + 0.5);
+    defenseState.outcome = { caught: false };
+    checks[trajectory + 'IndependentOfPickupEstimate'] = Math.abs(during.y - pointAt(ballTime + 0.5).y) < 0.001;
+  }
+  const nearFence = getFenceIntersectionFromPoint(origin, direction).travelDistance - 12;
+  const deep = { origin, direction, target: atDepth(nearFence), flightDistance: nearFence,
+    landingDistance: nearFence, trajectory: 'liner', isLiner: true, power: 1, ballTime: 2 };
+  const stop = getDefenseFieldingTarget(deep, { kind: 'double' });
+  checks.noReverseAtFence = stop.y < deep.target.y && !isPastOutfieldFence(stop);
   for (const grounder of [true, false]) {
     const origin = { ...defenseField.bases.home };
     const hit = { origin, target: { x: origin.x + 900, y: origin.y - 120 },
