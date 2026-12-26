@@ -310,13 +310,13 @@ fieldScene = (() => {
     }
   }
 
-  function runner(r,key,stealing=false) {
+  function runner(r,key,stealing=false,attempt=stealState) {
     const {time}=view;
-    const play=stealing?stealState:defenseState;
+    const play=stealing?attempt:defenseState;
     const route=stealing?play.route:r.route;
     const target=stealing?play.targetBase:r.targetBase;
     const arrival=stealing?play.arrivalTime:r.arrivalTime;
-    const start=stealing?0:r.routeStartTime??0;
+    const start=stealing?play.offset||0:r.routeStartTime??0;
     const duration=arrival-start;
     const waiting=time<start;
     const running=duration>0 && !waiting && time<arrival && !r.arrived;
@@ -325,13 +325,14 @@ fieldScene = (() => {
     const toBase=toward(from,destination);
     const m=actor(key,r,running?toBase:toward(r,mound),true);
     m.name=r.name || (key==="batter"?activeBatter?.name:"");
-    const returning=play.returning||r.returning||r.flyReturnRequired||target===r.startBase;
+    const watching=r.readingFly||r.checkLead;
+    const returning=play.returning||r.returning||r.flyReturnRequired||(!watching&&target===r.startBase);
     const margin=view.toss && target && view.toss.targetBase===target ? arrival-view.toss.endTime : -Infinity;
     const contest=stealing||returning||play.rundown||play.heldBallBase===target||
       (margin>-.54 && margin<.73);
     const slideTime=Math.min(.35,duration*.43);
     const age=time-arrival;
-    const slide=duration>.12 && contest && !play.battedBall?.fenceOver && !play.battedBall?.groundRuleDouble
+    const slide=duration>.12 && !watching && contest && !play.battedBall?.fenceOver && !play.battedBall?.groundRuleDouble
       && !(key==="batter" && target==="first" && !returning)
       && age>=-slideTime && age<.34;
     if(slide) {
@@ -363,11 +364,23 @@ fieldScene = (() => {
           m.turn=(1-smooth(0,68,d))*(m.dir<4?-1:1);
         }
       }
-      if(time-start<.19)m.action="runnerStart";
+      if(time<r.turnUntil)m.action="runnerTurn";
+      else if(time-start<.19)m.action="runnerStart";
       else if(returning && !m.turn)m.action="runnerReturn";
+      if(watching||r.retreatBase)look(m,ball);
+    } else if(watching||time<r.turnUntil) {
+      m.moving=false;
+      m.action=r.airRead&&duration>0&&age<.16||time<r.turnUntil?"brake":"runnerLead";
+      if(m.action==="brake")m.brake=1-smooth(0,.16,Math.max(0,age));
+      look(m,ball);
     } else if(waiting || (!r.arrived && !r.running && !stealing)) {
       m.action="runnerLead";m.moving=false;
       if(length(r,destination)>8)look(m,destination);
+    }
+    if(stealing&&stealState.decision&&!returning&&r.arrived&&!slide&&
+       !stealAttemptOut(stealState,attempt)&&count.outs+Number(count.strikes>=3)<3&&
+       !(attempt!==stealState&&count.outs+Number(count.strikes>=3)+Number(stealAttemptOut(stealState,stealState))>=3)){
+      m.action="celebrate";m.moving=false;m.cheer=.56;
     }
     enqueue(m);
   }
@@ -380,23 +393,36 @@ fieldScene = (() => {
     if(age<.34)cue(catcher,"receive",age);
     else catcher.action="holdBall";
     view.held=catcher;
-    if(toss && toss.targetBase!=="home") {
+    if(toss?.relayHome){
+      const pivot=basePlayer(toss.role==="P"?"cut":"second",toss.from,toss.role);
+      view.held=null;catcher.action="ready";
+      if(!view.released)view.held=pivot;
+      send(pivot);enqueue(pivot);receive(catcher);
+    }else if(toss && toss.targetBase!=="home") {
       if(view.released) {view.held=null;catcher.action="ready";}
       send(catcher);
+      if(stealState.cutPoint){
+        const cover=basePlayer("cut",stealState.cutPoint,"P");
+        cover.action="ready";
+        look(cover,toss.from);
+        if(stealState.returnCalled&&!stealState.passedCut)cue(cover,"receive",time-stealState.cutAt);
+        enqueue(cover);
+      }
       const receiver=basePlayer(toss.targetBase,toss.to);
       receive(receiver);enqueue(receiver);
     }
-    if(toss && view.caught && stealState.targetBase===toss.targetBase) {
+    if(toss&&view.caught&&stealAt(stealState,toss.targetBase)){
       const target=toss.targetBase==="home"?catcher:view.to;
       const age=stealState.decision?.out?(now-stealState.decision.startedAt)/1000-.24:time-toss.tagTime;
-      tag(target,stealState.runner,age,.24);
+      tag(target,stealAt(stealState,toss.targetBase).runner,age,.24);
     }
     enqueue(catcher);
     for(const base of ["first","second","third"]) {
-      if(!bases[base]||base===stealState.startBase)continue;
+      if(!bases[base]||base===stealState.startBase||base===stealState.partner?.startBase)continue;
       runner({...defenseField.bases[base],arrived:true},"waiting:"+base);
     }
     runner(stealState.runner,"steal",true);
+    if(stealState.partner)runner(stealState.partner.runner,"secondSteal",true,stealState.partner);
     flush();
     let p=attached();
     if(!p && toss) {
@@ -424,13 +450,13 @@ fieldScene = (() => {
     const pose=F.render(ctx,m);
     if(pose && (caught||tagAmount!=null))drawBaseballIcon(pose.glove.x,pose.glove.y,4);
   }
-  function stealPitch(r,elapsed) {
-    const route=stealState.route;
+  function stealPitch(r,elapsed,attempt=stealState) {
+    const route=attempt.route;
     const v=toward(route[0],route.at(-1));
     const m={x:r.x,y:r.y,height:95,time:elapsed,team:battingTeam,seed:0,runner:true,dir:direction(v.x,v.y),
       stride:elapsed*getStealRunnerSpeed(r)/126%1,moving:!r.arrived,speed:getStealRunnerSpeed(r),
       action:r.arrived?"runnerReady":"runnerRun"};
-    const age=elapsed-stealState.arrivalTime;
+    const age=elapsed-attempt.arrivalTime;
     if(age>=-.3 && age<.34)cue(m,"runnerSlide",age,.3);
     F.render(ctx,m);
   }

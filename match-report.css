@@ -1,8 +1,19 @@
 /* The record book is shared by live, completed and archived matches. */
 #startMenu.menu-root-mode .root-menu-audio #openRecords{background:linear-gradient(#ffeb62,#ffa908);color:#071e4c;text-shadow:none}
 #startMenu .root-menu-audio #openRecords+svg{color:#071e4c;fill:none}
-#suspendedMatch #pauseRecords,#suspendedMatch #pauseRanking {background:linear-gradient(#fff69b,#ffcb10);color:#071e4c;font-size:1.1em}
+#suspendedMatch :is(#pauseRecords,#pauseRanking) {background:linear-gradient(#fff69b,#ffcb10);color:#071e4c;font-size:1.1em}
 #suspendedMatch #notifyPP{grid-column:2/4}
+#suspendedMatch.padNav :is(button,summary,select,input):focus {
+  outline:3px solid #ffea4e;outline-offset:2px;
+  box-shadow:0 0 0 2px #042450,0 0 0 6px #0876dc;
+  scroll-margin-block:10px;
+}
+#suspendedMatch.padNav :is(button,#resumeMatchButton):enabled:focus {
+  background:linear-gradient(#0875cd,#003487);color:white;
+  border-color:white;text-shadow:0 1px 2px #001746;
+}
+#suspendedMatch.padNav summary:focus {background:#0756ab;border-radius:6px}
+#suspendedMatch.padNav label:focus-within {background:#0057a9}
 #matchReport {
   --ink:#041640;--navy:#06276a;--rule:#aac1d8;--gold:#ffdd1e;
   --sky:linear-gradient(#1375df 0%,#0049b4 54%,#002b87 100%);
@@ -78,7 +89,10 @@
 #matchReport .commands button,.leaveConfirm button,#matchReport .clubName button,#matchReport .pointDetail button,#matchReport .bio button {
   padding:.36em .81em;background:var(--sky);border-radius:.5em;border:2px solid #86c6ff;color:white;box-shadow:0 2px 0 #09246675
 }
-#matchReport .commands button[data-id="0"]{background:linear-gradient(#fff36b,#ffb600);color:var(--ink);border-color:white}
+#matchReport .commands button.target,#matchReport .leaveConfirm button.target {
+  background:linear-gradient(#fff783,#ffbf05);color:var(--ink);border-color:white;
+  outline:2px solid #ffb300;outline-offset:1px;text-shadow:none;
+}
 #matchReport .commands .saveStatus{font-size:.78em;color:#99ebff;white-space:normal}
 #matchReport .saveStatus.failed{color:#fff39b;position:absolute;bottom:8.8%;background:#9f2040;padding:.4em .7em;border-radius:.42em;z-index:9}
 #matchReport .recordBody .subhead,.bio,.curveTitle{flex-shrink:0;min-height:9.3dvh;padding:.27em .63em;justify-content:space-between}
@@ -119,7 +133,8 @@
 #recordPanel .stats th button:hover{color:#ffe354}
 #recordPanel .stats tbody tr:nth-child(even){--stripe:#edf5ff}
 #recordPanel tr[data-row]{cursor:pointer}
-#recordPanel .stats tr[data-row]:hover,#recordPanel .stats tr.selected{--stripe:#fff2b3}
+#recordPanel .stats tr[data-row]:hover:not(.selected){--stripe:#ddecff}
+#recordPanel .stats tr.selected{--stripe:#fff2b3}
 #recordPanel .stats tr.selected>td{box-shadow:inset 0 2px #e5a400,inset 0 -2px #e5a400}
 #recordPanel .stats tr.selected>td:first-child{box-shadow:inset 4px 0 #f5ac00,inset 0 2px #e5a400,inset 0 -2px #e5a400}
 #recordPanel .stats tfoot td{position:sticky;bottom:0;z-index:2;text-align:right;background:#c7e4ff;height:6dvh;border-bottom:none}
@@ -188,7 +203,9 @@
 .leader .rank{grid-row:1/3}
 .leader button small{grid-column:2/4;color:#39608a}
 .leader b{overflow:hidden;text-overflow:ellipsis;font-size:1.1em}
-#recordPanel .leaders button.selected,#recordPanel .leaders button:hover,#recordPanel .prizes .selected,#recordPanel .prizes button:enabled:hover,#recordPanel .atBat.selected,#recordPanel .atBat:hover{box-shadow:inset 0 0 0 3px #ffa900;background-color:#fff2b3}
+#recordPanel button[data-row]:hover:not(.selected){box-shadow:inset 0 0 0 2px #6bb5ff}
+#recordPanel .leaders button.selected,#recordPanel .prizes .selected,#recordPanel .atBat.selected{box-shadow:inset 0 0 0 3px #ffa900;background-color:#fff2b3}
+#recordPanel .leaders button.star.selected{box-shadow:inset 0 0 0 3px #ffeb43,inset 0 0 0 5px #fff}
 #recordPanel button.star{
   position:relative;color:white;background:radial-gradient(circle at 20% 40%,#1886ed,#082e85 45%,#011540);
   display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:.56em;border-color:#efb220;padding:.74em .96em;
@@ -209,6 +226,10 @@
 #recordPanel .paper{flex:1;padding:0 .7em .6em}
 #recordPanel .split{display:grid;grid-template-columns:43% 1fr;gap:1.7em;font-size:.96em}
 #recordPanel .paper h3{font-size:1.18em;color:#0b458f;margin:.6em 0 .35em}
+#recordPanel .tactics h3 small,#recordPanel .tactics p{font-size:.83em;color:#395a81}
+#recordPanel .tactics p{margin:.48em 0;line-height:1.5;overflow-wrap:anywhere}
+#recordPanel .tactics .stats{font-size:.98em;border:1px solid #9bbada;border-radius:.46em}
+#recordPanel .tactics .stats :is(th,td){height:auto;padding:.43em .52em}
 .split h3 small{font-size:.71em}
 #recordPanel .split .stats :is(th,td){height:auto;padding:.35em .65em}
 .split p{color:#3f5c77;font-size:.91em}

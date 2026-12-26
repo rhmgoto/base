@@ -77,7 +77,7 @@ matchView = (() => {
     });
   }
   function liveRunners() {
-    if(stealState.active) return [stealState.runner].filter(Boolean);
+    if(stealState.active) return [stealState.runner,stealState.partner?.runner].filter(Boolean);
     return [defenseState.runner,...defenseState.baseRunners].filter(r=>r&&!r.isOut&&!r.forceOut);
   }
   function diamond(x,y,dynamic) {
@@ -91,13 +91,13 @@ matchView = (() => {
     ctx.closePath();ctx.fillStyle="#4380b55c";ctx.fill();ctx.lineWidth=2.2;ctx.strokeStyle="#8bb5d9";ctx.stroke();
     for(const base of path) {
       const p=plot(b[base]);
-      const lit=(!dynamic || stealState.active && base!==stealState.startBase) && bases[base];
+      const lit=(!dynamic || stealState.active && base!==stealState.startBase && base!==stealState.partner?.startBase) && bases[base];
       ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.PI/4);
       const a=dynamic?5:8;
       rect(-a,-a,a*2,a*2,lit?yellow:base==="home"?white:"#4a6c92",1.8,base===target?yellow:"#e4f1ff",base===target?4:1.8);ctx.restore();
     }
     if(dynamic)for(const r of liveRunners()){
-      const dest=b[stealState.active?stealState.targetBase:r.targetBase];
+      const dest=b[stealState.active?(r===stealState.runner?stealState:stealState.partner).targetBase:r.targetBase];
       const p=plot(r);
       if(!Number.isFinite(p.x+p.y))continue;
       const manual=r.manualControlled||isPlayerRunning();
@@ -434,7 +434,7 @@ matchView = (() => {
     if(live&&!steal){
       playMarks();
       const hit=defenseState.battedBall;
-      if(hit&&now-defenseState.startTime<2100&&!(current?.screen.x>965&&current?.screen.y<110)){
+      if(hit&&!defenseState.pickoff&&now-defenseState.startTime<2100&&!(current?.screen.x>965&&current?.screen.y<110)){
         const msg=matchEvents&&hit.fenceOver?("打球速度 "+hit.exitSpeedKmh+"km/h"):getBattedBallMetricText(hit);
         rect(1026,20,232,41,"#0c2e58ed",11,"#fff");
         text(msg,1142,41,20,yellow,"center",212);
@@ -442,8 +442,9 @@ matchView = (() => {
     }
     if(steal) {
       const s=stealState;
-      const call=s.decision?(s.decision.out?"盗塁アウト":"セーフ"):s.returning?"帰塁":"盗塁";
-      const top=s.throw?.targetBase?getBaseLabel(s.throw.targetBase)+"  "+call:call;
+      const call=s.decision?(s.decision.out?"盗塁アウト":"セーフ"):s.returning?"帰塁":s.partner?"重盗":"盗塁";
+      const top=canReturnStealHome()?(s.returnCalled?"本塁返球 指示済み":"本塁返球 2 ／ ↓＋A"):
+        s.throw?.targetBase?getBaseLabel(s.throw.targetBase)+"  "+call:call;
       card(1034,21,223,44,navy);text(top,1145,44,20,yellow,"center");
     }
     if(!live && ball.inPitch && !pendingPitch && ball.pitchStartTime!==released){
@@ -499,7 +500,10 @@ matchView = (() => {
   for(const team of teamIds)byId(team+"Change").onclick=()=>{
     if(!canOpenPauseMenu()||byId(team+"Change").disabled)return;
     resumeMatch();
-    if(openPauseMenu(team))pauseMenuState.mode="main";
+    if(openPauseMenu(team)){
+      pauseMenuState.mode="main";
+      pauseMenuState.previousMenus=[];
+    }
   };
   overlay.addEventListener("keydown",e=>{
     if(e.repeat&&["Escape","Enter","Space"].includes(e.code))e.preventDefault();

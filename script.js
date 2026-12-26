@@ -5245,6 +5245,7 @@ function resetBall() {
   ball.inPitch = false;
   ball.crossedPlate = false;
   ball.judgmentDeadline = null;
+  ball.plateCrossingX = null;
   ball.touchedPlate = false;
   ball.wasHit = false;
   ball.pitchStartTime = 0;
@@ -5357,6 +5358,7 @@ function startPitch(typeKey, options = {}) {
     return;
   }
   cpuAI?.confirmMatchup();
+  cpuAI?.startDelivery?.(options.decision);
   if (Number.isFinite(options.pitcherX)) {
     pitcher.x = clamp(options.pitcherX, pitcher.minX, pitcher.maxX);
   }
@@ -5394,11 +5396,7 @@ function startPitch(typeKey, options = {}) {
   }
   const targetY = getPitchVerticalTarget();
   const speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(activePitcher) - getStaminaSpeedDrop(activePitcher)) * pitch.baseKmhFactor * randomBetween(0.9, 1.1)));
-  const referenceKmh = 150 * pitch.baseKmhFactor;
-  const baseGameSpeed = 8.05 * pitch.speedFactor;
-  const speedRatio = speedKmh / referenceKmh;
-  const actualPitchSpeed = baseGameSpeed * speedRatio * actualPitchSpeedBoost;
-  const framesToPlate = (field.plateY - startY) / actualPitchSpeed;
+  const framesToPlate = pitchTravelFrames(pitch, startY, speedKmh);
 
   resetSwing();
   ball.x = startX;
@@ -5418,6 +5416,8 @@ function startPitch(typeKey, options = {}) {
   ball.plateTime = now + pitchWindupDuration + framesToPlate * (1000 / 60);
   ball.targetX = targetX;
   ball.targetY = targetY;
+  ball.plateCrossingX = null;
+  ball.commandMissType = staminaMistake ? "stamina" : controlMiss.type;
   ball.spin = 0;
   ball.curvePower = 0;
   ball.staminaMistake = staminaMistake;
@@ -5445,6 +5445,11 @@ function startPitch(typeKey, options = {}) {
 
 function getPitchVerticalTarget() {
   return field.plateY;
+}
+
+function pitchTravelFrames(pitch, startY, speedKmh) {
+  const speedRatio = speedKmh / (150 * pitch.baseKmhFactor);
+  return (field.plateY - startY) / (8.05 * pitch.speedFactor * speedRatio * actualPitchSpeedBoost);
 }
 
 function getPitchControlProfile(control = 5, staminaFatigue = 0, options = {}) {
@@ -6220,6 +6225,52 @@ function applySharedComputerPitchAim(plan) {
   return plan;
 }
 
+// Preview only a legal command, at nominal release speed and 60 Hz. No
+// control roll, future ball state, random function or batter position here.
+function predictComputerPitch(command, player = activePitcher) {
+  const pitch = pitchTypes[command.type], arm = { ...player };
+  const cost = pitch.staminaCost * staminaTuning.pitchCostMultiplier;
+  adjustPitcherStamina(arm, -cost);
+  const speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(arm) - getStaminaSpeedDrop(arm)) * pitch.baseKmhFactor));
+  const startY = pitcher.y + 96;
+  const frames = pitchTravelFrames(pitch, startY, speedKmh);
+  const bend = command.bendSegments[0], speed = command.speedChangeSegments[0];
+  const motion = { vx:(command.targetX-command.pitcherX)/frames, curvePower:0,
+    pitchAbilityMultiplier:pitch.abilityMultiplier ?? 1 };
+  let depth = startY, x = command.pitcherX, scale = 1, duration = frames;
+  let bent = false, changed = false;
+  const vy = (field.plateY - startY) / frames;
+  const maximum = Math.ceil(frames / (1 - pitchSpeedChangeLimit)) + 1;
+  for (let i=0; i<maximum; i++) {
+    const progress = clamp(i / duration, 0, 1.25);
+    if (bend && bend.start <= progress && progress < bend.end) {
+      stepPitchBend(motion, arm, bend.direction, 1, progress);
+      if (!bent) adjustPitcherStamina(arm, -cost * staminaTuning.horizontalVariationCostRate);
+      bent = true;
+    }
+    if (speed && speed.start <= progress && progress < speed.end) {
+      const rating = (speed.direction < 0 ? arm.slowChange : arm.fastChange)
+        * motion.pitchAbilityMultiplier * pitcherAbilityTuning.globalMultiplier;
+      const next = nextPitchSpeedScale(arm, scale, rating, speed.direction, 1);
+      if (next !== scale) {
+        motion.vx *= next / scale;
+        scale = next;
+        duration = i + (field.plateY-depth) / (vy*scale);
+        if (!changed) adjustPitcherStamina(arm, -cost * staminaTuning.verticalVariationCostRate);
+        changed = true;
+      }
+    }
+    const fraction = Math.min(1, (field.plateY-depth) / (vy*scale));
+    x += (motion.vx + motion.curvePower*Math.max(0,progress-.28)*.31)*fraction;
+    if (fraction < 1 || depth+vy*scale >= field.plateY) {
+      return {x,y:field.plateY,breakX:x-command.targetX,speedKmh,speedScale:scale,
+        ms:(i+fraction)*1000/60,zone:isBallTouchingHomePlate(x,field.plateY,getPitchRadius(command.type))};
+    }
+    depth += vy*scale;
+  }
+  return null;
+}
+
 function constrainComputerPitchPlanToPlayerReach(plan) {
   if (!plan || !Number.isFinite(plan.targetX) || !isEdgeCommandPitch(plan.type)) return;
   const leftEdge = getPitchCourseTargetX({ direction: -1 }, getPitchRadius(plan.type), plan.type);
@@ -6256,15 +6307,8 @@ function getComputerSpecialPitchChance() {
 
 function computerBendPitch() {
   if (!isComputerControlledGameMode() || isPlayerPitching() || !computerPitchPlan || !isPitching || !ball.inPitch || ball.crossedPlate) return;
-  if (computerPitchPlan.humanControls) {
-    const t = getPitchProgress();
-    const active = segment => segment.start <= t && t < segment.end;
-    const bend = computerPitchPlan.bendSegments.find(active);
-    const speed = computerPitchPlan.speedChangeSegments.find(active);
-    if (bend) applyPitchBend(bend.direction, 1, t);
-    if (speed) applyPitchSpeedChange(speed.direction, 1);
-    return;
-  }
+  // Live CPU commands are processed beside player input in updateBall.
+  if (computerPitchPlan.humanControls) return;
   if (computerPitchPlan.lateInsideCut || computerPitchPlan.lateHardBrake) return;
   const progress = getPitchProgress();
   const bendSegments = computerPitchPlan.bendSegments?.length
@@ -6320,16 +6364,13 @@ function startSwing(now = gameNow(), type = "strong") {
 }
 
 function updateBuntStance(now = gameNow()) {
-  if (gamePhase === "playing" && !isPlayerBatting() && cpuAI?.bunting) return;
-  if (gamePhase !== "playing" || !isPlayerBatting()) {
-    cancelBuntStance();
-    return;
-  }
-  if (isBuntButtonHeld()) {
-    startBuntStance(now);
-  } else if (isBuntStanceActive()) {
+  if (gamePhase === "playing" && isPlayerBatting()) {
+    if (isBuntButtonHeld()) startBuntStance(now);
+    else if (isBuntStanceActive()) cancelBuntStance();
+  } else if (gamePhase !== "playing" || !cpuAI?.bunting) {
     cancelBuntStance();
   }
+  if (gamePhase === "playing" && cpuAI?.live()) cpuAI.buntWatch(now);
 }
 
 function startBuntStance(now = gameNow()) {
@@ -6529,7 +6570,10 @@ function getComputerOutsideEscapeTakeAdjustment(strikeConfidence) {
 
 function computerSwingBat() {
   if (isPitchingPracticeMode() && pitchingPracticeBatterType !== "B") return;
-  if ((gameMode !== "single" && gameMode !== "watch" && !isPitchingPracticeMode() && !isHomeRunDerbyMode()) || isPlayerBatting() || !isPitching || !ball.inPitch || ball.crossedPlate || swingState.didSwingThisPitch) return;
+  if ((gameMode !== "single" && gameMode !== "watch" && !isPitchingPracticeMode() && !isHomeRunDerbyMode()) || isPlayerBatting() || !isPitching || !ball.inPitch || ball.crossedPlate) return;
+  // A visibly held bunt is still reversible. Continue reading the pitch until
+  // the batter commits to contact or pulls the bat back.
+  if (swingState.didSwingThisPitch && !cpuAI?.bunting) return;
   if (cpuAI?.live()) return cpuAI.sample();
   const progress = getPitchProgress();
   if (progress < computerBatterTuning.swingWindowStart || progress > computerBatterTuning.swingWindowEnd) return;
@@ -7267,6 +7311,17 @@ function handlePauseMenuGamepad(gamepad, justPressed) {
     return;
   }
   if (justPressed(gamepadButtons.B)) {
+    if (pauseMenuState.previousMenus) {
+      const previous = pauseMenuState.previousMenus.pop();
+      if (previous) Object.assign(pauseMenuState, previous);
+      else {
+        const team = pauseMenuState.team;
+        closePauseMenu();
+        suspendMatch();
+        matchReport?.focusPause?.(byId(team + "Change"));
+      }
+      return;
+    }
     if (pauseMenuState.mode === "activity") closePauseMenu();
     else if (pauseMenuState.mode === "main") {
       pauseMenuState.mode = "activity";
@@ -7283,7 +7338,14 @@ function handlePauseMenuGamepad(gamepad, justPressed) {
   } else if (Math.abs(navigationAxis) <= 0.3) {
     pauseMenuState.axisHeld = false;
   }
-  if (justPressed(gamepadButtons.A)) handlePauseSelection(options[pauseMenuState.selectedIndex]);
+  if (justPressed(gamepadButtons.A)) {
+    const { mode, selectedIndex, previousMenus } = pauseMenuState;
+    handlePauseSelection(options[selectedIndex]);
+    if (previousMenus && pauseMenuState.active && pauseMenuState.mode !== mode) {
+      if (pauseMenuState.mode === "main") previousMenus.length = 0;
+      else previousMenus.push({ mode, selectedIndex });
+    }
+  }
 }
 
 function handleSwitchBatterChoiceGamepad(gamepad, team, justPressed) {
@@ -7402,6 +7464,10 @@ function handleGamepadButtonPresses(gamepad, team, options = {}) {
     if (justPressed(gamepadButtons.B)) startPitch("normal");
     if (justPressed(gamepadButtons.Y)) startPitch("slow");
     if (justPressed(gamepadButtons.X)) startPitch("special");
+  }
+  if(gamePhase==="playing"&&team===fieldingTeam()&&justPressed(gamepadButtons.A)&&directions.has("down")&&requestStealReturn()){
+    gamepadState.previousButtons[team]=pressed;
+    return;
   }
   if (gamePhase === "playing" && team === fieldingTeam() && canManualStealCatcherThrow()) {
     const stealThrowTarget = getGamepadThrowTarget(directions);
@@ -7652,7 +7718,6 @@ function beginStealAttempt(candidate, now = gameNow(), options = {}) {
   const route = [{ ...getDefenseBasePointByName(candidate.startBase) }, { ...getDefenseBasePointByName(candidate.targetBase) }];
   const routeDistance = getRunnerRouteDistance(route);
   const runnerSpeed = getStealRunnerSpeed(candidate.runner);
-  const lead = stealTuning.pitcherTypeLead[pendingPitch?.typeKey || currentPitchType || candidate.pitchType] ?? 0.18;
   const motionElapsedSeconds = getPitchMotionElapsedSeconds(now);
   // フライングは「仕掛けた時点」が投球動作からどれだけ前だったかで重さを決める
   const jumpMotionElapsed = options.earlyRequest && Number.isFinite(options.requestTime)
@@ -7721,6 +7786,14 @@ function planComputerSteal(now = gameNow(), options = {}) {
   if (gamePhase !== "playing" || isPlayerRunning()) return false;
   if (stealState.active || stealState.earlyRequest) return false;
   if (!computerStealTuning.attemptWithTwoOuts && count.outs >= 2) return false;
+  if(cpuAI?.cpu(battingTeam)&&cpuAI.order&&!(typeof scenarioTest!=="undefined"&&scenarioTest.active)){
+    // Commission the play at prepare(), then wait for the visible windup.
+    if(options.beforeMotion)return false;
+    const plan=cpuAI.order();
+    if(!plan?.target||plan.kind==="safetySqueeze"||!pitcherReady||!getStealCandidate(plan.target))return false;
+    computerStealPlan={targetBase:plan.target,startDelaySeconds:plan.delay,kind:plan.kind};
+    return true;
+  }
   const candidate = getStealCandidate("second") || getStealCandidate("third");
   if (!candidate) return false;
   // 準備完了時は通常の仕掛け率の8%だけ、投球前スタートを試みる。
@@ -7751,10 +7824,24 @@ function updateComputerSteal(now = gameNow()) {
     if (!isPitching && !pendingPitch) return false;
     if (getPitchMotionElapsedSeconds(now) < computerStealPlan.startDelaySeconds) return false;
   }
+  const order=computerStealPlan.kind;
   const candidate = getStealCandidate(computerStealPlan.targetBase);
   computerStealPlan = null;
   if (!candidate) return false;
-  return beginStealAttempt(candidate, now, { earlyRequest: early });
+  if(!beginStealAttempt(candidate,now,{earlyRequest:early}))return false;
+  if(order){
+    cpuAI.noteSteal();
+    stealState.order=order;
+    if(order==="double"){
+      if(candidate.startBase==="second"&&bases.first)startPartnerSteal(stealState,"first","second",0);
+      if(candidate.startBase==="first"&&bases.third){
+        stealState.waitForThrow=true;
+        stealState.readDelay=.115+Math.random()*.10;
+      }
+    }
+    cpuAI.relayLog({kind:order,from:candidate.startBase,to:candidate.targetBase,at:stealState.motionElapsedSeconds,reason:cpuAI.order().reason});
+  }
+  return true;
 }
 
 function startEarlyRequestedSteal(now = gameNow()) {
@@ -7784,6 +7871,104 @@ function getStealCandidate(targetBase) {
   return null;
 }
 
+// Paired attempts use the same clock, speed and tag allowance as a single steal.
+// Never vacate a base until the pitch and the final out have been adjudicated.
+function startPartnerSteal(s,from,to,offset){
+  const who=bases[from];
+  if(!who||s.partner)return;
+  const route=[{...defenseField.bases[from]},{...defenseField.bases[to]}];
+  const duration=getRunnerRouteDistance(route)/getStealRunnerSpeed(who);
+  s.partner={runner:{...who,...route[0]},startBase:from,targetBase:to,route,offset,arrivalTime:offset+duration};
+  cpuAI?.relayLog?.({kind:"double",from,to,offset,run:who.run,arrival:s.partner.arrivalTime,
+    reason:from==="third"?"二塁への送球を確認して本塁へ":"先行走者が三塁へ出発"});
+}
+function stealAt(s,base){
+  return s.targetBase===base?s:s.partner?.targetBase===base?s.partner:null;
+}
+function canReturnStealHome(){
+  const s=stealState;
+  return s.active&&!s.resolved&&!s.decision&&s.throw?.targetBase==="second"&&s.partner?.targetBase==="home"
+    &&isManualStealCatcherThrowControl();
+}
+function requestStealReturn(now=gameNow()){
+  if(!canReturnStealHome())return false;
+  const s=stealState;
+  if((now-s.startTime)/1000<s.throw.startTime)return false;
+  s.returnCalled=true;
+  message="本塁へ返球";
+  return true;
+}
+function stealRelay(s,t,cut){
+  const initial=s.throw;
+  const role=cut?"P":"2B",f=getDefensiveLineup(fieldingTeam()).find(p=>p.role===role);
+  const from=cut?s.cutPoint:initial.to,to={...defenseField.bases.home};
+  const profile=getThrowProfile(f,Math.hypot(from.x-to.x,from.y-to.y),{from,targetBase:"home"});
+  const startTime=t+stealTuning.catcherReleaseDelaySeconds,endTime=startTime+profile.throwTime;
+  s.throw={from,to,role,startTime,endTime,throwTime:profile.throwTime,tagTime:Math.max(endTime+.12,s.partner.arrivalTime),
+    targetBase:"home",safe:s.partner.arrivalTime<=endTime+.12,relayHome:true,manual:initial.manual};
+  message=cut?"投手がカットして本塁へ":"二塁から本塁へ";
+  cpuAI?.relayLog?.({kind:"returnHome",role,from,t,endTime,reason:message});
+}
+function updatePartnerSteal(s,t){
+  const toss=s.throw;
+  // First and third: the runner sees only a released ball travelling to second.
+  if(s.waitForThrow&&toss?.targetBase==="second"&&t>=toss.startTime+s.readDelay){
+    s.waitForThrow=false;
+    if(bases.third){
+      const runner=bases.third;
+      const route=[defenseField.bases.third,defenseField.bases.home];
+      const arrival=getRunnerRouteDistance(route)/getStealRunnerSpeed(runner);
+      const receiver=getDefensiveLineup(fieldingTeam()).find(p=>p.role==="2B");
+      const distance=getRunnerRouteDistance([defenseField.bases.second,defenseField.bases.home]);
+      const estimate=getThrowProfile(receiver,distance,{from:defenseField.bases.second,targetBase:"home"});
+      // Estimate the return via second, without reading the defender's next input.
+      const observed=Math.min(1,(t-toss.startTime)/toss.throwTime)*distance;
+      const remaining=(distance-observed)/Math.max(1,observed/(t-toss.startTime));
+      // Estimate the wait for a tag from our team-mate's visible position.
+      const tag=Math.hypot(s.runner.x-toss.to.x,s.runner.y-toss.to.y)/getStealRunnerSpeed(s.runner);
+      const eta=Math.max(remaining+.12,tag)+stealTuning.catcherReleaseDelaySeconds+estimate.throwTime+.12;
+      const go=arrival-eta<(count.outs===1?.38:.25);
+      cpuAI?.relayLog?.({kind:"readThrow",t,observed,arrival,eta,go,reason:go?"二塁経由なら本塁が狙える":"本塁返球に間に合わない"});
+      if(go){
+        startPartnerSteal(s,"third","home",t);
+        const p=getDefensiveLineup(fieldingTeam()).find(f=>f.role==="P");
+        const fraction=clamp((toss.from.y-p.y)/(toss.from.y-toss.to.y),0,1);
+        s.cutPoint={x:toss.from.x+(toss.to.x-toss.from.x)*fraction,y:p.y};
+        s.cutAt=toss.startTime+toss.throwTime*fraction;
+        s.guardAt=t+.18+Math.random()*.22;
+        message=toss.manual?"本塁突入！ 2 ／ ↓＋A で本塁返球":"三塁走者が本塁へ！";
+        showEffect("重盗！","#ffe23a");
+      }
+    }
+  }
+  const other=s.partner;
+  if(!other)return;
+  const progress=clamp((t-other.offset)/(other.arrivalTime-other.offset),0,1);
+  Object.assign(other.runner,getRunnerRoutePoint(other.route,progress),{arrived:progress>=1});
+  if(other.targetBase!=="home"||toss?.targetBase!=="second")return;
+  if(!toss.manual&&t>=s.guardAt&&!s.readRunner){
+    s.readRunner=true;
+    const cutChance=count.outs>=2?.35:scores[battingTeam]>=scores[fieldingTeam()]-1?.73:.48;
+    s.returnCalled=Math.random()<cutChance;
+    cpuAI?.relayLog?.({kind:"cut",cutChance,cut:s.returnCalled,reason:"本塁に動いた走者と点差を確認"});
+  }
+  if(!s.passedCut&&t>=s.cutAt){
+    s.passedCut=true;
+    if(s.returnCalled){stealRelay(s,t,true);return}
+  }
+  if(t>=toss.endTime){
+    // On a late command release at once, or finish the tag first. An automatic
+    // fielder who chose not to cut must finish the play at second.
+    if(t>=toss.tagTime)s.secondOut=!toss.safe;
+    if(s.returnCalled||(!toss.manual&&t>=toss.tagTime))stealRelay(s,t,false);
+  }
+}
+function stealLead(s,elapsed){
+  const progress=clamp((elapsed-(s.offset||0))/(s.arrivalTime-(s.offset||0)),0,1);
+  return {active:true,startBase:s.startBase,targetBase:s.targetBase,runnerId:s.runner?.id||s.runner?.name||null,
+    elapsedSeconds:elapsed-(s.offset||0),progress,leadDistance:getRunnerRouteDistance(s.route)*progress,
+    point:getRunnerRoutePoint(s.route,progress)};
+}
 function updateStealState(now = gameNow()) {
   if (!stealState.active || stealState.resolved) return;
   if (stealState.decision) {
@@ -7814,23 +7999,35 @@ function updateStealState(now = gameNow()) {
     if (isManualStealCatcherThrowControl()) {
       prepareManualStealCatcherThrow(elapsedSeconds);
     } else {
-      handleStealDefenseThrow(stealState.targetBase, now);
+      const trailing=stealState.partner;
+      const chooseTrailing=trailing?.targetBase==="second"&&trailing.arrivalTime>stealState.arrivalTime+.18;
+      handleStealDefenseThrow(chooseTrailing?"second":stealState.targetBase,now);
     }
   }
 
+  updatePartnerSteal(stealState,elapsedSeconds);
   const throwState = stealState.throw;
   if (throwState) {
     throwState.active = elapsedSeconds >= throwState.startTime && elapsedSeconds <= throwState.endTime;
     matchEvents?.throwing(throwState, elapsedSeconds);
     if (!throwState.completed && elapsedSeconds >= (throwState.tagTime ?? throwState.endTime)) {
       throwState.completed = true;
-      if (throwState.targetBase === stealState.targetBase) {
+      if(!stealState.partner&&throwState.targetBase===stealState.targetBase){
         matchEvents?.cue("catch");
         matchEvents?.cross(throwState.endTime, stealState.arrivalTime, stealState.targetBase, !throwState.safe);
         resolveSteal(!throwState.safe);
         return;
       }
     }
+  }
+  if(stealState.partner){
+    if(stealState.runner.arrived&&stealState.partner.runner.arrived&&(!throwState||throwState.completed)){
+      const target=stealAt(stealState,throwState?.targetBase);
+      const out=!!(target&&!throwState.safe||stealState.secondOut);
+      if(target)matchEvents?.cross(throwState.endTime,target.arrivalTime,throwState.targetBase,!throwState.safe);
+      resolveSteal(out);
+    }
+    return;
   }
   // 帰塁先と違う塁へ送球した場合も、送球と走塁が終わればプレーを閉じる。
   // 完了済み送球を残したままだと、次の投球が永久に禁止される。
@@ -7914,6 +8111,8 @@ function handleStealDefenseThrow(targetBase, now = gameNow(), options = {}) {
   const swingMissDelay = stealState.swingMissDelaySeconds ?? 0;
   const startTime = elapsedSeconds + (stealTuning.catcherReleaseDelaySeconds ?? 0.3) + swingMissDelay;
   const endTime = startTime + throwTime;
+  const receiver=stealAt(stealState,targetBase);
+  cpuAI?.exchange?.(startTime-elapsedSeconds+Math.max(0,elapsedSeconds-(stealState.catcherThrowReadyTime??elapsedSeconds)));
   const arcMultiplier = options.throwArcMultiplier ?? 1;
   stealState.throw = {
     active: false,
@@ -7922,14 +8121,14 @@ function handleStealDefenseThrow(targetBase, now = gameNow(), options = {}) {
     targetBase,
     startTime,
     endTime,
-    tagTime: Math.max(endTime + 0.12, stealState.arrivalTime),
+    tagTime: Math.max(endTime + 0.12, receiver?.arrivalTime??stealState.arrivalTime),
     throwTime,
     arcMultiplier,
     throwSpeedScale,
     manual: Boolean(options.manual),
     timingRank,
     throwTimingLabel: options.throwTimingLabel || "",
-    safe: targetBase !== stealState.targetBase || stealState.arrivalTime <= endTime + 0.12,
+    safe: !receiver || receiver.arrivalTime <= endTime + 0.12,
     completed: false,
     baseLabel: getBaseLabel(targetBase)
   };
@@ -7945,6 +8144,10 @@ function getStealThrowBallColor(throwState) {
   return "#fff2a8";
 }
 
+function stealAttemptOut(s,attempt){
+  return !!((attempt.targetBase==="second"&&s.secondOut)||
+    (s.throw?.targetBase===attempt.targetBase&&!s.throw.safe));
+}
 function resolveSteal(isOut, commit = false) {
   if (!stealState.active || stealState.resolved) return;
   if (!commit) {
@@ -7970,54 +8173,55 @@ function resolveSteal(isOut, commit = false) {
       return;
     }
   }
-  const beforeSteal = gameRecords?.state();
-  stealState.resolved = true;
-  const runner = stealState.runner;
-  if (isOut) {
-    bases[stealState.startBase] = null;
-    count.outs += 1;
-    recordLastOutBatter(battingTeam, runner);
-    recordCurrentPitcherOuts(1);
-    message = `${getBaseLabel(stealState.targetBase)}盗塁アウト`;
-    showEffect("盗塁アウト", "#ffcf70");
-  } else if (stealState.targetBase === "home") {
-    applyRunnerResults(baseNames.filter(base => bases[base]).map(base =>
-      createRunnerResult(bases[base], base, base === stealState.startBase ? "home" : base)));
-    message = "ホームスティール成功";
-    showEffect(message, "#fff2a8");
-  } else {
-    bases[stealState.startBase] = null;
-    bases[stealState.targetBase] = makeBaseRunner(runner);
-    message = `${getBaseLabel(stealState.targetBase)}${stealState.returning ? "帰塁セーフ" : "盗塁成功"}`;
-    showEffect(stealState.returning ? "帰塁セーフ" : "盗塁成功", "#fff2a8");
+  const s=stealState;
+  const shouldCheckCount = s.pitchResultPending || isOut || s.secondOut;
+  s.resolved=true;
+  const attempts=[s];
+  if(s.partner)attempts.push(s.partner);
+  // Lead runner clears second before the trailing runner is placed. On a
+  // first-and-third play the tag at second precedes any return throw home.
+  for(const attempt of attempts){
+    if(count.outs>=3||pendingGameEnd||gamePhase==="gameover"||battingTeam!==stealBattingTeam)break;
+    const {runner,startBase,targetBase,returning}=attempt;
+    const out=attempts.length===1?isOut:stealAttemptOut(s,attempt);
+    const before=gameRecords?.state();
+    const prior=attempt===s&&!pendingThirdStrike?mvpBeforeState:captureMvpGameState();
+    if(out){
+      bases[startBase]=null;
+      count.outs++;
+      recordLastOutBatter(battingTeam,runner);
+      recordCurrentPitcherOuts(1);
+      message=getBaseLabel(targetBase)+"盗塁アウト";
+      showEffect("盗塁アウト","#ffcf70");
+    }else if(targetBase==="home"){
+      applyRunnerResults(baseNames.filter(base=>bases[base]).map(base=>
+        createRunnerResult(bases[base],base,base===startBase?"home":base)));
+      message="ホームスティール成功";
+      showEffect(message,"#fff2a8");
+    }else{
+      bases[startBase]=null;
+      bases[targetBase]=makeBaseRunner(runner);
+      message=getBaseLabel(targetBase)+(returning?"帰塁セーフ":"盗塁成功");
+      showEffect(returning?"帰塁セーフ":"盗塁成功","#fff2a8");
+    }
+    if(!returning){
+      matchEvents?.record(out?"caught":"steal",{side:true,runner});
+      recordMvpStealResult(runner,out,prior);
+    }
+    gameRecords?.steal(before,runner,!!out,attempt,s.partner?"double":s.order==="double"?"steal":s.order);
   }
-  if (!stealState.returning) matchEvents?.record(isOut ? "caught" : "steal", {side:true, runner});
-  if (!stealState.returning) recordMvpStealResult(runner, isOut, mvpBeforeState);
-  gameRecords?.steal(beforeSteal, runner, isOut);
-  const shouldCheckCount = stealState.pitchResultPending || isOut;
   stealState = createStealState();
-  if (shouldCheckCount) {
+  if (shouldCheckCount&&!pendingGameEnd) {
     checkCountEnd();
     scheduleNextComputerPitchAfterJudgment();
   }
 }
-
 function getHitAndRunLeadState() {
   if (!stealState.active || stealState.resolved || !stealState.startBase || !stealState.targetBase) return null;
-  const elapsedSeconds = Math.max(0, (gameNow() - stealState.startTime) / 1000);
-  const progress = stealState.arrivalTime > 0 ? clamp(elapsedSeconds / stealState.arrivalTime, 0, 1) : 1;
-  const routeDistance = getRunnerRouteDistance(stealState.route);
-  const point = getRunnerRoutePoint(stealState.route, progress);
-  return {
-    active: true,
-    startBase: stealState.startBase,
-    targetBase: stealState.targetBase,
-    runnerId: stealState.runner?.id || stealState.runner?.name || null,
-    elapsedSeconds,
-    progress,
-    leadDistance: routeDistance * progress,
-    point
-  };
+  const elapsed=Math.max(0,(gameNow()-stealState.startTime)/1000);
+  const lead=stealLead(stealState,elapsed);
+  if(stealState.partner)lead.partner=stealLead(stealState.partner,elapsed);
+  return lead;
 }
 
 function isGamepadButtonDown(gamepad, index) {
@@ -8057,7 +8261,14 @@ function update(delta) {
   if (isComputerControlledGameMode() && !isPlayerPitching() && gamePhase === "playing"
       && !isPitching && !pendingPitch && !ball.active && Number.isFinite(autoPitchTimer) && now >= autoPitchTimer - 700) setPitcherReady();
   if (isComputerControlledGameMode() && !isPlayerPitching() && gamePhase === "playing" && !isInputLocked(now) && !isPitching && !pendingPitch && !ball.active && now > autoPitchTimer) {
-    const plan = computerPitchPlan || chooseComputerPitchPlan();
+    // A pinch hitter or switch hitter can change the public matchup while
+    // waiting for the pitch. Never reroll a plan just because a frame passed.
+    const match = computerPitchPlan?.decision?.matchup;
+    if (!computerPitchPlan || (match && (match.batterId !== activeBatter.id ||
+        match.pitcherId !== activePitcher.id || match.batter !== activeBatterSide))) {
+      computerPitchPlan = chooseComputerPitchPlan();
+    }
+    const plan = computerPitchPlan;
     startPitch(plan.type, plan);
   }
   releasePendingPitch();
@@ -8217,8 +8428,12 @@ function updateBall(delta) {
   ball.prevY = prevY;
   if (ball.inPitch) {
     const progress = getPitchProgress();
-    const heldBend = isPlayerPitching() ? getHeldBendDirection() : 0;
-    const heldSpeedChange = isPlayerPitching() ? getHeldSpeedChangeDirection() : 0;
+    const manual = isPlayerPitching();
+    const cpu = !manual && isPitching && !ball.crossedPlate && isComputerControlledGameMode()
+      && computerPitchPlan?.humanControls ? computerPitchPlan : null;
+    const held = segment => segment.start <= progress && progress < segment.end;
+    const heldBend = manual ? getHeldBendDirection() : cpu?.bendSegments.find(held)?.direction ?? 0;
+    const heldSpeedChange = manual ? getHeldSpeedChangeDirection() : cpu?.speedChangeSegments.find(held)?.direction ?? 0;
     if (heldBend !== 0) applyPitchBend(heldBend, frameScale, progress);
     if (heldSpeedChange !== 0) applyPitchSpeedChange(heldSpeedChange, frameScale);
     ball.x += ball.curvePower * Math.max(0, progress - 0.28) * 0.31 * frameScale;
@@ -8253,6 +8468,9 @@ function updateBall(delta) {
   }
   ball.spin += 0.18 * frameScale;
   if (ball.inPitch) {
+    if (prevY < field.plateY && ball.y >= field.plateY) {
+      ball.plateCrossingX = prevX + (ball.x - prevX) * (field.plateY - prevY) / (ball.y - prevY);
+    }
     gameRecords?.sample(prevX, prevY);
     markPlateTouch(prevX, prevY, ball.x, ball.y);
   }
@@ -8266,20 +8484,34 @@ function isPitchOutOfHorizontalBounds() {
   return ball.x + ball.radius < 0 || ball.x - ball.radius > canvas.width;
 }
 
+// Shared by the real controls and pre-pitch estimates. The latter pass only
+// a local motion state and an estimate of the pitcher's available stamina.
+function stepPitchBend(motion, player, direction, frameScale, progress) {
+  const rating = direction > 0 ? player.rightBreak : player.leftBreak;
+  const staminaMultiplier = getStaminaChangeMultiplier(player, staminaTuning.bendExhaustedMultiplier);
+  const ability = (0.55 + rating * 0.09) * (motion.pitchAbilityMultiplier ?? 1) * pitcherAbilityTuning.globalMultiplier * staminaMultiplier;
+  const bendStrength = (0.11 + Math.sin(progress * Math.PI) * 0.07) * ability;
+  motion.curvePower = clamp(motion.curvePower + direction * bendStrength * pitchBendEffect * frameScale, -4.25 * ability * pitchBendEffect, 4.25 * ability * pitchBendEffect);
+  motion.vx = clamp(motion.vx + direction * bendStrength * 0.55 * pitchBendEffect * frameScale, -6.1 * pitchBendEffect, 6.1 * pitchBendEffect);
+}
+
 function applyPitchBend(direction, frameScale = 1, progress = getPitchProgress()) {
   if (ball.staminaMistake) {
     message = "失投で変化しない";
     return;
   }
-  const rating = direction > 0 ? activePitcher.rightBreak : activePitcher.leftBreak;
-  const staminaMultiplier = getStaminaChangeMultiplier(activePitcher, staminaTuning.bendExhaustedMultiplier);
-  const ability = (0.55 + rating * 0.09) * (ball.pitchAbilityMultiplier ?? 1) * pitcherAbilityTuning.globalMultiplier * staminaMultiplier;
-  const bendStrength = (0.11 + Math.sin(progress * Math.PI) * 0.07) * ability;
+  stepPitchBend(ball, activePitcher, direction, frameScale, progress);
   consumePitchVariationStamina("horizontal");
-  ball.curvePower = clamp(ball.curvePower + direction * bendStrength * pitchBendEffect * frameScale, -4.25 * ability * pitchBendEffect, 4.25 * ability * pitchBendEffect);
-  ball.vx = clamp(ball.vx + direction * bendStrength * 0.55 * pitchBendEffect * frameScale, -6.1 * pitchBendEffect, 6.1 * pitchBendEffect);
   ball.spin += direction * 0.42 * frameScale;
   message = direction < 0 ? "左へ変化中" : "右へ変化中";
+}
+
+function nextPitchSpeedScale(player, scale, rating, direction, frameScale) {
+  const ratingEffect = Math.pow(Math.max(1, rating) / 10, 2);
+  const staminaMultiplier = getStaminaChangeMultiplier(player, staminaTuning.speedChangeExhaustedMultiplier);
+  const accelerateScale = direction > 0 ? pitcherAbilityTuning.accelerateSpeedChangeScale : 1;
+  const changeAmount = maxPitchSpeedChangeAmount * ratingEffect * staminaMultiplier * frameScale * accelerateScale;
+  return clamp(scale + direction * changeAmount, 1 - pitchSpeedChangeLimit, 1 + pitchSpeedChangeLimit);
 }
 
 function applyPitchSpeedChange(direction, frameScale = 1) {
@@ -8288,11 +8520,7 @@ function applyPitchSpeedChange(direction, frameScale = 1) {
     return;
   }
   const rating = (direction < 0 ? activePitcher.slowChange : activePitcher.fastChange) * (ball.pitchAbilityMultiplier ?? 1) * pitcherAbilityTuning.globalMultiplier;
-  const ratingEffect = Math.pow(Math.max(1, rating) / 10, 2);
-  const staminaMultiplier = getStaminaChangeMultiplier(activePitcher, staminaTuning.speedChangeExhaustedMultiplier);
-  const accelerateScale = direction > 0 ? pitcherAbilityTuning.accelerateSpeedChangeScale : 1;
-  const changeAmount = maxPitchSpeedChangeAmount * ratingEffect * staminaMultiplier * frameScale * accelerateScale;
-  const nextScale = clamp(ball.speedScale + direction * changeAmount, 1 - pitchSpeedChangeLimit, 1 + pitchSpeedChangeLimit);
+  const nextScale = nextPitchSpeedScale(activePitcher, ball.speedScale, rating, direction, frameScale);
   if (nextScale === ball.speedScale) return;
 
   consumePitchVariationStamina("vertical");
@@ -10364,6 +10592,7 @@ function finishPitch(label, kind, power = 0, timeDiff = 0, hitDirection = null, 
   gameRecords?.pitch(kind, label);
   matchEvents?.pitch(kind, label);
   cpuAI?.finish(kind, timeDiff, hitDirection);
+  gameRecords?.pitchPlan?.(cpuAI?.lastPitch?.());
   if (isPitching && ["strike", "ball", "hbp"].includes(kind)) ball.crossedPlate = true;
   isPitching = false;
   ball.inPitch = false;
@@ -10738,7 +10967,7 @@ function createDefenseBaseRunnerAnimations(outcome, battedBall, throwState = nul
       throwState,
       fielder,
       fieldingTarget,
-      hitAndRunState,
+      hitAndRunState?.partner?.startBase===baseName?hitAndRunState.partner:hitAndRunState,
       maxAdvanceIndex
     );
     if (!runner) return;
@@ -10755,6 +10984,7 @@ function createDefenseBaseRunnerAnimations(outcome, battedBall, throwState = nul
 // すでに走った分・踏んだ塁・手動の指示が消え、生還済みの走者まで開始塁に戻ってしまう。
 // 走り出している走者はそのまま生かし、まだ塁で止まっている走者だけ新しい判断に差し替える。
 function refreshDefenseBaseRunnerAnimations(outcome, battedBall, throwState = null, fielder = null, fieldingTarget = null, hitAndRunState = null) {
+  if (defenseState.cpuRead) return defenseState.baseRunners;
   const rebuilt = createDefenseBaseRunnerAnimations(outcome, battedBall, throwState, fielder, fieldingTarget, hitAndRunState);
   const live = new Map(
     (defenseState.baseRunners || [])
@@ -10802,7 +11032,10 @@ function createDefenseBaseRunner(baseName, runnerInfo, outcome, battedBall, thro
     ? "double"
     : manualBaserunning && automaticAdvanceType && !tagUp && !groundOutAdvance ? "single" : automaticAdvanceType;
   const extraAdvance = manualBaserunning ? 0 : getExtraRunnerAdvance(startBase, advanceType, runnerInfo, battedBall, outcome, fielder, fieldingTarget);
-  const requestedBase = advanceType
+  const waitOnGrounder = outcome?.cpuRead && count.outs < 2 && battedBall.isGrounder
+    && startBase > 1 && (!bases.first || (startBase === 3 && !bases.second))
+    && !isHitAndRunRunnerForBase(baseName, runnerInfo, hitAndRunState);
+  const requestedBase = advanceType && !waitOnGrounder
     ? Math.min(4, startBase + getBaseAdvanceSteps(advanceType) + (advanceType === "tagup" ? 0 : extraAdvance))
     : startBase;
   const squeezeAdvance = baseName === "third" && hitAndRunState?.targetBase === "home"
@@ -11460,9 +11693,9 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   outcome = createThrowPlayForFieldedHit(chosenFielder, battedBall, outcome, fieldingTarget, runner);
   // Base runners read a ground ball, a line drive or a hanging fly. Shared
   // physics retains its catch forecast but the CPU doesn't receive it.
-  const read = cpuAI?.cpu(battingTeam) && !battedBall.fenceOver && !battedBall.groundRuleDouble;
-  const hold = count.outs < 2 && !battedBall.isGrounder && !battedBall.isLiner;
-  const initialRead = read ? {kind:hold?"out":"single",caught:false} : outcome;
+  const read = cpuAI?.cpu(battingTeam) && !isManualBaserunningControl() && !battedBall.fenceOver && !battedBall.groundRuleDouble;
+  const hold = count.outs < 2 && !battedBall.isGrounder;
+  const initialRead = read ? {kind:hold?"out":"single",caught:false,cpuRead:true} : outcome;
   const baseRunners = createDefenseBaseRunnerAnimations(initialRead, battedBall, null, chosenFielder, fieldingTarget, hitAndRunState);
   if (read && hold) for (const r of baseRunners) r.readingFly = true;
   demoteBatterRunnerTargetIfBaseTaken(runner, baseRunners, battedBall);
@@ -11529,6 +11762,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     homeRunFireworks: createHomeRunFireworks(battedBall),
     resolved: false
   };
+  if (read) cpuAI.startRunners();
   if (battedBall.isGrounder && !battedBall.isBunt && !battedBall.wallHit && !battedBall.fenceOver) {
     defenseState.grounderFirstBounce = getDefenseBallPoint(0, 0, battedBall.ballTime);
   }
@@ -11928,7 +12162,7 @@ function createBatterRunner(batterInfo) {
 function getBatterRunnerTargetBase(outcome, battedBall = null, fieldingTarget = null, fielder = null, runner = null) {
   if (battedBall?.fenceOver || outcome?.scoreType === "homer") return "home";
   if (battedBall?.groundRuleDouble) return "second";
-  if (cpuAI?.cpu(battingTeam) && battedBall !== defenseState.battedBall) return "first";
+  if (cpuAI?.cpu(battingTeam) && (battedBall !== defenseState.battedBall || defenseState.cpuRead)) return runner?.targetBase || "first";
   if (outcome?.targetBase) return outcome.targetBase;
   if (shouldCpuBatterRunnerTrySecond(outcome, battedBall, fieldingTarget, fielder, runner)) return "second";
   // 手動走塁では、この先の進塁と帰塁をプレイヤーが指示する。
@@ -12129,6 +12363,20 @@ function getAutomaticForceThrowTargetBase(outcome, battedBall, runner, options =
     });
   if (!evaluations.length) return null;
 
+  // If the only runner is already rounding first and a throw there has
+  // no chance, back up second. React to his actual progress after pickup.
+  const cutoff = cpuAI?.cpu(fieldingTeam()) && !options.baseRunners?.length
+    && runner?.targetBase === "first" && options.fielder && outfielderRoles.includes(options.fielder.role)
+    && evaluations.every(e => e.margin < -.65)
+    && (runner.arrived || Math.hypot(runner.x-defenseField.bases.first.x,
+      runner.y-defenseField.bases.first.y) < runner.speed*.9);
+  if (cutoff) {
+    const runnerArrival = Math.max(outcome.fieldingTime, runner.arrivalTime)
+      + getRunnerRouteDistance(createBaseRunnerRoute(1, 2)) / runner.speed;
+    const throwArrival = estimateAutoThrowArrivalToBase("second", outcome, options);
+    return cpuAI.throwing([{ targetBase: "second", runnerArrival, throwArrival,
+      margin: runnerArrival - throwArrival, reason: "一塁への送球を見送り二塁を警戒" }]);
+  }
   const pick = cpuAI?.throwing(evaluations);
   if (pick) return pick;
   const reachable = evaluations.find((entry) => entry.margin >= getCpuLeadForceThrowRequiredMargin(entry.targetBase));
@@ -15572,7 +15820,16 @@ function updateFlyReturnRequirements(elapsed) {
       else {
         runner.scored = false;
         message = "フライ捕球：ボタン0で全走者帰塁、塁指定＋1で個別帰塁";
-        if (!isPlayerRunning()) setDefenseBaseRunnerReturnDestination(runner, baseIndexByName[runner.startBase], elapsed);
+        if (!isPlayerRunning()) {
+          const brake = defenseState.cpuRead ? cpuAI.runnerDelay() * .74 : 0;
+          setDefenseBaseRunnerReturnDestination(runner, baseIndexByName[runner.startBase], elapsed + brake);
+          if (defenseState.cpuRead) {
+            runner.running = runner.returning = true;
+            runner.manualTargetBase = null;
+            runner.turnUntil = elapsed + brake + .18;
+          }
+        }
+        if (count.outs < 2 && cpuAI?.cpu(fieldingTeam())) queueObservedRunnerChange(elapsed);
       }
     }
     if (runner.flyReturnRequired && runner.arrived && runner.targetBase === runner.startBase) {
@@ -15582,12 +15839,13 @@ function updateFlyReturnRequirements(elapsed) {
       runner.tagUp = false;
     }
   }
-  if (hasPendingFlyReturns()) retargetCpuDefenseThrowToAdvancingRunner(elapsed);
+  if (hasPendingFlyReturns() && !cpuAI?.cpu(fieldingTeam())) retargetCpuDefenseThrowToAdvancingRunner(elapsed);
 }
 
 // Re-evaluate from observed positions every 180 ms. No access to the
 // precomputed out/hit result, catch time, error roll or stopping point.
 function releaseRunnersAfterLanding(t) {
+  if (defenseState.cpuRead) return;
   const p=defenseState,hit=p.battedBall;
   if(!p.baseRunners?.some(r=>r.readingFly)||!hit||p.unifiedCircleCatchComplete||
       t<getBattedBallFirstLandingTime(hit)+.075)return;
@@ -15606,6 +15864,7 @@ function releaseRunnersAfterLanding(t) {
 }
 
 function readExtraBaseChance(t) {
+  if (defenseState.cpuRead || (defenseState.pickoff && cpuAI?.cpu(battingTeam))) return cpuAI.running(t);
   const play=defenseState, hit=play.battedBall;
   if (!hit || play.pickoff || play.foulPlay || isAnyPracticeMode() || !isCpuAutoBaserunningActive()
       || hit.fenceOver || hit.groundRuleDouble || hit.isBunt || t < 1.3 || t < (play.nextReadAt||0)) return;
@@ -15722,7 +15981,7 @@ function updateDefensePlay(now) {
     retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds);
   }
   for (const [runner, beforeBase] of arrivalsBefore) {
-    if (!runner.isOut && !isBatterRunnerOutOnCatch(runner)
+    if (!runner.isOut && !runner.readingFly && !runner.checkLead && !isBatterRunnerOutOnCatch(runner)
       && (runner.currentBase !== beforeBase.base || (runner.arrived && !beforeBase.arrived))) {
       matchEvents?.runner(runner, elapsedSeconds);
       addDefenseVisualEvent("ベース到達", getDefenseBasePointByName(runner.currentBase), "#ffcc80", 650);
@@ -16057,6 +16316,7 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
     ? { ...entry, currentX: fieldingPoint.x, currentY: fieldingPoint.y, fieldingPoint }
     : entry);
   defenseState.baseRunners = refreshDefenseBaseRunnerAnimations(outcome, battedBall, null, chosenFielder, fieldingPoint);
+  if (defenseState.cpuRead) cpuAI.onCatch(elapsedSeconds);
   demoteBatterRunnerTargetIfBaseTaken(defenseState.runner, defenseState.baseRunners);
   defenseState.forceTargets = createForceTargetsForPlay(battedBall, outcome);
   if (outcome.needsThrow) {
@@ -16755,7 +17015,7 @@ function shouldResolveDefensePlayNow(elapsedSeconds) {
 
 function queueObservedRunnerChange(t) {
   if (!cpuAI?.cpu(fieldingTeam())) return retargetCpuDefenseThrowToAdvancingRunner(t);
-  defenseState.observeRunnerAt ??= t + .17;
+  defenseState.observeRunnerAt ??= t + cpuAI.throwDelay();
 }
 
 function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
@@ -16816,7 +17076,8 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
   const nextThrow = createThrowState(thrower, from, throwOutcome, threatenedRunner, {
     targetBase: throwTargetBase,
     immediate: true,
-    startTime: Math.max(elapsedSeconds, throwOutcome.fieldingTime ?? 0),
+    startTime: Math.max(elapsedSeconds, (throwOutcome.fieldingTime ?? 0)
+      + (!isRelay && cpuAI?.cpu(fieldingTeam()) ? getAutoThrowSetSeconds(thrower) : 0)),
     minStartTime: Math.max(elapsedSeconds, throwOutcome.fieldingTime ?? 0),
     baseRunners: defenseState.baseRunners
   });
@@ -17892,7 +18153,12 @@ function getBatterFinalHitRecordType(baseHitType = "single") {
   if (defenseState.battedBall?.fenceOver || defenseState.outcome?.scoreType === "homer") return "homer";
   if (defenseState.battedBall?.groundRuleDouble) return "double";
   if (!defenseState.runner) return normalizedBase;
-  const batterTarget = getSettledRunnerBase(defenseState.runner);
+  // A base taken only because a throw went elsewhere is a separate
+  // advance. Resolve the live bases independently of hit credit.
+  const settled = getSettledRunnerBase(defenseState.runner);
+  const beforeThrow = defenseState.runner.cpuExtraFrom;
+  const batterTarget = beforeThrow && getBatterRunnerTargetIndex(settled) > getBatterRunnerTargetIndex(beforeThrow)
+    ? beforeThrow : settled;
   return batterTarget === "home"
     ? "homer"
     : batterTarget === "third"
@@ -19119,7 +19385,7 @@ function drawPauseMenu() {
   ctx.fillText(`${teamLabel(pauseMenuState.team)} Pause`, x + 28, y + 42);
   ctx.font = "14px sans-serif";
   ctx.fillStyle = "#4b5563";
-  ctx.fillText("Left stick: select   Button1: OK   Button2/12: back", x + 28, y + 66);
+  ctx.fillText("左スティックで選択　ボタン2 決定　ボタン1 戻る", x + 28, y + 66);
   let listTop = y + 92;
   if (replacementContext) {
     ctx.fillStyle = "#dbeafe";
@@ -23267,6 +23533,7 @@ function drawStealPlay() {
   if (start && end) drawLine(start.x, start.y, end.x, end.y);
   ctx.setLineDash([]);
   fieldScene?.stealPitch(stealState.runner, elapsedSeconds);
+  if(stealState.partner)fieldScene?.stealPitch(stealState.partner.runner,elapsedSeconds,stealState.partner);
 
   if (stealState.throw) {
     const throwState = stealState.throw;
@@ -25455,7 +25722,8 @@ function suspendMatch() {
   const overlay = byId("suspendedMatch");
   if (overlay) overlay.hidden = false;
   matchView?.syncPause();
-  byId("resumeMatchButton")?.focus?.({ preventScroll: true });
+  if (matchReport?.focusPause && readGamepads().length) matchReport.focusPause();
+  else byId("resumeMatchButton")?.focus?.({ preventScroll: true });
 }
 
 function resumeMatch() {
@@ -25599,6 +25867,7 @@ window.addEventListener("keydown", (event) => {
   if (!event.repeat && gamePhase === "defense" && event.key === "8") handleDefenseThrowCommand("second");
   if (!event.repeat && gamePhase === "defense" && event.key === "4") handleDefenseThrowCommand("third");
   if (!event.repeat && gamePhase === "defense" && event.key === "2") handleDefenseThrowCommand("home");
+  if(gamePhase==="playing"&&!event.repeat&&event.key==="2"&&requestStealReturn())return;
   if (gamePhase === "playing" && canManualStealCatcherThrow() && ["6", "8", "4"].includes(event.key)) {
     if (!event.repeat) handleManualStealCatcherThrow({ "6":"first", "8":"second", "4":"third" }[event.key]);
     return;

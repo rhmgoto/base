@@ -37,7 +37,7 @@
 #matchReport .career button:disabled {cursor: default; opacity: .5}
 #matchReport .career button:not(:disabled):hover {filter: brightness(1.08); outline: 2px solid #1b80dd; outline-offset: -1px}
 #matchReport .career :is(button,select):focus-visible,
-#matchReport .career select.aim {outline: 3px solid #ffac00; outline-offset: -2px}
+#matchReport .career :is(select,button).aim {outline: 3px solid #ffac00; outline-offset: -2px}
 #matchReport .career-tabs {
   display: flex;
   background: #00265c;
@@ -141,8 +141,8 @@
 #matchReport .career table tbody tr {background: #fff; cursor: pointer}
 #matchReport .career table tbody tr:nth-child(even) {background: #edf4ff}
 #matchReport .career table tbody tr:hover {background: #deeeff}
-#matchReport .career table tbody tr.chosen {background: #fff6c2}
-#matchReport .career table tbody tr.chosen td {box-shadow: inset 0 .12em #f2b000, inset 0 -.12em #f2b000}
+#matchReport .career:not(:has(.aim)) table tbody tr.chosen {background: #fff6c2}
+#matchReport .career:not(:has(.aim)) table tbody tr.chosen td {box-shadow: inset 0 .12em #f2b000, inset 0 -.12em #f2b000}
 #matchReport .career table thead {
   position: sticky;
   top: 0;
@@ -184,7 +184,7 @@
   padding: 0;
 }
 #matchReport .career table td.index {color: #1253ac}
-#matchReport .career table .chosen td.index {background: #ffd733; color: #082459}
+#matchReport .career:not(:has(.aim)) table .chosen td.index {background: #ffd733; color: #082459}
 #matchReport .career table tr :is(th,td):nth-child(2) {
   position: sticky;
   left: 2.65em;
@@ -226,7 +226,7 @@
 }
 #matchReport .career-message {margin-right: auto; white-space: normal; text-align: left}
 #matchReport .career-message.error {color: #ffdd71}
-#matchReport .career .career-bottom [data-do=backup] {background: linear-gradient(#ffeb56,#ffcd17); border-color: #ffe579}
+#matchReport .career .career-bottom button.aim {background: linear-gradient(#ffeb56,#ffcd17); border-color: #ffe579}
 @media (max-height:520px) {
   #matchReport .career :is(.career-tools,.career-bottom) {padding-block: .32em}
   #matchReport .career .career-controls {display: none}

@@ -15,6 +15,21 @@ const StadiumAudio = (() => {
   } catch {}
   let state = 71311;
   const rng = () => (state = (Math.imul(1664525,state)+1013904223)>>>0)/4294967296;
+  // file: pages and sandboxed frames can play their media, but routing
+  // an opaque media element through Web Audio permanently silences it.
+  const localFiles = typeof window!=="undefined" &&
+    (window.location?.protocol==="file:" || window.origin==="null");
+  let clipPack;
+  function localClips(){
+    if(!clipPack)clipPack=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src="audio/local-effects.js";
+      script.onload=()=>{resolve(window.stadiumClips);delete window.stadiumClips;script.remove()};
+      script.onerror=()=>{script.remove();reject(Error("local effects"))};
+      document.head.append(script);
+    });
+    return clipPack;
+  }
   const bus = {}, samples = {}, active = new Set(), recent = new Map(), history = [];
   const meter = {max:0, missed:0, failed:[], stolen:0};
   const calls = ["strike","ball","out","safe","foul","playball","change","gameset"];
@@ -66,7 +81,7 @@ const StadiumAudio = (() => {
     launch:["花火の打ち上げ","special","rise",856,.52,.27,4],
     boom:["開花","special","boom",74,.86,.71,7],
     crackle:["しだれ・残響","special","rattle",1690,.755,.29,3],
-    walla:["スタンドのざわめき","ambience","walla",510,8.2,.46,1],
+    walla:["スタンドのざわめき","ambience","recording",0,4.779,.46,1],
     gasp:["どよめき","crowd","swell",648,1.31,.48,4],
     sigh:["ため息","crowd","swell",379,1.64,.39,4],
     clap:["拍手","crowd","clap",1360,1.92,.46,4],
@@ -81,7 +96,7 @@ const StadiumAudio = (() => {
   function build([,,kind,hz,seconds], variant=0) {
     const rate=32000, length=Math.ceil(rate*seconds);
     const b=ac.createBuffer(1,length,rate), x=b.getChannelData(0);
-    const f=hz*(1+(variant-1)*.035), crowd=kind==="walla"||kind==="swell";
+    const f=hz*(1+(variant-1)*.035), crowd=kind==="swell";
     let lo=0,body=0,high=0,sweep=0,peak=.001;
     for(let i=0;i<length;i++){
       const t=i/rate,p=t/seconds,z=TAU*f*t, n=rng()*2-1;
@@ -89,8 +104,8 @@ const StadiumAudio = (() => {
       const grit=high-body,air=body-lo;
       let y=0;
       if(crowd){
-        const env=kind==="walla"?.82+.14*Math.sin(3*t)+.04*Math.cos(8*t):Math.sin(Math.PI*p**(hz<450?.53:.88));
-        y=(air+.18*lo+.28*grit)*env;
+        const env=Math.sin(Math.PI*p**(hz<450?.53:.88));
+        y=(.29*air+.42*lo+.025*grit)*env;
       }else if(kind==="air"||kind==="rise"){
         sweep+=(.054+(.56-.31*p)*f/1410)*(n-sweep);
         y=(sweep-.48*lo+.11*grit)*Math.sin(Math.PI*p)**1.7;
@@ -129,7 +144,7 @@ const StadiumAudio = (() => {
       x[i]*=Math.min(1,i/(crowd?1500:13),(length-i)/(crowd?4500:157));
       peak=Math.max(peak,Math.abs(x[i]));
     }
-    for(let i=0;i<length;i++)x[i]*=(kind==="walla"?.41:.86)/peak;
+    for(let i=0;i<length;i++)x[i]*=.86/peak;
     return b;
   }
   function ramp(node,value,duration=.026) {
@@ -149,14 +164,58 @@ const StadiumAudio = (() => {
         ramp(b,v/100);
       }
     }
-    for(const track of Object.values(bgmTracks)) track.volume=duck?.connected?.has(track)?.83:prefs.master*prefs.music/10000;
+    musicVolume();
+  }
+  let directLevel=1,duckFrame=0;
+  function musicVolume(){
+    const volume=prefs.master*prefs.music/10000*directLevel;
+    for(const track of Object.values(bgmTracks)){
+      const next=duck?.connected?.has(track) ? .83 : volume;
+      if(track.volume!==next)track.volume=next;
+    }
+  }
+  // Match the music bus's temporary attenuation on native players as well.
+  function syncDirectMusic(){
+    duckFrame=0;
+    directLevel=clamp(duck.gain.value,0,1);
+    if(ac.currentTime>=duckUntil+.4)directLevel=1;
+    else if(ac.state==="running")duckFrame=requestAnimationFrame(syncDirectMusic);
+    musicVolume();
   }
   function muteEffects(){ if(!audioSettings.soundEffects) stop();mix(true); }
+  // Keep the different resonances for each contact, but give the main
+  // hits the recorded attack. Mix once, not a second playback per contact.
+  function addBatAttack(recording){
+    const source=recording.getChannelData(0),hz=recording.sampleRate;
+    for(const [id,amount] of [["normal",.74],["hard",.63],["perfect",.53]]){
+      for(const buffer of samples[id]){
+        const data=buffer.getChannelData(0);
+        for(let i=0;i<data.length;i++){
+          const t=i/buffer.sampleRate;
+          const fade=Math.min(1,i/15,(data.length-i)/430);
+          const attack=source[Math.floor((.074+t)*hz)]||0;
+          data[i]=data[i]*(1-amount)+attack*amount*fade;
+        }
+      }
+    }
+  }
   async function replace(id,path){
     try{
-      const r=await fetch(path);
-      if(!r.ok)throw Error("audio");
-      samples[id]=[await ac.decodeAudioData(await r.arrayBuffer())];
+      let bytes;
+      if(localFiles){
+        const encoded=(await localClips())[id];
+        if(!encoded)throw Error("missing local effect");
+        bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer;
+      }else{
+        const r=await fetch(path);
+        if(!r.ok)throw Error("audio");
+        bytes=await r.arrayBuffer();
+      }
+      samples[id]=[await ac.decodeAudioData(bytes)];
+      // Use the actual stands for distant ambience, not a continuous noise bed.
+      if(id==="cheer")samples.walla=samples.cheer;
+      if(id==="swing")samples.drive=samples.swing;
+      if(id==="oldHit")addBatAttack(samples.oldHit[0]);
     }catch{meter.failed.push(id)}
   }
   function prepare(){
@@ -173,11 +232,13 @@ const StadiumAudio = (() => {
       }
       stands=ac.createGain();stands.connect(bus.ambience);
       duck=ac.createGain();duck.connect(bus.music);duck.connected=new Set();
-      for(const track of Object.values(bgmTracks))try{
+      if(!localFiles)for(const track of Object.values(bgmTracks))try{
         ac.createMediaElementSource(track).connect(duck);duck.connected.add(track);
       }catch{}
       mix();
-      for(const [k,d] of Object.entries(bank))samples[k]=Array.from({length:d[4]>.5?1:3},(_,i)=>build(d,i));
+      for(const [k,d] of Object.entries(bank)){
+        if(d[2]!=="recording")samples[k]=Array.from({length:d[4]>.5?1:3},(_,i)=>build(d,i));
+      }
       for(const [id,src] of Object.entries({swing:"swing",oldHit:"hit",cheer:"cheer",firework:"firework"}))
         replace(id,sounds[src].src);
       for(const [k,path] of Object.entries(voices))if(calls.includes(k))replace("call_"+k,path);
@@ -191,7 +252,9 @@ const StadiumAudio = (() => {
     silent=on;
     if(!ac)return;
     if(on)ac.suspend().catch(()=>{});
-    else if(!document.hidden)ac.resume().catch(()=>{});
+    else if(!document.hidden)ac.resume().then(()=>{
+      if(localFiles&&!duckFrame&&directLevel!==1)syncDirectMusic();
+    }).catch(()=>{});
   }
   function lower(db,hold=.16){
     if(!duck)return;
@@ -200,6 +263,7 @@ const StadiumAudio = (() => {
     ramp(duck,v,.028);duckUntil=t+hold;
     duck.gain.setValueAtTime(v,duckUntil);
     duck.gain.linearRampToValueAtTime(1,duckUntil+.39);
+    if(localFiles&&!duckFrame)duckFrame=requestAnimationFrame(syncDirectMusic);
   }
   function retire(h){
     if(!active.delete(h))return;
@@ -210,6 +274,8 @@ const StadiumAudio = (() => {
     for(const h of active)retire(h);
     recent.clear();nextBed=0;duckUntil=0;
     if(duck)ramp(duck,1,.04);
+    if(duckFrame){cancelAnimationFrame(duckFrame);duckFrame=0}
+    if(directLevel!==1){directLevel=1;musicVolume()}
   }
   function play(id,opts={}){
     const d=bank[id], list=samples[id];
@@ -226,7 +292,7 @@ const StadiumAudio = (() => {
     }
     try{
       const s=ac.createBufferSource(),g=ac.createGain(),v=Math.floor(rng()*list.length);
-      s.buffer=list[v];s.playbackRate.value=(opts.rate??1)*(.975+.05*rng());
+      s.buffer=list[v];s.playbackRate.value=(opts.rate??(id==="drive"?1.12:1))*(.975+.05*rng());
       let chain=s;
       if(opts.filter){
         const f=ac.createBiquadFilter();f.frequency.value=opts.filter;chain=chain.connect(f);
@@ -255,28 +321,24 @@ const StadiumAudio = (() => {
       return h;
     }catch{meter.missed++}
   }
-  let nextNoise=0,lastMix=-1;
+  let lastMix=-1;
   function crowd(level,anticipation=0,hush=false){
-    if(!stands||silent||!audioSettings.soundEffects||gameClock.suspended||!prefs.master)return;
+    if(!samples.walla||!stands||silent||!audioSettings.soundEffects||gameClock.suspended||!prefs.master)return;
     const t=ac.currentTime;
     if(t-lastMix<.083)return;
     lastMix=t;
     if(!ambience||t>=nextBed){
-      const h=play("walla",{pan:rng()*.33-.17,rate:.88+rng()*.23,attack:.55,fade:1.2});
-      if(h){ambience=h;nextBed=t+h.s.buffer.duration/h.s.playbackRate.value-1.15}
+      const h=play("walla",{bus:"ambience",filter:1180,pan:rng()*.32-.16,
+        rate:.78+rng()*.15,attack:.85,fade:1.16,vol:.58});
+      if(h){ambience=h;nextBed=t+h.s.buffer.duration/h.s.playbackRate.value-1.05}
     }
-    if(ambience&&t<nextBed-.18)ramp(ambience.g,.16+.35*level,.15);
-    if(t>=nextNoise&&prefs.ambience){
-      // 別の長さ・速度で遠景の客席を重ねる。音量バスは環境音扱い。
-      const h=play("cheer",{bus:"ambience",gap:.18,rate:.69+rng()*.31,pan:rng()-.5,
-        offset:rng()*1.3,length:2.32,attack:.49,fade:.76,vol:.15,filter:1300});
-      if(h)nextNoise=t+1.68+.65*rng();
-    }
-    ramp(stands,clamp(.055+level*.15+anticipation*.43,0,.65)/.135,.21);
+    // Change the bus, not the source envelope. Editing a source gain during
+    // its tail used to erase its scheduled fade and cut it off abruptly.
+    ramp(stands,clamp(.42+.52*level+.53*anticipation,0,1.34),.21);
     ramp(bus.ambience,(hush?.29:1)*prefs.ambience/100,.13);
   }
   function reset(){
-    stop();nextNoise=0;lastMix=-1;
+    stop();lastMix=-1;
     if(bus.ambience)ramp(bus.ambience,prefs.soundEffects?prefs.ambience/100:0);
   }
   return {defaults,prefs,bank,calls,meter,history,mix,muteEffects,play,lower,crowd,unlock,reset,stop,pause,

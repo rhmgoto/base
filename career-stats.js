@@ -403,7 +403,7 @@ const CareerStats = (() => {
     root.className = "career";
     container.replaceChildren(root);
     let games=[], rows=[], columns=[], filters={}, choices=[], tab=0, player=null, filterIndex=-1, sortIndex=-1;
-    let status="", failed=false, loading=true;
+    let status="", failed=false, loading=true, footerIndex=-1;
     const states = defaults.map(sort=>({sort,dir:-1,selected:0,left:0,top:0}));
     const historyState = {sort:"date",dir:-1,selected:0,left:0,top:0};
     const state = () => player ? historyState : states[tab];
@@ -418,7 +418,7 @@ const CareerStats = (() => {
     function remember() {
       const el = table();
       if(el) Object.assign(state(),{left:el.scrollLeft,top:el.scrollTop});
-      filterIndex=sortIndex=-1;
+      filterIndex=sortIndex=footerIndex=-1;
       status="";
       failed=false;
     }
@@ -506,18 +506,20 @@ const CareerStats = (() => {
       const hint=ranking()?"選手を選ぶと出場試合を表示（所属・A/B別）":"行を選ぶと試合の詳細を表示";
       const nav=tabs.map((name,i)=>'<button type="button" data-tab="'+i+'" aria-pressed="'+(i===tab)+'">'+name+'</button>').join("");
       const title=player?'<button type="button" data-do="back">◀ 一覧</button><strong>'+badge(player.team)+esc(player.name)+' の出場試合</strong>':
-        options()+'<button type="button" data-do="clear">条件解除</button>';
+        options()+'<button type="button" data-do="clear" class="'+(filterIndex===choices.length?"aim":"")+'">条件解除</button>';
       const info=status||(preview?"プレビュー専用の記録":"保存先はこのブラウザーです。別の端末へはJSONで移せます。");
       root.innerHTML='<div class="career-tabs">'+nav+'</div>'+
         '<div class="career-tools">'+title+'<strong class="career-count">'+count+' 試合'+(ranking()?" ／ "+rows.length+" 人":"")+'</strong></div>'+
         '<div class="career-scroll">'+body()+'</div>'+
-        '<div class="career-controls"><span>'+hint+'</span><span>←→ 横移動　｜　見出しで項目の説明と並べ替え</span></div>'+
+        '<div class="career-controls"><span>'+hint+'</span><span>先頭で ↑ 見出し・並べ替え'+(player?"":"　もう一度 ↑ 絞り込み")+'</span></div>'+
         '<div class="career-bottom"><span class="career-message '+(failed?"error":"")+'" role="status">'+esc(info)+'</span>'+
         (preview?"":'<button type="button" data-do="backup" '+(!games.length?"disabled":"")+'>JSON保存</button>'+
           '<button type="button" data-do="restore">JSON読込</button><input type="file" accept="application/json,.json" aria-label="試合記録のJSON" hidden>')+
         '<button type="button" data-do="csv" '+(!rows.length?"disabled":"")+'>CSV出力</button></div>';
       table().scrollLeft=state().left;
       table().scrollTop=state().top;
+      root.querySelector('[data-tab][aria-pressed=true]')?.scrollIntoView?.({block:"nearest",inline:"nearest"});
+      root.querySelector(".career-tools .aim")?.scrollIntoView?.({block:"nearest",inline:"nearest"});
     }
     async function refresh() {
       try {
@@ -530,7 +532,7 @@ const CareerStats = (() => {
       draw();
     }
     function back() {
-      if(filterIndex>=0 || sortIndex>=0){remember();draw();return}
+      if(filterIndex>=0 || sortIndex>=0 || footerIndex>=0){remember();draw();return}
       if(!player) {active=null;return onClose()}
       remember();player=null;draw();
     }
@@ -580,6 +582,8 @@ const CareerStats = (() => {
       remember();filters[name]=next;resetRows();filterIndex=i;draw();
     }
     root.onclick=async event=>{
+      // Drawing a fresh table detaches the clicked button before the outer report sees it.
+      event.stopPropagation();
       const t=event.target.closest("button,tr[data-entry]");
       if(!t)return;
       const d=t.dataset;
@@ -607,24 +611,56 @@ const CareerStats = (() => {
         if(!failed)notify(result.added+"試合を復元しました。重複 "+result.skipped+"試合は変更していません。");
       } catch(err){notify("復元できませんでした。"+problem(err),true)}
     };
-    active=code=>{
+    function selectFooter(index){
+      const buttons=[...root.querySelectorAll(".career-bottom button:enabled")];
+      if(!buttons.length)return;
+      footerIndex=(index+buttons.length)%buttons.length;
+      buttons.forEach((button,i)=>button.classList.toggle("aim",i===footerIndex));
+      buttons[footerIndex].scrollIntoView({block:"nearest",inline:"nearest"});
+      notify("左右でファイル操作を選択　ボタン2 決定　ボタン1 一覧へ");
+    }
+    const filterHelp="左右で条件を選択　上下で値を変更　ボタン2 決定";
+    active=(code,pad)=>{
       if(code==="back") return back();
       if(code==="previous" || code==="next")return switchTab(tab+(code==="previous"?-1:1));
       const left=code==="left"||code==="scrollL", horizontal=left||code==="right"||code==="scrollR";
       const up=code==="up", vertical=up||code==="down", step=(left||up)?-1:1;
+      if(footerIndex>=0){
+        if(code==="ok")return root.querySelector(".career-bottom button.aim")?.click();
+        if(horizontal)return selectFooter(footerIndex+step);
+        if(up)return back();
+        return;
+      }
+      // Navigate from the first row up to column headings, then up again to filters.
+      if(pad&&filterIndex<0){
+        if(sortIndex>=0){
+          if(code==="down")return back();
+          if(up&&!player)code="mode";
+          else if(up)return;
+        }else if(up&&state().selected===0){
+          code=rows.length?"detail":"mode";
+        }else if(code==="down"&&state().selected>=rows.length-1){
+          return selectFooter(0);
+        }else if(code==="left"||code==="right"){
+          return switchTab(tab+step);
+        }
+      }
       if(code==="mode" && !player) {
-        remember();filterIndex=0;draw();notify("←→ 条件を選択　↑↓ 値を変更　A 絞り込み終了");return;
+        remember();filterIndex=0;draw();notify(filterHelp);return;
       }
       if(code==="detail" && rows.length) {
         remember();sortIndex=columns.findIndex(([k])=>k===state().sort);
       } else if(filterIndex>=0) {
-        if(code==="ok")return back();
-        if(horizontal){filterIndex=(filterIndex+step+choices.length)%choices.length;draw()}
-        if(vertical){
+        if(code==="ok"){
+          if(filterIndex===choices.length)return root.querySelector('[data-do="clear"]').click();
+          return back();
+        }
+        if(horizontal){const n=choices.length+1;filterIndex=(filterIndex+step+n)%n;draw()}
+        if(vertical&&filterIndex<choices.length){
           const select=root.querySelector("select.aim"),n=select.options.length;
           filter(select.dataset.filter,select.options[(select.selectedIndex+step+n)%n].value);
         }
-        notify("←→ 条件を選択　↑↓ 値を変更　A 絞り込み終了");
+        notify(filterIndex===choices.length?"ボタン2 条件をすべて解除　ボタン1 一覧へ":filterHelp);
         return;
       } else if(sortIndex>=0) {
         if(code==="ok")return sortBy(sortIndex);
@@ -635,7 +671,7 @@ const CareerStats = (() => {
         if(horizontal) {
           const el=table();
           if(el.scrollWidth>el.clientWidth)el.scrollLeft+=step*el.clientWidth*.36;
-          else switchTab(tab+step);
+          else if(!pad)switchTab(tab+step);
         }
         return;
       }
@@ -644,10 +680,10 @@ const CareerStats = (() => {
       const key=columns[sortIndex][0];
       table().scrollLeft=header.offsetLeft-table().clientWidth*.46;
       state().left=table().scrollLeft;
-      notify("←→ 項目を選択　A 並べ替え　"+(explanations[key]||columns[sortIndex][1]));
+      notify("左右で列を選択　ボタン2 並べ替え"+(player?"":"　↑ 絞り込み")+"　"+(explanations[key]||columns[sortIndex][1]));
     };
     draw();
     return refresh();
   }
-  return {mount, navigate(code){return active?.(code)}, save, load, restore, backup, aggregate, serialize, parseBackup, compact};
+  return {mount, navigate(code,pad=false){return active?.(code,pad)}, save, load, restore, backup, aggregate, serialize, parseBackup, compact};
 })();

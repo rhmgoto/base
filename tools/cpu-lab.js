@@ -6,7 +6,7 @@
   for(const id of ["a","b"])BaseballStrategy.levels.forEach((d,i)=>{
     ui(id).add(new Option(d.name,i+1,i===1,i===1));
   });
-  for(const key of ["配球","打席方針","打撃判断","投球結果","打席結果","守備位置","送球判断","進塁判断","盗塁評価","継投","選手起用","交代"]){
+  for(const key of ["配球","打席方針","打撃判断","投球結果","打席結果","守備位置","送球判断","進塁判断","盗塁評価","連携戦術","バントの構え","バント警戒","バント再判断","継投","選手起用","交代"]){
     ui("filter").add(new Option(key));
   }
   Object.defineProperty(performance,"now",{value:()=>sim});
@@ -19,16 +19,20 @@
   const subs={PH:"代打",PR:"代走",DEF:"守備固め"};
   function describe(r){
     switch(r.event){
-      case "配球": return r.plan.goal+"　"+pitchTypes[r.plan.type].label;
+      case "配球": return (r.plan.purpose||r.plan.goal)+"　"+pitchTypes[r.plan.type].label;
       case "打席方針": return pitchTypes[r.a.target].label+"待ち　"+labels[r.a.swing];
       case "打撃判断": return labels[r.action]+"　予測横位置 "+Math.round(r.x);
       case "投球結果": return pitchTypes[r.type].label+"　"+(labels[r.kind]||r.kind);
       case "打席結果": return r.batter+"　"+(results[r.result]||r.result);
       case "守備位置": return "外野の深さ "+fmt(r.depth);
       case "送球判断": return getBaseLabel(r.base);
-      case "進塁判断": return getBaseLabel(r.base)+(r.advance?"へ進む":"を見送る");
+      case "進塁判断": return (r.action||getBaseLabel(r.base)+(r.advance?"へ進む":"を見送る"))+"　"+(r.reason||"");
+      case "連携戦術": return r.kind+"　"+r.reason;
+      case "バントの構え": return r.method;
+      case "バント警戒": return "前進 "+fmt(r.forward);
+      case "バント再判断": return r.method+"　"+(r.reason||"");
       case "継投": return r.replace?"交代":"続投";
-      case "盗塁評価": return "試行率 "+Math.round(r.chance*100)+"%";
+      case "盗塁評価": return (r.kind||"盗塁")+"　作戦採用率 "+Math.round(r.chance*100)+"%　"+(r.reason||"");
       default: return subs[r.kind||r.choices?.[0]?.kind]||"候補なし";
     }
   }

@@ -5783,7 +5783,15 @@ const variedBattedBallState = JSON.parse(runInGame(
     const builtLineEdgeRollTarget = getDefenseFieldingTarget(builtLineEdge, { kind: "double", scoreType: "double", caught: false });
     Math.random = originalRandom;
     const builtChase = buildBattedBall(1.04, normalize({ x: 0.36, y: -1 }), hitLabels.chaseFly);
-    const builtFenceEdge = buildBattedBall(1.28, normalize({ x: 0.08, y: -1 }), hitLabels.fenceEdgeFly);
+    // Keep only this shortened carry sample on the in-play side of the fence.
+    const builtFenceEdge = (() => {
+      try {
+        Math.random = () => 0.1;
+        return buildBattedBall(1.28, normalize({ x: 0.08, y: -1 }), hitLabels.fenceEdgeFly);
+      } finally {
+        Math.random = originalRandom;
+      }
+    })();
     const builtRoutineFly = buildBattedBall(0.68, normalize({ x: 0.16, y: -1 }), hitLabels.routineFly);
     Math.random = () => 0.99;
     const builtFenceLiner = buildBattedBall(1.26, normalize({ x: 0.05, y: -1 }), hitLabels.fenceLiner);

@@ -77,6 +77,181 @@ async function setup(){
   }
   window.recordFixture={show,run};
 }
+// Exercise the same per-frame pause poll used by the game, including held inputs.
+async function pauseStick(page,out){
+  await page.evaluate(()=>{
+    const pad={index:0,connected:true,axes:[0,0],buttons:Array.from({length:15},()=>({pressed:false,value:0}))};
+    const original=navigator.getGamepads;
+    navigator.getGamepads=()=>[pad];
+    pad.buttons[12].pressed=true;
+    handleGamepadButtonPresses(pad,"away");
+    pollResume();pollResume();
+    pad.buttons[12].pressed=false;pollResume();
+    window.pauseTest={
+      restore(){navigator.getGamepads=original},
+      tap(code){
+        if(typeof code==="number")pad.buttons[code].pressed=true;
+        else pad.axes=({left:[-.9,0],right:[.9,0],up:[0,-.9],down:[0,.9]})[code];
+        pollResume();if(gameClock.suspended)pollResume();
+        pad.axes=[0,0];if(typeof code==="number")pad.buttons[code].pressed=false;
+        if(gameClock.suspended)pollResume();
+      }
+    };
+  });
+  const tap=(...keys)=>page.evaluate(keys=>keys.forEach(k=>pauseTest.tap(k)),keys);
+  const check=async selector=>assert(await page.locator(selector).first().isVisible(),selector);
+  const frozen=()=>page.evaluate(()=>JSON.stringify([gameClock.suspended,gameClock.frozenAt,ball,inning,half,scores,gameRecords.snapshot()]));
+  const before=await frozen();
+  await check("#pauseRecords:focus");
+  await page.screenshot({path:path.join(out,"pad-pause.png")});
+  await tap("right");await check("#pauseRanking:focus");
+  await tap(2,"down");await check(".ranking tr:nth-child(2).selected");
+  await tap(2);await check(".bio");
+  await tap(1,1);await check("#pauseRanking:focus");
+  await tap("left",2,"left");await check(".flow");
+  await page.screenshot({path:path.join(out,"pad-flow.png")});
+  await tap(2);await check(".bio");
+  await tap(1,"right","right");await check('.recordTabs [data-id="1"][aria-pressed=true]');
+  await tap("up","right",2);await check('[data-do=mode][data-id="1"][aria-pressed=true]');
+  await tap(2);await check(".atBat");
+  await tap(2);await check(".mapWrap table");
+  await tap(1);await check(".atBat");
+  await tap(1,1);await check("#pauseRecords:focus");
+  await tap("up");await check("#displayOptions label:last-child select:focus");
+  const selected=()=>page.evaluate(()=>document.activeElement.selectedIndex);
+  const old=await selected();await tap("right");assert.notEqual(await selected(),old);await tap("left");
+  await tap("down","down","down","down");await check("#stadiumOptions summary:focus");
+  await tap(2,"down","down");await check("#stadiumOptions input[type=range]:focus");
+  await tap(1);await check("#stadiumOptions:not([open]) summary:focus");
+  assert.equal(await frozen(),before);
+  await tap("up",2);
+  assert(await page.evaluate(()=>pauseMenuState.active&&pauseMenuState.mode==="main"));
+  await page.evaluate(()=>{
+    const pad=navigator.getGamepads()[0];
+    const back=()=>handleGamepadButtonPresses(pad,pauseMenuState.team);
+    pad.buttons[2].pressed=false;back();
+    pad.buttons[1].pressed=true;back();
+    pollResume();pad.buttons[1].pressed=false;pollResume();
+  });
+  await check("#awayChange:focus");
+  await tap(1);assert(await page.evaluate(()=>!gameClock.suspended&&!matchReport.active));
+  await page.evaluate(()=>pauseTest.restore());
+  console.log("PASS: pause stick, buttons 2/1, PP, play log, batting details, settings and resume.");
+}
+async function reportPad(page,fromMenu){
+  await page.evaluate(menuEntry=>{
+    const pad={index:0,connected:true,axes:[0,0],buttons:Array.from({length:15},()=>({pressed:false}))};
+    const original=navigator.getGamepads;
+    navigator.getGamepads=()=>[pad];
+    // Enter via the menu cursor or the end screen. A held button should not open a row.
+    pad.buttons[2].pressed=true;
+    if(menuEntry){
+      const rect=byId("openRecords").getBoundingClientRect();
+      Object.assign(gamepadState.menuCursors.away,{initialized:true,x:rect.x+rect.width/2,y:rect.y+rect.height/2});
+      pollGamepadInput();
+    }else matchReport.open();
+    if(!matchReport.active)throw Error("Report did not open");
+    matchReport.tick();
+    pad.buttons[2].pressed=false;matchReport.tick();
+    window.resultTest={
+      restore(){navigator.getGamepads=original},
+      tap(code){
+        if(typeof code==="number")pad.buttons[code].pressed=true;
+        else pad.axes=({left:[-.85,0],right:[.85,0],up:[0,-.8],down:[0,.8]})[code];
+        matchReport.tick();
+        if(matchReport.active)matchReport.tick();
+        pad.axes=[0,0];
+        if(typeof code==="number")pad.buttons[code].pressed=false;
+        if(matchReport.active)matchReport.tick();
+      }
+    };
+  },fromMenu);
+  return (...codes)=>page.evaluate(list=>list.forEach(k=>resultTest.tap(k)),codes);
+}
+async function careerStick(page){
+  const tap=await reportPad(page,true);
+  const has=async q=>assert(await page.locator(q).first().isVisible(),q);
+  const tab=i=>has('.career [data-tab="'+i+'"][aria-pressed=true]');
+  const guide=()=>page.locator("#recordArchive .commands").innerText();
+  await page.locator(".career [data-entry]").first().waitFor();
+  const hints=await guide();
+  assert.deepEqual(await page.locator("#recordArchive .commands kbd:is(.ok,.back)").allTextContents(),["2","1"]);
+  await tab(0);
+  for(const i of [1,2,3,4,5,0,1]){await tap("right");await tab(i)}
+  await tap("down","down");
+  const player=await page.locator(".chosen [data-open]").innerText();
+  await tap(2);await has(".career-tools [data-do=back]");
+  await tap("down");
+  const game=await page.locator(".chosen").innerText();
+  await tap(2);await page.locator(".recap").waitFor();
+  await has("#recordPanel .commands .ok");
+  await tap("left");await has(".flow");
+  await tap(2);await has(".bio");
+  await tap(1,1);await tab(1);
+  assert.equal(await guide(),hints);
+  assert.equal(await page.locator(".chosen").innerText(),game);
+  await tap(1);assert.equal(await page.locator(".chosen [data-open]").innerText(),player);
+  await tap("up","up","up","right");await has(".career th.aim");
+  const col=await page.locator("th.aim button").getAttribute("data-sort");
+  await tap(2);await has('th:not([aria-sort=none]) [data-sort="'+col+'"]');
+  await tap("up","up","down");await has("select.aim");
+  assert.notEqual(await page.locator("select.aim").inputValue(),"");
+  await tap("left",2);assert.equal(await page.locator(".career-tools select").first().inputValue(),"");
+  const n=await page.locator("[data-entry]").count();
+  await tap(...Array(n).fill("down"),"right");await has('.career-bottom [data-do=restore].aim');
+  await tap(1,1);
+  assert(await page.evaluate(()=>!matchReport.active&&document.activeElement===byId("openRecords")));
+  await page.evaluate(()=>resultTest.restore());
+  console.log("PASS: menu entry, career tabs, history, details, restored selection, sort, filters, footer, exit.");
+}
+async function resultStick(page,out){
+  const tap=await reportPad(page,false);
+  const check=async selector=>assert(await page.locator(selector).first().isVisible(),selector);
+  const tab=i=>check('.recordTabs [data-id="'+i+'"][aria-pressed=true]');
+  const footer=i=>check('[data-do=leave].target[data-id="'+i+'"]');
+  await check(".recap");
+  assert.deepEqual(await page.locator("#recordPanel .commands kbd:is(.ok,.back)").allTextContents(),["2","1"]);
+  await tap("left");await tab(5);
+  await tap("down",2);await check(".bio");
+  await tap(1);await check(".flow tr:nth-child(2).selected");
+  await tap(1);await tab(0);
+  await tap("up","right",2);await check(".prizes");
+  await tap(1,"right");await tab(1);
+  const club=()=>page.locator(".clubName").innerText();
+  const first=await club();await tap("up","left",2);assert.notEqual(await club(),first);
+  await tap("up","right",2);await check('[data-do=mode][data-id="1"][aria-pressed=true]');
+  await tap(2);await check(".atBat");
+  await tap(2);await check(".mapWrap table");
+  await tap(1);await check(".atBat");
+  await tap(1);await tab(1);
+  for(const i of [2,3,4]){await tap("right");await tab(i)}
+  await tap("down",2);await check(".bio");
+  await tap(1,1);await tab(0);
+  await tap(1);await check(".leaveConfirm [data-do=back].target");
+  await tap(1);await check(".recap");
+  const count=await page.locator(".recap [data-row]").count();
+  await tap(...Array(count).fill("down"));await footer(0);
+  await tap("right");await footer(1);
+  await page.screenshot({path:path.join(out,"pad-result.png")});
+  await tap(2,"right");await check(".leaveConfirm [data-do=accept].target");
+  await tap(1);await footer(1);
+  await tap("right",2);await check(".leaveConfirm [data-do=back].target");
+  await tap(2);await footer(2);
+  const original=await page.evaluate(()=>gameRecords.snapshot().id);
+  await tap("right",2,"right",2);
+  assert(await page.evaluate(id=>!matchReport.active&&gameRecords.snapshot().id!==id,original));
+  for(const mode of ["versus","main"]){
+    await page.evaluate(()=>recordFixture.show(9));
+    if(mode==="versus"){
+      const rows=await page.locator(".recap [data-row]").count();
+      await tap(...Array(rows).fill("down"),"right",2);
+    }else await tap(1);
+    await tap("right",2);
+    assert(await page.evaluate(expected=>!matchReport.active&&gamePhase==="menu"&&selectedMenuMode===expected,mode));
+  }
+  await page.evaluate(()=>resultTest.restore());
+  console.log("PASS: results stick, all tabs, player and pitch detail, awards, team, cancel, rematch and both menus.");
+}
 async function test(){
   const msg=execFileSync("powershell",["-ExecutionPolicy","Bypass","-File","tools/open-game.ps1","-NoOpen"],
     {cwd:root,windowsHide:true,encoding:"utf8"});
@@ -86,7 +261,7 @@ async function test(){
   try{
     const errors=[],ctx=await browser.newContext({viewport:{width:1280,height:720}});
     const page=await ctx.newPage();
-    page.on("pageerror",e=>errors.push(String(e)));page.setDefaultTimeout(8000);
+    page.on("pageerror",e=>errors.push(e.stack||String(e)));page.setDefaultTimeout(8000);
     await page.goto(url);await page.evaluate(setup);
     await page.locator("#openRecords").click();
     await page.getByText("まだ試合記録がありません").waitFor();
@@ -147,6 +322,7 @@ async function test(){
         assert.equal(await frozen(),before);
         await page.locator("#resumeMatchButton").click();
         assert(await page.evaluate(()=>!gameClock.suspended&&!matchReport.active));
+        await pauseStick(page,out);
       }
       if(i===15){
         await page.locator('select[data-filter="scale"]').selectOption("full");
@@ -161,14 +337,11 @@ async function test(){
       }
     }
     // Exercise confirmation cancellation, then an actual rematch with a fresh id.
-    const original=await page.evaluate(()=>gameRecords.snapshot().id);
     await page.locator(".recordTabs button").first().click();
     await page.locator("[data-do=leave]").first().click();
     await key("Escape");
     assert(await visible(".recap"));
-    await page.locator("[data-do=leave]").first().click();
-    await key("ArrowRight");await key("Enter");
-    assert(await page.evaluate(id=>!matchReport.active&&gameRecords.snapshot().id!==id,original));
+    await resultStick(page,out);
     // Include several additional real CPU fixtures in the archive.
     await page.evaluate(()=>{for(const seed of [13,26,4])recordFixture.run(seed)});
     await page.waitForFunction(async()=>CareerStats.parseBackup(await CareerStats.backup()).length>=6);
@@ -186,7 +359,9 @@ async function test(){
     for(const [i,tab] of [[29,1],[30,4]]){
       await page.locator('.career [data-tab="'+tab+'"]').click();await snap(i);
     }
-    await key("Escape");assert.deepEqual(errors,[]);
+    await key("Escape");
+    await careerStick(page);
+    assert.deepEqual(errors,[]);
     console.log("PASS: 37 views, keyboard and pad, freeze/resume, reload, JSON and duplicate check.");
   }finally{await browser.close()}
 }

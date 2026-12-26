@@ -117,10 +117,25 @@ const GameRecords = (() => {
       foul:kind==="foul",hit:false,homer:false,atBat:false,first:!pa.pitchIds.length,
       result:kind==="strike"?(miss?"空振り":"見逃し"):kind==="ball"?"ボール":
         kind==="hbp"?"死球":kind==="foul"?"ファウル":"インプレー"};
+    // Method describes the batter's intention, action describes what happened.
+    // These are committed only after the ball is judged.
+    const aim=cpuAI?.batPlan?.(),control=cpuAI?.cpu(battingTeam);
+    const movement=p.swing?getCurrentSwingType():"take";
+    const manual={strong:"full",weak:"half",grounder:"ground",bunt:"bunt",take:"take"};
+    p.tactic={method:control&&aim?.method?aim.method:manual[movement],action:movement,
+      order:control?cpuAI?.order?.()?.kind??"normal":"normal",launched:stealState.active,
+      secondRunner:!!stealState.partner,balls:count.balls,strikes:count.strikes};
     game.pitches.push(p);
     pa.pitchIds.push(p.id);
     pa.contact=flight.contact;
     flight=null;
+  }
+  function pitchPlan(plan){
+    if(!plan||!active()||!plateStart?.pitchIds.length)return;
+    const q=game.pitches.at(-1);
+    if(q&&q.id===plateStart.pitchIds.at(-1)&&q.batterId===activeBatter.id&&!q.plan)
+      q.plan={purpose:plan.purpose,course:plan.course,pace:plan.pace,controlError:plan.controlError,
+        missType:plan.missType,breakX:plan.predicted?.breakX};
   }
   function foul(){
     // The flight or roll can cross the foul line after contact. Amend the
@@ -271,6 +286,16 @@ const GameRecords = (() => {
     play.scorers=scored;
     for(const scorer of scored)note(play,play.team,scorer.id,"生還");
     const normal=values[play.result];
+    const r=play.kind==="pa"&&play.contact&&defenseState.runner;
+    if(r?.cpuExtraTo){
+      const id=play.batterId,p=lookup(play.team,id);
+      const dest=scored.some(a=>a.id===id)?"home":baseNames.find(b=>play.after.bases[b]===id);
+      const reached=dest&&getBatterRunnerTargetIndex(dest)>getBatterRunnerTargetIndex(r.cpuExtraFrom);
+      if(p&&reached){
+        p.run.extra++;
+        note(play,play.team,id,"追加進塁　"+bags[r.cpuExtraFrom]+"→"+bags[dest]);
+      }
+    }
     for(const base of baseNames){
       const id=play.before.bases[base],p=lookup(play.team,id);
       if(!p)continue;
@@ -292,14 +317,17 @@ const GameRecords = (() => {
       }else note(play,play.team,id,label);
     }
   }
-  function steal(before,runner,out){
+  function steal(before,runner,out,attempt=stealState,order=null){
     if(!active())return;
-    const {targetBase:target,returning}=stealState;
+    const {targetBase:target,returning}=attempt;
     const result=returning?(out?"pickoff":"return"):out?"caught":"steal";
     const play=make("steal",result,before),p=lookup(play.team,runner.id);
     const def=other(play.team),catcher=lookup(def,defender("CA"));
-    const dst=lookup(def,defender(({home:"CA",second:"2B"})[target]));
+    const dst=lookup(def,defender(({home:"CA",first:"1B",second:"2B",third:"3B"})[target]));
     play.runnerId=runner.id;
+    if(order)play.orderType=order;
+    if(order==="double")play.tags.push("重盗");
+    if(order==="delayed")play.tags.push("ディレードスチール");
     play.order=p?.order??null;
     play.text=runner.name+"　"+bags[target]+play.code;
     note(play,play.team,runner.id,play.code);
@@ -316,7 +344,14 @@ const GameRecords = (() => {
         if(!returning)catcher.field.caughtStealing++;
         note(play,def,catcher.id,returning?"牽制":"盗塁阻止");
       }
-      if(target==="home")play.tags.push("本塁アウト");
+      if(target==="home"){
+        play.tags.push("本塁アウト");
+        const relay=stealState.throw?.relayHome&&lookup(def,defender(stealState.throw.role));
+        if(relay&&relay!==dst){
+          relay.field.assists++;
+          note(play,def,relay.id,"本塁返球");
+        }
+      }
     }
     publish(play);
     if(plateStart)plateStart.before=play.after;
@@ -388,9 +423,23 @@ const GameRecords = (() => {
     if(q&&!play.intentional){
       q.hit=!!values[result];q.homer=result==="homer";q.atBat=atBat(result);
       q.result=play.code;
+      if(q.tactic){
+        const t=q.tactic;
+        if(t.order==="squeeze"||t.order==="safetySqueeze")play.tags.push(t.order==="squeeze"?"スクイズ":"セーフティースクイズ");
+        if(t.launched&&t.order==="hitRun")play.tags.push("エンドラン");
+        if(t.method==="buster"&&q.swing)play.tags.push("バスター");
+        if(t.action==="bunt"){
+          play.bunt=true;
+          if(q.hit)play.tags.push("バント安打");
+          else if(t.method==="sacrifice"&&result!=="sacrificeBunt")play.tags.push("犠打失敗");
+        }
+      }
       if(result!=="strikeout")q.foul=false;
     }
     running(play);
+    if(result==="out"&&play.contact?.trajectory==="ゴロ"&&!play.doublePlay&&
+       baseNames.some((base,i)=>play.before.bases[base]&&(play.scorers?.some(r=>r.id===play.before.bases[base])||
+         baseNames.slice(i+1).some(k=>play.after.bases[k]===play.before.bases[base]))))play.tags.push("進塁打");
     fielding(play,thrownOut);
     plateStart=null;
     publish(play);
@@ -485,7 +534,7 @@ const GameRecords = (() => {
     Object.assign(game,{final:true,winner,endReason,mvp});
     matchReport?.save?.();
   }
-  return {start,clear,state,snapshot,substitution,prepare,ballInPlay,sample,contact,pitch,foul,scoring,receive,
+  return {start,clear,state,snapshot,substitution,prepare,ballInPlay,sample,contact,pitch,pitchPlan,foul,scoring,receive,
     plate,steal,pickoff,changeSide,flush,finish,
     error(f){if(active())misplay=f;},
     countThrows(outs){if(active())thrownOut=outs;}

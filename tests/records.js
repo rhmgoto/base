@@ -248,12 +248,20 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   assert.equal(dp.field("shohei").doublePlays,1);
   assert.equal(dp.unassigned,1);
   assert.equal(dp.run("dingler").outs,0); // Forced out.
-  const home=trial(41005);
+  // Recheck the original reads as well as the same scoring events with
+  // runners who still commit under the situational running policy.
+  const held=trial(41005);
+  assert.equal(held.play.after.bases.third,"greene");
+  assert.equal(held.run("greene").outs,0);
+  const home=trial(41060);
   assert(home.play.tags.includes("本塁アウト"));
   assert.equal(home.field("kimhyesong").homeAssists,1);
   assert.equal(home.field("willsmith").putouts,1);
   assert.equal(home.run("greene").outs,1);
-  const err=trial(41002);
+  const ground=trial(41002);
+  assert.equal(ground.play.before.bases.second,"zaiahope");
+  assert.equal(ground.play.after.outs-ground.play.before.outs,1);
+  const err=trial(41014);
   assert.equal(err.field("freeman").errors,1);
   assert.equal(err.field("freeman").assists,1);
   assert.equal(trial(41032).play.code,"投失");
@@ -265,7 +273,10 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   assert.equal(sf.field("tucker").jumps,1);
   assert.equal(sf.run("greene").tagUps,1);
   assert.equal(sf.run("greene").extra,0);
-  const extra=trial(41043);
+  const relay=trial(41043);
+  assert.equal(relay.run("zaiahope").secondToHome,1);
+  assert.equal(relay.run("dingler").firstToThird,1);
+  const extra=trial(41115);
   assert.equal(extra.run("zaiahope").extra,1);
   assert.equal(extra.run("zaiahope").secondToHome,1);
 

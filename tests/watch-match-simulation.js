@@ -1,110 +1,9 @@
-const fs = require("fs");
-const path = require("path");
 const vm = require("vm");
-
-const root = path.resolve(__dirname, "..");
-const elements = new Map();
-
-function makeElement(id) {
-  if (elements.has(id)) return elements.get(id);
-  const element = {
-    id,
-    value: "",
-    dataset: {},
-    attributes: {},
-    className: "",
-    innerHTML: "",
-    textContent: "",
-    classList: {
-      add() {},
-      remove() {},
-      toggle() {},
-      contains() { return false; }
-    },
-    addEventListener() {},
-    setAttribute(name, value) { this.attributes[name] = String(value); },
-    getAttribute(name) { return this.attributes[name] ?? null; },
-    getBoundingClientRect() { return { left: 0, top: 0, width: 1280, height: 860 }; },
-    querySelector() { return makeElement(`${id}-child`); }
-  };
-  elements.set(id, element);
-  return element;
-}
-
-function createCanvasContext() {
-  const base = { measureText(text) { return { width: String(text).length * 12 }; } };
-  return new Proxy(base, {
-    get(target, prop) { return prop in target ? target[prop] : () => {}; },
-    set(target, prop, value) { target[prop] = value; return true; }
-  });
-}
-
-function createGameContext(seed) {
-  const canvas = makeElement("gameCanvas");
-  canvas.width = 1280;
-  canvas.height = 860;
-  canvas.getContext = () => createCanvasContext();
-
-  [
-    "startMenu", "menuButton", "startButton", "practiceStartButton", "pitchingPracticeStartButton",
-    "soundToggleButton", "bgmToggleButton", "menuSoundToggleButton", "menuBgmToggleButton",
-    "menuPointStatus", "playerChooser", "chooserTitle", "chooserOptions", "chooserClose",
-    "chooserTitleHome", "chooserOptionsHome", "chooserCloseHome", "modeSelect", "awayPresetSelect",
-    "homePresetSelect", "firstBatSelect", "inningsSelect", "stadiumSelect", "practicePitcherControlSelect",
-    "practicePitcherTypeSelect", "practiceBatterSelect", "practicePitcherSelect"
-
-  ].forEach(makeElement);
-
-  makeElement("modeSelect").value = "watch";
-  makeElement("awayPresetSelect").value = "tigers";
-  makeElement("homePresetSelect").value = "dodgers";
-  makeElement("firstBatSelect").value = "away";
-  makeElement("inningsSelect").value = "3";
-  makeElement("stadiumSelect").value = "fireworks";
-
-  let now = 1000;
-  let randomState = seed >>> 0;
-  const seededMath = Object.create(Math);
-  seededMath.random = () => {
-    randomState = (randomState * 1664525 + 1013904223) >>> 0;
-    return randomState / 4294967296;
-  };
-
-  const context = {
-    console,
-    window: { addEventListener() {} },
-    document: {
-      getElementById: makeElement,
-      querySelector() { return makeElement("gameShell"); },
-      querySelectorAll() { return []; }
-    },
-    navigator: { getGamepads() { return []; } },
-    Image: function Image() { this.complete = true; this.naturalWidth = 1800; },
-    Audio: function Audio(src = "") {
-      this.src = src;
-      this.currentTime = 0;
-      this.loop = false;
-      this.muted = false;
-      this.paused = true;
-      this.play = () => Promise.resolve();
-      this.pause = () => {};
-    },
-    performance: { now: () => now },
-    requestAnimationFrame() {},
-    setTimeout(callback) { callback(); return 0; },
-    Math: seededMath,
-    Set,
-    Number,
-    __advanceTime(ms) { now += ms; }
-  };
-  vm.createContext(context);
-  return context;
-}
+const {createGameContext} = require("./audit-harness");
 
 const gameCount = Number(process.argv[2] || 20);
 const seed = Number(process.argv[3] || 260717);
 const context = createGameContext(seed);
-vm.runInContext(fs.readFileSync(path.join(root, "script.js"), "utf8"), context, { filename: "script.js" });
 
 const simulationCode = `
 (() => {
@@ -146,7 +45,7 @@ const simulationCode = `
   const noContact = { strikeout: 0, walk: 0, hbp: 0 };
   const physicalResults = { wallHit: 0, fenceOver: 0, overFielderFly: 0, deepNonHomer: 0 };
   let currentContact = null;
-  let resolvingFeedback = null;
+  let currentResult = null;
   let currentGameIndex = -1;
 
   function ensureLabel(label) {
@@ -156,23 +55,6 @@ const simulationCode = `
     return byLabel[label];
   }
 
-  function classifyFinalMessage(finalMessage, fallback = {}) {
-    const text = finalMessage || "";
-    if (text.includes("ファールフライ") && text.includes("アウト")) return "foulOut";
-    if (text.includes("ファウル")) return "foul";
-    if (text.includes("ホームラン")) return "homer";
-    if (text.includes("スリーベース")) return "triple";
-    if (text.includes("ツーベース") || text.includes("フェンス直撃")) return "double";
-    if (text.includes("ヒット") || text.includes("セーフ")) return "single";
-    if (text.includes("エラー")) return "error";
-    if (text.includes("アウト") || text.includes("ゲッツー") || text.includes("進塁")) return "out";
-    if (fallback.foulPlay) return fallback.caught ? "foulOut" : "foul";
-    if (fallback.fenceOver || fallback.scoreType === "homer" || fallback.kind === "homer") return "homer";
-    if (fallback.fieldingError) return "error";
-    if (fallback.caught || fallback.kind === "out") return "out";
-    if (["single", "double", "triple"].includes(fallback.scoreType)) return fallback.scoreType;
-    return "other";
-  }
 
   const originalShowBattingFeedback = showBattingFeedback;
   showBattingFeedback = function(contact, result = {}) {
@@ -186,42 +68,29 @@ const simulationCode = `
     return originalShowBattingFeedback(contact, result);
   };
 
-  const originalShowEffect = showEffect;
-  showEffect = function(text, color) {
-    if (resolvingFeedback && !resolvingFeedback.message) {
-      resolvingFeedback.message = message;
-      resolvingFeedback.effect = text;
-    }
-    return originalShowEffect(text, color);
+  // A result is committed once, after all runner and throw animations.
+  // Read the official batter outcome rather than parsing transient effects.
+  const originalPA = recordBatterPlateAppearance;
+  recordBatterPlateAppearance = function(result, options) {
+    currentResult = result;
+    return originalPA(result, options);
   };
-
   const originalFinishDefensePlay = finishDefensePlay;
   finishDefensePlay = function() {
-    const event = currentContact || {
-      label: defenseState?.battedBall?.label || "打球",
-      team: battingTeam,
-      batter: activeBatter?.name || "",
-      inning,
-      half
-    };
+    const play = defenseState;
+    if (play.pickoff || play.resolved) return originalFinishDefensePlay();
+    const event = currentContact || { label: play.battedBall?.label || "打球" };
     const scoreBefore = { ...scores };
-    resolvingFeedback = {
-      fallback: {
-        foulPlay: Boolean(defenseState.foulPlay),
-        fenceOver: Boolean(defenseState.battedBall?.fenceOver),
-        caught: Boolean(defenseState.outcome?.caught),
-        fieldingError: Boolean(defenseState.outcome?.fieldingError),
-        kind: defenseState.outcome?.kind,
-        scoreType: defenseState.outcome?.scoreType
-      }
-    };
+    currentResult = null;
     const returnValue = originalFinishDefensePlay();
-    const finalResult = classifyFinalMessage(
-      resolvingFeedback.message || resolvingFeedback.effect || "",
-      resolvingFeedback.fallback
-    );
+    // Waiting for a tag, return, error recovery or the 900 ms hold is not
+    // another batted ball. The engine can also replace defenseState here.
+    if (!play.resolved) return returnValue;
+    const finalResult = play.foulPlay ? (play.outcome?.caught ? "foulOut" : "foul")
+      : ["sacrificeBunt","sacrificeFly","fielderChoice"].includes(currentResult) ? "out"
+      : resultKeys.includes(currentResult) ? currentResult : "other";
     const entry = ensureLabel(event.label);
-    const battedBall = defenseState.battedBall;
+    const battedBall = play.battedBall;
     const wasWallHit = Boolean(battedBall?.wallHit);
     const wasFenceOver = Boolean(battedBall?.fenceOver);
     const wasOverFielderFly = Boolean(battedBall?.battedProfile?.unifiedOverFielderFly);
@@ -239,34 +108,9 @@ const simulationCode = `
     games[currentGameIndex].battedBalls += 1;
     games[currentGameIndex].results[finalResult] = (games[currentGameIndex].results[finalResult] || 0) + 1;
     currentContact = null;
-    resolvingFeedback = null;
     return returnValue;
   };
 
-  const originalCheckCountEnd = checkCountEnd;
-  checkCountEnd = function() {
-    const wasStrikeout = count.strikes >= 3;
-    const wasWalk = count.balls >= 4;
-    const returnValue = originalCheckCountEnd();
-    if (wasStrikeout) {
-      noContact.strikeout += 1;
-      games[currentGameIndex].strikeouts += 1;
-    }
-    if (wasWalk) {
-      noContact.walk += 1;
-      games[currentGameIndex].walks += 1;
-    }
-    return returnValue;
-  };
-
-  const originalFinishPitch = finishPitch;
-  finishPitch = function(label, kind, power = 0, timeDiff = 0, hitDirection = null, battedProfile = null) {
-    if (kind === "hbp") {
-      noContact.hbp += 1;
-      games[currentGameIndex].hbp += 1;
-    }
-    return originalFinishPitch(label, kind, power, timeDiff, hitDirection, battedProfile);
-  };
 
   for (let gameIndex = 0; gameIndex < ${gameCount}; gameIndex += 1) {
     currentGameIndex = gameIndex;
@@ -292,8 +136,9 @@ const simulationCode = `
       results: {}
     });
     currentContact = null;
-    resolvingFeedback = null;
-    startGame();
+    currentResult = null;
+    startGame("watch");
+    if (!cpuAI?.live() || !computerPitchPlan?.humanControls) throw new Error("Missing live CPU strategy");
 
     let frames = 0;
     while (gamePhase !== "gameover" && frames < maxFramesPerGame) {
@@ -304,6 +149,19 @@ const simulationCode = `
     if (gamePhase !== "gameover") {
       throw new Error(\`game \${gameIndex + 1} did not finish after \${frames} frames\`);
     }
+    const game = games[gameIndex];
+    const players = [...getBattingGameRecordEntries("away"), ...getBattingGameRecordEntries("home")];
+    const total = key => players.reduce((sum, record) => sum + (record[key] || 0), 0);
+    for (const [key, stat] of [["strikeout","strikeouts"],["walk","walks"],["hbp","hbp"]]) {
+      game[stat] = total(stat);
+      noContact[key] += game[stat];
+    }
+    const fairOrCaught = game.battedBalls - (game.results.foul || 0);
+    if (fairOrCaught + game.strikeouts + game.walks + game.hbp !== total("plateAppearances")) {
+      throw new Error("Game " + game.game + " batted balls do not reconcile with plate appearances");
+    }
+    const hits = ["single","double","triple","homer"].reduce((n,k)=>n + (game.results[k] || 0),0);
+    if (hits !== total("hits")) throw new Error("Game " + game.game + " hit count mismatch");
     games[gameIndex].awayRuns = scores.away;
     games[gameIndex].homeRuns = scores.home;
     games[gameIndex].innings = inning;

@@ -1,14 +1,15 @@
-// node tests/simulate-steals.js — game functions, deterministic timing samples.
+// node tests/simulate-steals.js [samples per combination] [output directory]
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const harness = fs.readFileSync(path.join(__dirname, 'baserunning.js'), 'utf8').split('const unit = createGameContext();')[0];
-const createContext = new Function('require', '__dirname', harness + '\nreturn createGameContext;')(require, __dirname);
-const context = createContext(20261024);
+const {createGameContext} = require('./audit-harness');
+const samples = Number(process.argv[2] ?? 10000);
+if (!Number.isSafeInteger(samples) || samples < 1) throw new Error('Invalid sample count');
+const context = createGameContext(20261024);
 const result = vm.runInContext(`(() => {
   startGame(); gameMode = 'versus'; resetBall();
-  const samples = 10000;
-  const scenarios = [];
+  if (!setPitcherReady()) throw new Error('Pitcher not ready for the steal simulation');
+  const samples = ${samples};
   // Use identical timing/speed samples for every ability combination.
   const draws = Array.from({length:samples}, () => ({jump:Math.random()*0.5, speed:0.9+Math.random()*0.2}));
   let catcherArm = 6;
@@ -65,7 +66,8 @@ const result = vm.runInContext(`(() => {
       jumpSeconds:'uniform 0–0.5 after motion starts',catcherInputDelay:0,judgmentGraceSeconds:0.1,frameRate:60,catchPoint:'whole ball past plate back edge',
       swingMiss:false,pitchMovement:false,pickoff:false,return:false,injuryOrBoost:false},rows};
 })()`, context, {timeout:120000});
-const output = path.join(__dirname,'..','analysis');fs.mkdirSync(output,{recursive:true});
+const output = process.argv[3] ? path.resolve(process.argv[3]) : path.join(__dirname,'..','analysis');
+fs.mkdirSync(output,{recursive:true});
 fs.writeFileSync(path.join(output,'steal-simulation.json'),JSON.stringify(result,null,2));
 fs.writeFileSync(path.join(output,'steal-simulation.csv'),'pitch,throw,run,arm,trials,successes,success_percent,runner_seconds,catcher_to_base_seconds\n'+
  result.rows.map(r=>[r.pitch,r.throw,r.run,r.arm,r.n,r.successes,r.rate.toFixed(2),r.runnerSeconds.toFixed(4),r.catcherToBaseSeconds.toFixed(4)].join(',')).join('\n'));

@@ -40,13 +40,14 @@ matchReport=(()=>{
   const leave=["再試合","チーム編成へ","メイン画面へ"];
   const overlay=byId("suspendedMatch"),noticePref=byId("notifyPP");
   let s={},data=null,box,archive,context="",saved=null,ask=-1,answer=false;
+  let pauseOrigin="pauseRecords";
   let mode=[],memory=new Map(),search=null,scrollKey="",alertTimer;
   const query=v=>root.querySelector(v),all=v=>Array.from(root.querySelectorAll(v));
   const prefKey="baseball.pp.notice";
   try{noticePref.selectedIndex=Number(localStorage.getItem(prefKey)??1)}catch{}
   noticePref.onchange=()=>{try{localStorage.setItem(prefKey,String(noticePref.selectedIndex))}catch{}};
   const layout=()=>`<div class="sky" aria-hidden="true"></div><div id="recordArchive" hidden></div><div id="recordPanel"></div>`;
-  const hints=(items)=>items.map(([key,label])=>`<span><kbd class="${key==="A"?"ok":key==="B"?"back":""}">${key}</kbd> ${label}</span>`).join("");
+  const hints=(items)=>items.map(([key,label])=>`<span><kbd class="${key==="2"?"ok":key==="1"?"back":""}">${key}</kbd> ${label}</span>`).join("");
   function start(){
     root.innerHTML=layout();root.hidden=false;
     box=query("#recordPanel");archive=query("#recordArchive");
@@ -79,14 +80,17 @@ matchReport=(()=>{
     const d=V.decorate(gameRecords?.snapshot());
     if(!d)return;
     start();
-    if(gameClock.suspended)overlay.inert=true;
+    if(gameClock.suspended){
+      pauseOrigin=tab===4?"pauseRanking":"pauseRecords";
+      overlay.inert=true;
+    }
     display(d,gameClock.suspended?"live":"result",tab);
     if(!gameClock.suspended)updateCurrentBgm();
   }
   function career(preview){
     start();
     archive.innerHTML=`<div class="boardTop"><strong>${V.icon("fastball")}記録・成績</strong><button class="return" data-do="back">◀ メインに戻る</button></div><div class="careerHost"></div>
-      <div class="commands">${hints([["LB RB","タブ"],["↑↓","選択"],["X","条件"],["Y","並替"],["A","決定"],["B","戻る"]])}</div>`;
+      <div class="commands">${hints([["←→","タブ"],["↑↓","選択"],["↑","先頭から見出しへ"],["LT RT","横移動"],["2","決定"],["1","戻る"]])}</div>`;
     showArchive();
     CareerStats.mount(query(".careerHost"),d=>display(d,"past"),()=>{hide();clearMatchInput();byId("openRecords").focus()},preview);
   }
@@ -112,10 +116,11 @@ matchReport=(()=>{
     memory.set(scrollKey,{row:s.row,left:el?.scrollLeft||0,top:el?.scrollTop||0});
   }
   function cursor(move=false){
-    const rows=all("[data-row]");
-    s.row=Math.max(0,Math.min(rows.length-1,s.row));
-    rows.forEach((r,i)=>r.classList.toggle("selected",s.row===i));
-    if(move)rows[s.row]?.scrollIntoView({block:"center",inline:"nearest"});
+    const rows=all("[data-row]"),buttons=all('[data-do="leave"]');
+    s.row=Math.max(0,Math.min(rows.length+buttons.length-1,s.row));
+    rows.forEach((r,i)=>r.classList.toggle("selected",!search?.header&&s.row===i));
+    buttons.forEach((b,i)=>b.classList.toggle("target",!search?.header&&s.row===rows.length+i));
+    if(move)(rows[s.row]||buttons[s.row-rows.length])?.scrollIntoView({block:rows[s.row]?"center":"nearest",inline:"nearest"});
     if(search){
       const cell=all(search.selector)[search.at];
       if(cell){cell.classList.add("target");cell.scrollIntoView({block:"nearest",inline:"nearest"})}
@@ -128,16 +133,18 @@ matchReport=(()=>{
     s.row=old?.row||0;
     el.innerHTML=V.page(data,s);
     all(".recordTabs button").forEach((b,k)=>b.setAttribute("aria-pressed",k===s.tab));
-    const bar=query(".commands"),personal=s.person!=null;
-    const keys=[["LB RB","タブ"],["↑↓","選択"]];
-    if(!personal&&[1,2,3].includes(s.tab))keys.push(["←→","チーム"]);
-    if(personal||[0,1,3,4,5].includes(s.tab))keys.push(["X","切替"]);
-    if(s.tab===4&&!personal)keys.push(["Y","並替"]);
-    if(s.tab===5&&!personal&&s.mode===2)keys.push(["Y","チーム"]);
-    if(s.detail==="map")keys.push(["Y","絞込"]);
+    const bar=box.querySelector(".commands"),personal=s.person!=null;
+    const keys=[];
+    if(personal){
+      if(s.pa==null)keys.push(["←→","詳細切替"]);
+    }else{
+      const horizontal=s.tab===5&&s.mode===2?"プレー":"タブ";
+      keys.push(["←→",context==="result"&&!s.tab?"移動":horizontal]);
+      if(query(reportHeader))keys.push(["↑",context==="result"&&!s.tab?"表示切替":"先頭から表示切替へ"]);
+    }
+    keys.push(["↑↓","選択"]);
     if(s.tab!==0||personal)keys.push(["LT RT","横移動"]);
-    keys.push(["A","決定"]);
-    if(context!=="result"||personal||s.tab!==0)keys.push(["B","戻る"]);
+    keys.push(["2","決定"],["1","戻る"]);
     bar.innerHTML=hints(keys)+(context==="result"&&!personal&&s.tab===0?
       '<span class="saveStatus" role="status"></span>'+leave.map((l,i)=>`<button data-do="leave" data-id="${i}">${l}</button>`).join(""):
       '<button data-do="back">'+(personal?"戻る":context==="live"?"ポーズへ":context==="past"?"履歴へ":"結果へ")+"</button>");
@@ -172,7 +179,7 @@ matchReport=(()=>{
     if(s.person!=null){s.person=null;s.detail=null;return draw()}
     if(context==="live"){
       hide();clearMatchInput();gameClock.resumeArmed=false;
-      byId(s.tab===4?"pauseRanking":"pauseRecords").focus();return;
+      focusPause(byId(pauseOrigin));return;
     }
     if(context==="past")return showArchive();
     if(s.tab||s.mode){s.tab=0;mode[0]=s.mode=0;return draw()}
@@ -208,7 +215,7 @@ matchReport=(()=>{
     }
     if(cmd==="personal"){
       const p=data.players[s.person];
-      s.detail=["pp","history","bat",...(p.pitch?["pitch","map"]:[]),"field"][i];
+      s.detail=V.personalTabs(p)[i];
     }
     if(cmd==="pa"){
       const a=data.plays.find(x=>x.id===i);
@@ -243,7 +250,7 @@ matchReport=(()=>{
     if(code==="back")return back();
     if(ask>=0){
       if(code==="ok")return answer?action("accept"):back();
-      if(horizontal){answer=!answer;all(".leaveConfirm button").forEach((b,k)=>b.classList.toggle("target",k===+answer))}
+      if(horizontal){answer=code==="right";all(".leaveConfirm button").forEach((b,k)=>b.classList.toggle("target",k===+answer))}
       return;
     }
     if(code==="previous"||code==="next")return action("tab",(s.tab+dir+6)%6);
@@ -252,7 +259,7 @@ matchReport=(()=>{
     if(code==="detail"&&s.pa==null){
       if(!s.detail&&s.tab===4)search={selector:".ranking th button",at:4};
       else if(s.detail==="map")search={selector:".filters select",at:0};
-      if(search){cursor();more("左右で列・条件を選択　上下で条件変更　A 決定");return}
+      if(search){cursor();more("左右で列・条件を選択　上下で条件変更　ボタン2 決定");return}
     }
     if(search){
       const list=all(search.selector),x=list[search.at];
@@ -281,12 +288,10 @@ matchReport=(()=>{
     if(code==="detail"&&!personal&&s.tab===5&&s.mode===2)return action("team");
     const rows=all("[data-row]"),buttons=all('[data-do="leave"]');
     if(vertical){
-      if(!rows.length){scroll?.scrollBy({top:dir*145});return}
       const end=rows.length+buttons.length;
-      const i=(s.row+dir+end)%end;
-      if(i<rows.length){s.row=i;cursor(true)}
-      else {rows.forEach(x=>x.classList.remove("selected"));s.row=i}
-      buttons.forEach((b,k)=>b.classList.toggle("target",k===i-rows.length));
+      if(!end){scroll?.scrollBy({top:dir*145});return}
+      s.row=(s.row+dir+end)%end;
+      cursor(true);
     }
     if(code==="ok"){
       const item=rows[s.row]||buttons[s.row-rows.length];item?.click();
@@ -307,19 +312,95 @@ matchReport=(()=>{
     if(e.repeat&&!["up","down","scrollL","scrollR"].includes(code))return;
     navigate(code);
   }
-  function pausePad(){
-    if(context==="live")return gameShow.pad(navigate);
-    gameShow.pad(code=>{
-      const list=[byId("resumeMatchButton"),...Array.from(overlay.querySelectorAll(".pauseChoices button:enabled")),byId("pauseExit")];
-      if(code==="ok")return (list.includes(document.activeElement)?document.activeElement:list[0]).click();
-      if(code==="back"){resumeMatch();return}
-      if(code==="mode"&&!byId("pauseRanking").disabled)return open(4);
-      if(code==="detail"&&!byId("pauseRecords").disabled)return open(0);
-      if(["left","up","down","right","pause"].includes(code)){
-        const i=list.indexOf(document.activeElement),dir=["up","left","pause"].includes(code)?-1:1;
-        list[(i+dir+list.length)%list.length].focus();
+  // Follow the visible rows. Disabled substitutions keep their column but cannot receive focus.
+  function pauseRows(){
+    const rows=Array.from(overlay.querySelectorAll("#displayOptions select"),el=>[el]);
+    const choices=overlay.querySelectorAll(".pauseChoices button");
+    for(let i=0;i<choices.length;i+=2)rows.push([choices[i],choices[i+1]]);
+    for(const detail of overlay.querySelectorAll("details")){
+      rows.push([detail.querySelector("summary")]);
+      if(detail.open)for(const el of detail.querySelectorAll("select,input"))rows.push([el]);
+    }
+    rows.push([byId("pauseExit"),byId("resumeMatchButton")]);
+    return rows.filter(row=>row.some(el=>el&&!el.disabled));
+  }
+  function focusPause(el=byId("pauseRecords")){
+    if(el.disabled)el=byId("resumeMatchButton");
+    overlay.classList.add("padNav");
+    el.focus({preventScroll:true});
+    el.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+  overlay.addEventListener("pointerdown",()=>overlay.classList.remove("padNav"));
+  function pauseMove(code){
+    if(code==="mode"&&!byId("pauseRanking").disabled)return open(4);
+    if(code==="detail"&&!byId("pauseRecords").disabled)return open(0);
+    const rows=pauseRows();
+    const current=document.activeElement;
+    const i=rows.findIndex(row=>row.includes(current));
+    if(code==="back"){
+      const detail=current?.closest("details[open]");
+      if(!detail)return resumeMatch();
+      detail.open=false;return focusPause(detail.querySelector("summary"));
+    }
+    if(i<0)return focusPause();
+    const row=rows[i],col=row.indexOf(current);
+    const dir=code==="left"||code==="up"?-1:1;
+    if(code==="up"||code==="down"){
+      const next=rows[(i+dir+rows.length)%rows.length];
+      return focusPause(next[col]&&!next[col].disabled?next[col]:next.find(el=>el&&!el.disabled));
+    }
+    if(!["left","right","ok"].includes(code))return;
+    if(row.length>1&&code!=="ok"){
+      const other=row[col+dir];
+      if(other&&!other.disabled)focusPause(other);
+      return;
+    }
+    focusPause(current);
+    if(current.tagName==="SELECT"){
+      current.selectedIndex=(current.selectedIndex+dir+current.options.length)%current.options.length;
+      current.dispatchEvent(new Event("input",{bubbles:true}));
+      current.dispatchEvent(new Event("change",{bubbles:true}));
+    }else if(current.type==="range"){
+      current.value=Number(current.value)+dir*5;
+      current.dispatchEvent(new Event("input",{bubbles:true}));
+    }else if(code==="ok")current.click();
+    else if(current.tagName==="SUMMARY")current.parentElement.open=dir>0;
+    else if(current.type==="checkbox"&&current.checked!==(dir>0))current.click();
+  }
+  const reportHeader='.recordBody [data-do="team"],.recordBody [data-do="mode"]';
+  function reportMove(code){
+    if(context==="career")return CareerStats.navigate(code,true);
+    if(ask>=0)return navigate(code);
+    // Keep tab switching available with just the stick, even on team-specific tables.
+    if(!search&&s.person==null){
+      if(context==="result"&&s.tab===0&&query('[data-do="leave"].target')){
+        const count=all("[data-row]").length;
+        if(code==="left"||code==="right"){
+          s.row=count+(s.row-count+(code==="left"?-1:1)+leave.length)%leave.length;
+          return cursor(true);
+        }
+        if(code==="back"&&count){s.row=count-1;return cursor(true)}
       }
-    });
+      if(code==="up"&&s.row===0){
+        const list=all(reportHeader);
+        if(list.length){
+          remember();
+          search={selector:reportHeader,at:Math.max(0,list.findIndex(b=>b.getAttribute("aria-pressed")==="true")),header:true};
+          cursor();more("左右で表示を選択　ボタン2 決定　ボタン1 一覧へ");return;
+        }
+      }
+      if(code==="left"||code==="right"){
+        if(s.tab!==5||s.mode!==2)return navigate(code==="left"?"previous":"next");
+      }
+    }
+    if(search?.header&&["ok","back","down","up"].includes(code)){
+      query(".recHint").hidden=true;
+      if(code!=="ok")return back();
+    }
+    navigate(code);
+  }
+  function pausePad(){
+    gameShow.pad(context==="live"?reportMove:pauseMove);
   }
   byId("pauseRecords").onclick=()=>open(0);
   byId("pauseRanking").onclick=()=>open(4);
@@ -345,6 +426,6 @@ matchReport=(()=>{
     const p=recent.players.find(p=>p.team===fieldingTeam()&&p.id===activePitcher.id);
     return {b,p,plays:recent.plays.filter(x=>x.kind==="pa"&&x.team===battingTeam&&x.batterId===activeBatter.id).slice(-4),toast};
   }
-  return {open,hide,key,innings,root,navigate,pausePad,save,career,notify,liveInfo,
-    resetInfo(){recent=toast=null},tick(){gameShow.pad(navigate)},get active(){return !root.hidden}};
+  return {open,hide,key,innings,root,navigate,focusPause,pausePad,save,career,notify,liveInfo,
+    resetInfo(){recent=toast=null},tick(){gameShow.pad(reportMove,ask<0)},get active(){return !root.hidden}};
 })();

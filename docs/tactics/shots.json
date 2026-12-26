@@ -1,0 +1,388 @@
+{
+  "curve": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 3083,
+    "method": "normal",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "curve": -1.2791864094707788
+  },
+  "half": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 6683,
+    "method": "half",
+    "order": "normal",
+    "swing": "weak",
+    "stance": false,
+    "runners": 0
+  },
+  "normal": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 16033,
+    "method": "normal",
+    "order": "normal",
+    "swing": "weak",
+    "stance": false,
+    "runners": 0
+  },
+  "ground": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 29683,
+    "method": "ground",
+    "order": "normal",
+    "swing": "grounder",
+    "stance": false,
+    "runners": 0
+  },
+  "extra": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 32850,
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "from": "batter",
+    "to": "second"
+  },
+  "full": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "bottom",
+    "t": 82117,
+    "method": "full",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0
+  },
+  "halfway": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "bottom",
+    "t": 84400,
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "from": "first",
+    "to": "first"
+  },
+  "back": {
+    "seed": 820000,
+    "scene": "watch",
+    "inning": 1,
+    "half": "bottom",
+    "t": 85483,
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "from": "first",
+    "to": "first"
+  },
+  "sacrifice-show": {
+    "seed": 820004,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 22200,
+    "method": "sacrifice",
+    "order": "normal",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 0
+  },
+  "sacrifice": {
+    "seed": 820004,
+    "scene": "watch",
+    "inning": 1,
+    "half": "top",
+    "t": 22767,
+    "method": "sacrifice",
+    "order": "normal",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 0
+  },
+  "advance": {
+    "seed": 820005,
+    "scene": "watch",
+    "inning": 4,
+    "half": "top",
+    "t": 450017,
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "from": "batter",
+    "to": "second"
+  },
+  "tag": {
+    "seed": 820005,
+    "scene": "watch",
+    "inning": 4,
+    "half": "bottom",
+    "t": 548750,
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0,
+    "from": "third",
+    "to": "home"
+  },
+  "fly": {
+    "seed": 820005,
+    "scene": "watch",
+    "inning": 6,
+    "half": "bottom",
+    "t": 768867,
+    "method": "fly",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0
+  },
+  "hitRun-start": {
+    "seed": 820002,
+    "scene": "watch",
+    "inning": 2,
+    "half": "top",
+    "t": 146900,
+    "method": "half",
+    "order": "hitRun",
+    "swing": "strong",
+    "stance": false,
+    "runners": 1,
+    "steal": {
+      "base": "first",
+      "age": 1.0833333333327027,
+      "arrival": 3.4836934871136918
+    }
+  },
+  "steal-start": {
+    "seed": 820002,
+    "scene": "watch",
+    "inning": 4,
+    "half": "bottom",
+    "t": 565733,
+    "method": "normal",
+    "order": "steal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 1,
+    "steal": {
+      "base": "second",
+      "age": 1.066666666664183,
+      "arrival": 2.272036505314066
+    }
+  },
+  "steal": {
+    "seed": 820002,
+    "scene": "watch",
+    "inning": 4,
+    "half": "bottom",
+    "t": 566300,
+    "order": "steal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 1,
+    "steal": {
+      "base": "second",
+      "age": 1.6333333333295303,
+      "arrival": 2.272036505314066
+    }
+  },
+  "safetySqueeze": {
+    "seed": 820002,
+    "scene": "watch",
+    "inning": 4,
+    "half": "bottom",
+    "t": 588367,
+    "method": "sacrifice",
+    "order": "safetySqueeze",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 0
+  },
+  "double-start": {
+    "seed": 820021,
+    "scene": "watch",
+    "inning": 3,
+    "half": "top",
+    "t": 434350,
+    "method": "half",
+    "order": "double",
+    "swing": "strong",
+    "stance": false,
+    "runners": 2,
+    "steal": {
+      "base": "second",
+      "age": 1.4166666666683159,
+      "arrival": 3.335462434739533
+    }
+  },
+  "release": {
+    "seed": 820034,
+    "scene": "watch",
+    "inning": 4,
+    "half": "top",
+    "t": 460833,
+    "method": "buster",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0
+  },
+  "buster": {
+    "seed": 820034,
+    "scene": "watch",
+    "inning": 4,
+    "half": "top",
+    "t": 461417,
+    "method": "buster",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0
+  },
+  "squeeze-start": {
+    "seed": 820034,
+    "scene": "watch",
+    "inning": 6,
+    "half": "top",
+    "t": 886700,
+    "method": "sacrifice",
+    "order": "squeeze",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 1,
+    "steal": {
+      "base": "third",
+      "age": 1.3833333333301125,
+      "arrival": 3.823536524738739
+    }
+  },
+  "double-pair": {
+    "seed": 820022,
+    "scene": "watch",
+    "inning": 1,
+    "half": "bottom",
+    "t": 102367,
+    "order": "double",
+    "swing": "strong",
+    "stance": false,
+    "runners": 2,
+    "steal": {
+      "base": "second",
+      "age": 2.066666666667268,
+      "arrival": 3.335462434739533
+    }
+  },
+  "safety-show": {
+    "seed": 820187,
+    "scene": "watch",
+    "inning": 2,
+    "half": "top",
+    "t": 188350,
+    "method": "safety",
+    "order": "normal",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 0
+  },
+  "safety": {
+    "seed": 820187,
+    "scene": "watch",
+    "inning": 2,
+    "half": "top",
+    "t": 189233,
+    "method": "safety",
+    "order": "normal",
+    "swing": "bunt",
+    "stance": true,
+    "runners": 0
+  },
+  "delayed-start": {
+    "seed": 820249,
+    "scene": "watch",
+    "inning": 3,
+    "half": "top",
+    "t": 507983,
+    "method": "normal",
+    "order": "delayed",
+    "swing": "strong",
+    "stance": false,
+    "runners": 1,
+    "steal": {
+      "base": "first",
+      "age": 1.2666666666681412,
+      "arrival": 3.199330997678994
+    }
+  },
+  "double-home": {
+    "seed": 823015,
+    "scene": "home",
+    "inning": 3,
+    "half": "top",
+    "t": 6167,
+    "order": "double",
+    "swing": "strong",
+    "stance": false,
+    "runners": 2,
+    "steal": {
+      "base": "first",
+      "age": 4.20000000000002,
+      "arrival": 3.6457123335021304,
+      "cut": 4.399144836923876
+    }
+  },
+  "relay": {
+    "seed": 823015,
+    "scene": "home",
+    "inning": 3,
+    "half": "top",
+    "t": 6667,
+    "order": "double",
+    "swing": "strong",
+    "stance": false,
+    "runners": 2,
+    "steal": {
+      "base": "first",
+      "age": 4.7000000000000295,
+      "arrival": 3.6457123335021304,
+      "cut": 4.399144836923876
+    },
+    "role": "P"
+  },
+  "rundown": {
+    "seed": 829601,
+    "scene": "single-pickoff",
+    "inning": 1,
+    "half": "top",
+    "t": 4683,
+    "method": "normal",
+    "order": "normal",
+    "swing": "strong",
+    "stance": false,
+    "runners": 0
+  }
+}

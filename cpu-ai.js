@@ -4,7 +4,8 @@
 // of the visible ball. In particular the pitcher's plan stays on this side.
 cpuAI = (() => {
   const AI=BaseballStrategy;
-  let config={}, history, trace, levels, pending, swing, alignment, lastManager, lastSteal, teamStyle;
+  let delivery=null,completedPitch=null;
+  let config={}, history, trace, levels, pending, swing, alignment, lastManager, lastSteal, seenPitches, teamStyle;
   let debug=false, busy=false;
   const key="simplest.cpu.level.v1";
   const selector=document.getElementById("cpuLevel");
@@ -23,9 +24,11 @@ cpuAI = (() => {
     if(trace.length>80)trace.shift();
   };
   function reset(){
+    delivery=completedPitch=null;
+    call=null;lateExchange={};
     const base=level(selector?.value);
     levels=Object.fromEntries(teamIds.map(t=>[t,AI.levels[level(config[t]??base)-1]]));
-    history={away:[],home:[]};trace=[];lastManager="";lastSteal={};teamStyle={};
+    history={away:[],home:[]};trace=[];lastManager="";lastSteal={};seenPitches={away:0,home:0};teamStyle={};
     pending=swing=alignment=null;busy=false;
   }
   const hitter=(p,role)=>({id:p.id,role,meet:p.meet,power:p.power,run:p.run,arm:p.arm,bats:p.bats,
@@ -47,34 +50,213 @@ cpuAI = (() => {
       pitcher:activePitcher.id,batter:activeBatter.id,stamina:getPitcherStaminaPercent(activePitcher)};
   }
   const read=(s,bat)=>AI.scout(history[battingTeam],s,bat,config.learning!==false);
+  const pitchPace=(type,scale)=>scale<.94||type==="slow"?"offSpeed":
+    scale>1.06||type==="fast"||type==="special"?"quick":"regular";
   function choose(){
     const s=situation(),team=fieldingTeam(),d=levels[team],scout=read(s,false);
     const plan=AI.pitch(s,d,scout,style(team),Math.random);
     const {type,direction}=plan;
     const course={direction,offset:direction*48,intent:plan.goal};
-    log("配球",{plan,scout,level:d.name,style:style(team)});
-    return applySharedComputerPitchAim({type,course,bendSegments:plan.bend,speedChangeSegments:plan.speed,
+    const command=applySharedComputerPitchAim({type,course,bendSegments:plan.bend,speedChangeSegments:plan.speed,
       pitcherX:clamp(field.centerX+pitcher.moveStep*plan.step,pitcher.minX,pitcher.maxX),humanControls:true});
+    const bend=plan.bend[0];
+    const radius=getPitchRadius(type);
+    const corner=getPitchCourseTargetX({direction:1,offset:48},radius,type)-field.plateX;
+    const desired=field.plateX+corner*plan.edge*(direction||bend?.direction||0);
+    // Vary the time holding a legal key, never the accuracy of the pitcher.
+    // Fast and slow deliveries have very different times for a bend to grow.
+    let predicted=predictComputerPitch(command);
+    // Slowing down lengthens the time in the input window. Avoid a sustained
+    // brake at the speed limit, which can also magnify the lateral bend.
+    const speed=plan.speed[0];
+    if(speed && (predicted.speedScale<.59||predicted.speedScale>1.4)){
+      const target=1+speed.direction*.2;
+      for(const fraction of [.35,.6,.84]){
+        const candidate=[{...speed,start:.18,end:.18+(speed.end-speed.start)*fraction}];
+        const estimate=predictComputerPitch({...command,speedChangeSegments:candidate});
+        if(Math.abs(estimate.speedScale-target)<Math.abs(predicted.speedScale-target)){
+          predicted=estimate;
+          command.speedChangeSegments=candidate;
+        }
+      }
+      plan.speed=command.speedChangeSegments;
+    }
+    if(bend){
+      const durations=d.mix<.45?[.65]:[.48,.78,1.4,1.85];
+      const tryBend=(start,length)=>{
+        const candidate=[{direction:bend.direction,start,end:Math.min(.94,start+length)}];
+        const estimate=predictComputerPitch({...command,bendSegments:candidate});
+        if(Math.abs(estimate.x-desired)<Math.abs(predicted.x-desired)){
+          predicted=estimate;
+          command.bendSegments=candidate;
+        }
+      };
+      for(const fraction of durations)tryBend(bend.start,(bend.end-bend.start)*fraction);
+      if(Math.abs(predicted.x-desired)>9){
+        tryBend(.66,.042);
+        tryBend(.77,.026);
+      }
+      if(Math.abs(predicted.x-desired)>14){
+        const straight=predictComputerPitch({...command,bendSegments:[]});
+        if(Math.abs(straight.x-desired)<Math.abs(predicted.x-desired)){
+          command.bendSegments=[];
+          predicted=straight;
+        }
+      }
+      plan.bend=command.bendSegments;
+    }
+    Object.assign(plan.matchup,{pitcherId:s.pitcher,batterId:s.batter});
+    Object.assign(plan,{course:plan.tempt?"外角ボール":plan.side<0?"内角":plan.side>0?"外角":"中央",
+      aim:{x:command.targetX,y:command.targetY},desiredX:desired,predicted,
+      pace:pitchPace(type,predicted.speedScale),actual:null,controlError:null,missType:null});
+    command.decision=plan;
+    log("配球",{plan,scout,level:d.name,style:style(team)});
+    return command;
+  }
+  function startDelivery(plan){
+    completedPitch=null;
+    delivery=live()&&cpu(fieldingTeam())?plan??null:null;
+  }
+  function finishDelivery(){
+    const plan=delivery;
+    delivery=completedPitch=null;
+    if(!plan||!live())return;
+    const atPlate=Number.isFinite(ball.plateCrossingX);
+    const actual=atPlate?{x:ball.plateCrossingX,y:field.plateY,atPlate}:
+      Number.isFinite(ball.x+ball.y)?{x:ball.x,y:ball.y,atPlate}:null;
+    // Do not extrapolate a hit or HBP which ended flight before the plate.
+    const controlError=Number.isFinite(ball.targetX)?ball.targetX-plan.aim.x:null;
+    const missType=ball.commandMissType??null;
+    Object.assign(plan,{actual,controlError,missType,endpointError:atPlate?actual.x-plan.predicted.x:null});
+    const {purpose,course,type,predicted,pace}=plan;
+    completedPitch={purpose,course,type,predicted,actual,controlError,missType,pace};
   }
 
+  // This game's only two infielders are SS and 2B. They guard the third and
+  // first base lines respectively. Read their real positions and ratings.
+  const safetyShown=new WeakSet();
+  function visibleField(team){
+    const all=getDefensiveLineup(team),find=role=>all.find(f=>f.role===role);
+    const left=find("SS"),right=find("2B"),p=find("P");
+    const out=all.filter(f=>outfielderRoles.includes(f.role));
+    const home=defenseField.bases.home;
+    const normal=infielderStartPoint("2B").y,forward=(left.y+right.y)/2-normal;
+    const room=(f,side)=>{
+      const targetX=home.x+side*190,targetY=home.y-228;
+      const reach=Math.hypot(f.x-targetX,f.y-targetY)/getFielderSpeed(f);
+      const cover=Math.hypot(p.x-targetX,p.y-targetY)/getFielderSpeed(p);
+      return clamp(.5+(reach-3)*.18+(cover-1.7)*.19-(f.arm-5)*.024,.05,1);
+    };
+    const third=room(left,-1),first=room(right,1);
+    // Rough race for a bunt down the third-base line, with an estimated
+    // exchange. This point is only an aim, never the actual ball destination.
+    const x=home.x-200,y=home.y-190,base=defenseField.bases.first;
+    const runTime=Math.hypot(home.x-base.x,home.y-base.y)/getRunnerSpeed(activeBatter);
+    const fieldTime=Math.min(...[p,left].map(f=>getFielderTravelTime(f,Math.hypot(x-f.x,y-f.y))
+      +.18+Math.hypot(base.x-x,base.y-y)/getArmThrowSpeed(f.arm)));
+    const depth=out.reduce((v,f)=>v+outfielderStartPoint(f.role).y-f.y,0)/out.length;
+    return {left:third,right:first,gap:Math.max(third,first),forward,alert:clamp(forward/84,0,1),
+      arm:out.reduce((v,f)=>v+f.arm,0)/out.length,depth,safetyMargin:fieldTime-runTime};
+  }
   // Called before the engine reads the pitch buttons, computes its target or
   // charges stamina. There is no pitch type, target or velocity argument.
+  let call=null,lateExchange={};
+  function teamOrder(s){
+    if(!cpu(battingTeam)||isPlayerRunning()||isAnyPracticeMode()||
+       (typeof scenarioTest!=="undefined"&&scenarioTest.active))return {kind:"normal"};
+    if(!s.first&&!s.second&&!s.third)return {kind:"normal"};
+    const target=s.first&&!s.second?"second":s.second&&!s.third?"third":null;
+    const from=target==="second"?"first":target?"second":null;
+    const man=bases[from],run=man?.run??0,arm=getTeamCatcherArm(fieldingTeam());
+    const historyList=history[battingTeam],seen=historyList.filter(p=>p.pitcher===s.pitcher).slice(-14);
+    const historySlow=(2+seen.filter(p=>p.type==="slow").length)/(8+seen.length);
+    const speed=Math.max(60,s.p.fastKmh-getStaminaSpeedDrop(activePitcher));
+    const flight=type=>(field.plateY-pitcher.y-96)/(8.05*pitchTypes[type].speedFactor*(speed/150)*actualPitchSpeedBoost*60);
+    const predicted=(2*flight("fast")+3*flight("normal")+2*flight("slow")+flight("special")+
+      seen.reduce((total,p)=>total+flight(p.type),0))/(8+seen.length);
+    const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    const b=defenseField.bases,windup=pitchWindupDuration/1000;
+    const runTime=from?dist(b[from],b[target])/getStealRunnerSpeed(man):0;
+    const tagTime=windup+predicted+stealTuning.catcherReleaseDelaySeconds+stealTuning.catcherExchangeSeconds+.12+
+      (target?dist(b.home,b[target])/((stealTuning.catcherThrowBaseSpeed+arm*22)*stealTuning.manualQuickThrowSpeedScale):0);
+    const o={from,target,run,windup,arm,runTime,tagTime,historySlow,firstRun:bases.first?.run,thirdRun:bases.third?.run,
+      recent:seenPitches[battingTeam]-(lastSteal[battingTeam]??-50)<4,lateExchange:lateExchange[fieldingTeam()],
+      baseChance:man?getComputerStealChance(man,target):0};
+    const plan=AI.runningCall(s,levels[battingTeam],style(battingTeam),o,Math.random);
+    log("盗塁評価",plan);return plan;
+  }
   function prepare(){
     if(!live())return;
     const s=situation(),team=battingTeam,fielders=fieldingTeam();
+    s.order=call=teamOrder(s);
     pending=s;swing=null;alignment=null;
     if(cpu(fielders)){
       alignment={team:fielders,...AI.shift(s,levels[fielders],read(s,false))};
-      log("守備位置",alignment);
+      log("守備位置",{...alignment});
     }
     if(!cpu(team))return;
+    const prior=history[team].at(-1);
+    s.failedBunt=!!(s.strikes&&prior?.bunt&&prior.batter===s.batter&&!prior.result);
+    s.safetyUsed=safetyShown.has(history[team]);
+    s.runners={first:bases.first?.run,second:bases.second?.run,third:bases.third?.run};
+    s.defense=visibleField(fielders);
     const scout=read(s,true);
     const a=AI.approach(s,levels[team],scout,style(team),Math.random);
     swing={a,s,d:levels[team],samples:[],action:"wait",decision:null,start:null};
-    log("打席方針",{a,scout,level:levels[team].name,style:style(team)});
+    log("打席方針",{a,scout,defense:s.defense,order:s.order,level:levels[team].name,style:style(team)});
   }
   function confirmMatchup(){
     if(live()&&(!pending||pending.batter!==activeBatter.id||pending.pitcher!==activePitcher.id))prepare();
+  }
+  function buntWatch(now){
+    if(!pending||!isPitching||ball.crossedPlate)return;
+    const sw=swing,elapsed=now-pitcher.windupTime;
+    // Safety bunts are shown late. Use the same hold, release and swing
+    // functions as the human controls. A held bunt cannot move the batter.
+    if(sw&&sw.a.swing==="bunt"&&sw.action==="wait"&&!sw.showing&&cpu(battingTeam)){
+      const reveal=sw.a.method==="safety"?780:sw.a.order==="normal"?110:620;
+      if(elapsed>=reveal){
+        sw.showing=true;
+        startBuntStance(now);
+        sw.showing=isBuntStanceActive();
+        if(sw.showing){
+          if(sw.a.method==="safety")safetyShown.add(history[battingTeam]);
+          log("バントの構え",{method:sw.a.method,elapsed,aim:sw.a.buntAim});
+        }
+      }
+    }
+    // Only the visible posture is considered, including a human's stance.
+    // Never inspect the hitter's plan on behalf of the fielding team.
+    const t=fieldingTeam();
+    if(alignment?.team===t&&cpu(t)){
+      const a=alignment,d=levels[t],shown=isBuntStanceActive();
+      if(a.shown!==shown){
+        a.shown=shown;a.reactAt=now+d.reaction;
+        if(shown){
+          const guards=getDefensiveLineup(t).filter(f=>f.role==="SS"||f.role==="2B");
+          a.speed=Math.min(...guards.map(getFielderSpeed))*.85;
+          log("バント警戒",{elapsed,forward:a.forward,reaction:d.reaction});
+        }
+      }
+      const dt=clamp(now-Math.max(a.updated??now,a.reactAt),0,80)/1000;
+      a.updated=now;
+      if(dt&&a.speed){
+        const goal=shown?54+d.tactics*54:0,step=a.speed*dt*(shown?1:.75);
+        a.charge=(a.charge??0)+clamp(goal-(a.charge??0),-step,step);
+      }
+    }
+    if(!sw?.showing||sw.checked||sw.a.order!=="normal"||sw.a.method==="safety"||ball.inPitch
+        ||elapsed<700||elapsed>pitchWindupDuration-95)return;
+    sw.checked=true;
+    const fieldNow=visibleField(t);
+    const read=AI.readBunt(sw.a,sw.s,sw.d,fieldNow.forward-sw.s.defense.forward);
+    if(read.change){
+      cancelBuntStance();
+      sw.showing=false;
+      sw.a={...sw.a,method:"buster",swing:"strong",push:fieldNow.right>fieldNow.left,
+        choiceReason:"両内野手の前進を投球前に確認"};
+    }
+    log("バント再判断",{...read,elapsed,method:sw.a.method,roll:sw.a.busterRoll});
   }
   function sample(){
     if(!swing||swing.action!=="wait")return;
@@ -89,31 +271,42 @@ cpuAI = (() => {
     if(z.action==="wait")return;
     sw.action=z.action;
     log("打撃判断",{...z,roll:sw.a.roll,samples:samples.slice()});
-    if(z.action==="bunt")startBuntStance(now);
-    else if(z.action!=="take")startSwing(now,z.action);
+    if(z.action==="bunt"){
+      sw.showing=true;
+      startBuntStance(now);
+    }else if(z.action==="take"){
+      if(sw.showing){cancelBuntStance();sw.showing=false}
+    }else startSwing(now,z.action);
   }
   function move(delta){
-    if(!swing||swing.action!=="wait"||!swing.decision)return;
+    if(!swing||swing.action!=="wait"||!swing.decision||swing.showing)return;
     const box=getBatterMoveBox();
     const aim=clamp(swing.decision.aim,-38,38);
     const max=batterMoveTuning.keyboardMoveSpeed*delta/(1000/60);
     batter.x=clamp(batter.x+clamp(getInitialBatterX(box)+aim-batter.x,-max,max),box.left,box.right);
-    batter.y=clamp(batter.y,box.top,box.bottom);
+    const y=738+swing.decision.steer*.46;
+    batter.y=clamp(batter.y+clamp(y-batter.y,-max,max),box.top,box.bottom);
   }
   function finish(kind,diff,dir){
+    finishDelivery();
     const s=pending;
     if(!s||!live())return;
     pending=null;
     const contact=kind==="hit"||kind==="out"||kind==="foul";
     const swung=!!swingState.didSwingThisPitch||contact;
-    const x=ball.x-field.plateX;
+    const x=(ball.plateCrossingX??ball.x)-field.plateX;
     const rec={type:currentPitchType,batter:s.batter,pitcher:s.pitcher,balls:s.balls,strikes:s.strikes,
       side:Math.abs(x)<18?0:Math.sign(x)*s.outside,
       zone:ball.touchedPlate||isBallInStrikeZone()||(!swung&&kind==="strike"),
       swing:swung,miss:swung&&!contact,solid:contact&&kind!=="foul"&&battingFeedback.sweet>.62,
       dir:contact&&dir?Math.sign(dir.x):0,kind,bunt:swung&&swingState.type==="bunt",
+      full:swung&&swingState.type==="strong",pace:pitchPace(currentPitchType,ball.speedScale),
+      breaking:Math.abs(ball.curvePower)>.24||ball.speedScale<.94,
       timing:!swung?0:contact?diff:swingState.startTime+145-ball.plateTime};
+    rec.method=!swung?"take":swing?.a.method??({weak:"half",strong:"full",grounder:"ground",bunt:"bunt"})[swingState.type];
+    rec.order=s.order?.kind??"normal";
     const logbook=history[battingTeam];
+    seenPitches[battingTeam]++;
     logbook.push(rec);if(logbook.length>40)logbook.shift();
     log("投球結果",rec);
     swing=null;
@@ -125,20 +318,25 @@ cpuAI = (() => {
     log("打席結果",{result,batter:activeBatter.name});
   }
   function changeMode(){
-    if(!live()){swing=pending=alignment=null;return}
+    if(!live()){call=swing=pending=alignment=null;return}
+    if(isPlayerBatting()){swing=null;call=null;computerStealPlan=null}
     if(isPitching&&!isPlayerBatting()&&!swing&&!swingState.didSwingThisPitch)prepare();
   }
   function position(point,t){
     if(!alignment||!cpu(t)||alignment.team!==t)return point;
     const {lateral,depth,forward}=alignment;
     const out=outfielderRoles.includes(point.role);
-    return {...point,x:point.x+lateral*(out?1:.55),y:point.y+(out?-depth:forward)};
+    const charge=alignment.charge??0;
+    // The two infielders close on the bunt; L/R back up the vacated edges.
+    // A buster now faces a real gap behind them.
+    const support=out&&point.role!=="C"?charge*.44:0;
+    return {...point,x:point.x+lateral*(out?1:.55),y:point.y+(out?-depth+support:forward+charge)};
   }
   function steal(runner,target,baseChance){
     const t=battingTeam;
     if(!cpu(t)||!baseChance)return baseChance;
     const plan=AI.steal(situation(),levels[t],style(t),runner.run,getTeamCatcherArm(fieldingTeam()),
-      target,history[t].length-(lastSteal[t]??-50)<4,baseChance);
+      target,seenPitches[t]-(lastSteal[t]??-50)<4,baseChance);
     log("盗塁評価",plan);return plan.chance;
   }
   function throwing(options){
@@ -159,12 +357,390 @@ cpuAI = (() => {
     const candidates=options.map(r=>{
       const targetBase=r.flyReturnRequired?r.startBase:r.targetBase;
       const b=getDefenseBasePointByName(targetBase);
-      const eta=getThrowProfile(f,Math.hypot(b.x-from.x,b.y-from.y),{from,targetBase}).throwTime;
+      const set=relay?0:Math.max(0,defenseState.outcome.fieldingTime+getAutoThrowSetSeconds(f)-t);
+      const eta=set+throwSeconds(f,from,targetBase);
       const run=Math.hypot(b.x-r.x,b.y-r.y)/Math.max(1,r.speed);
-      return {targetBase,margin:run-eta,runnerArrival:t+run,throwArrival:t+eta};
+      return {targetBase,appeal:!!r.flyReturnRequired,margin:run-eta,runnerArrival:t+run,throwArrival:t+eta};
     });
     const aim=throwing(candidates);
     return options.find(r=>(r.flyReturnRequired?r.startBase:r.targetBase)===aim);
+  }
+  // Running estimates use only the live ball, visible fielders and an
+  // observed release. No projected catch, queued destination or future out.
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const bagName=i=>i===4?"home":baseNameByIndex[i];
+  const spot=f=>getDefenseFielderSimulationPosition(f);
+  const delay=()=>levels[battingTeam].reaction/1000;
+  const runOrder=()=>cpuAI.order?.()?.kind||"normal";
+  function startRunners(){
+    const p=defenseState;
+    p.cpuRead=true;
+    for(const r of p.baseRunners){
+      r.cpuForced=r.startBase==="first"||!!bases.first&&(r.startBase==="second"||!!bases.second);
+      if(r.readingFly&&r.explicitFlyDeparture)r.readingFly=false;
+      if(r.running)runLog(r,r.targetBase,"進塁",count.outs===2?"二死でスタート":
+        r.cpuForced?"フォース進塁":"投球時のスタートを継続");
+    }
+  }
+  function runLog(r,base,action,reason,estimate={}){
+    if(!debug)return;
+    const key=[action,reason,base].join("/");
+    if(r.cpuLog===key)return;
+    r.cpuLog=key;
+    log("進塁判断",{id:r.id,position:{x:r.x,y:r.y},run:r.run,speed:r.running?r.speed:0,
+      direction:r.returning?"戻る":r.running?"進む":"停止",base,order:runOrder(),action,reason,
+      ...estimate,advance:action==="進塁"||action==="タッチアップ"});
+  }
+  function throwSeconds(f,from,base){
+    return getThrowProfile(f,distance(from,getDefenseBasePointByName(base)),{targetBase:base,from}).throwTime;
+  }
+  function nearest(at){
+    let best=null;
+    for(const f of defenseState.fielders||[]){
+      const loc=spot(f),reach=getFielderCatchRangeRadius(f,defenseState.battedBall);
+      const seconds=Math.max(0,distance(loc,at)-reach)/getFielderSpeed(f);
+      if(!best||seconds<best.seconds)best={f,seconds,loc};
+    }
+    return best;
+  }
+  function covering(base,from){
+    const p=defenseState,role=p.coverage?.cover?.[base]||({second:"2B",home:"CA"})[base];
+    const f=p.fielders?.find(f=>f.role===role);
+    if(!f)return 0; // first and third can be covered by anonymous receivers
+    const bag=getDefenseBasePointByName(base);
+    const d=distance(spot(f),bag);
+    return Math.min(.68,Math.max(0,(d-48)/getFielderSpeed(f)-distance(from,bag)/850)*.33);
+  }
+  function catchRecovery(p){
+    const v=p.catchVisual;
+    if(!v)return 0;
+    const kind=fieldScene?.catchType?.(v,p.battedBall);
+    if(kind==="diveCatch")return .32;
+    if(kind==="jumpCatch")return .18;
+    const f=p.chosenFielder,travel=p.fielders.find(k=>k.role===f?.role);
+    const back=travel&&travel.y-p.target.y>180;
+    return (back?.08:0)+(v.edgeCatchRatio>.82?.07:0)+(isAtOutfieldFence(p.target,65)?.14:0);
+  }
+  // Identify the likely receiver by the ball's displacement after release.
+  // An unreleased throw, including a player-selected target, is invisible.
+  function observedLane(p,t){
+    const toss=p.throw;
+    if(!toss||toss.visualOnly||!toss.from||t<toss.startTime+delay()||toss.completed)return null;
+    const from=toss.from,d=distance(from,ball);
+    if(d<18)return null;
+    let best=.93,base=null;
+    for(const name of ["first","second","third","home"]){
+      const to=getDefenseBasePointByName(name),len=distance(from,to);
+      if(len<d-40)continue;
+      const cos=((ball.x-from.x)*(to.x-from.x)+(ball.y-from.y)*(to.y-from.y))/(d*Math.max(len,1));
+      if(cos>best){best=cos;base=name;}
+    }
+    return base;
+  }
+  function projection(t){
+    const p=defenseState,h=p.battedBall,origin=p.origin||h?.origin;
+    const trail=ball.trail||[],last=trail.at(-5),now=trail.at(-1);
+    const dt=now&&last?now.elapsedSeconds-last.elapsedSeconds:0;
+    const dx=dt>0?(now.x-last.x)/dt:origin?(ball.x-origin.x)/Math.max(.1,t):0;
+    const dy=dt>0?(now.y-last.y)/dt:origin?(ball.y-origin.y)/Math.max(.1,t):0;
+    const point=seconds=>clampPointInsideFence({x:ball.x+dx*seconds,y:ball.y+dy*seconds},24);
+    return {point,speed:Math.hypot(dx,dy),height:now?.heightOffset||0};
+  }
+  function sourceAt(t){
+    const p=defenseState;
+    if(p.rundown?.moving)return {at:p.rundown,f:p.rundown.fielder,wait:.18,reason:"挟殺中"};
+    if(p.heldBallBase&&!p.errorRecovery&&!p.throw?.dropped){
+      const base=p.heldBallBase;
+      return {at:getDefenseBasePointByName(base),f:{arm:base==="home"?getTeamCatcherArm(fieldingTeam()):5},
+        wait:.11,lane:base,reason:"塁上で保持"};
+    }
+    const loose=p.errorRecovery||p.throw?.dropped;
+    if(!loose&&p.unifiedCircleCatchComplete){
+      const f=p.chosenFielder,at=p.target,lane=observedLane(p,t);
+      if(lane){
+        const dst=getDefenseBasePointByName(lane);
+        const nominal=throwSeconds(f,p.throw.from,lane)*Math.min(1,distance(ball,dst)/Math.max(1,distance(p.throw.from,dst)));
+        const observed=distance(ball,dst)*(t-p.throw.startTime)/Math.max(1,distance(ball,p.throw.from));
+        const remaining=clamp(observed,nominal*.78,nominal*1.35);
+        return {at:dst,f:{arm:lane==="home"?getTeamCatcherArm(fieldingTeam()):5},
+          wait:remaining+.14,lane,reason:lane==="home"?"本塁への送球を確認":remaining>nominal*1.2?"送球の遅れ":"送球方向を確認"};
+      }
+      const recovery=catchRecovery(p);
+      return {at,f,wait:Math.max(.04,(p.catchVisual?.startTime??p.outcome.fieldingTime)-t+
+        getAutoThrowSetSeconds(f)+recovery),reason:recovery>=.3?"捕球後の起き上がり":"捕球を確認"};
+    }
+    const q=projection(t);
+    const look=clamp(q.speed/1200,.18,.64),at=q.point(look);
+    const a=nearest(at),here=nearest(ball);
+    if(!a||!here)return null;
+    // Do not assume an infielder missed a ball still within reach.
+    const near=here.seconds<.19||here.seconds<a.seconds*.55;
+    const f=near?here.f:a.f;
+    const wait=near?here.seconds:Math.max(look,a.seconds);
+    return {at:near?{x:ball.x,y:ball.y}:at,f,
+      wait:wait+getAutoThrowSetSeconds(f)+(loose?.34:.08),
+      reason:p.throw?.dropped?"送球の乱れ":loose?"後逸・落球":"打球を追走中"};
+  }
+  function estimateOut(src,base){
+    if(src.lane===base)return src.wait;
+    const direct=src.wait+throwSeconds(src.f,src.at,base);
+    const cover=covering(base,src.at);
+    let relay=0;
+    // Cut risk depends on a visible middle infielder actually in the lane.
+    if(src.lane&&src.wait>.35){
+      for(const f of defenseState.fielders){
+        if(f.role!=="SS"&&f.role!=="2B")continue;
+        const v=spot(f);
+        if(distance(ball,v)+distance(v,src.at)-distance(ball,src.at)<34){
+          relay=Math.max(relay,Math.min(.6,src.wait*.32));break;
+        }
+      }
+    }
+    return direct+.045+cover-relay;
+  }
+  function runnerRace(r,base,src,through=null,margin=0){
+    const bag=getDefenseBasePointByName(base);
+    const path=through?distance(r,through)+distance(through,bag):distance(r,bag);
+    const start=r.returning?.19:r.arrived?.09:0;
+    const run=path/Math.max(1,r.speed)+start+(through?.055:0)+.035;
+    const receive=estimateOut(src,base);
+    // Reuse the same observation error while considering the same base.
+    // Waiting does not buy the CPU another lottery on every frame.
+    if(r.readBase!==base){
+      r.readBase=base;
+      // Before pickup the extrapolated position itself is uncertain.
+      // Do not consume the catch/error draw to perturb that estimate.
+      r.readSample=defenseState.unifiedCircleCatchComplete?Math.random():.5;
+    }
+    const result=AI.stretch(situation(),levels[battingTeam],style(battingTeam),base,run,receive,margin,()=>r.readSample);
+    return {...result,source:src.reason,arm:src.f.arm??5,via:src.lane||null};
+  }
+  function openBase(r,base){
+    const p=defenseState;
+    return base==="home"||![...p.baseRunners,p.runner].some(q=>q&&q!==r&&!q.isOut&&
+      (q.targetBase===base||q.flyReturnRequired&&q.startBase===base||
+       q.currentBase===base&&(q.readingFly||q.arrived||q.returning)));
+  }
+  function routeTo(r,base,t,{through=null,turn=false,wait=0}={}){
+    const p=defenseState;
+    if(r===p.runner)setBatterRunnerDestination(r,base,t+wait);
+    else{
+      const dest=getDefenseBasePointByName(base);
+      r.route=[{x:r.x,y:r.y},...(through?[{...through}]:[]),{...dest}];
+      r.routeStartTime=t+wait;
+      r.routeDuration=getRunnerRouteDistance(r.route)/r.speed;
+      r.arrivalTime=t+wait+r.routeDuration;
+      r.targetBase=base;
+      r.scored=base==="home";
+    }
+    r.running=true;r.arrived=false;r.returning=turn;r.readingFly=false;r.checkLead=false;
+    if(turn)r.turnUntil=t+wait+.18;
+    p.duration=Math.max(p.duration,(r.arrivalTime+.5)*1000);
+    if(p.unifiedCircleCatchComplete&&cpu(fieldingTeam()))queueObservedRunnerChange(t);
+  }
+  function airRead(r,t){
+    if(!r.readingFly||r.airRead||t<delay()*(defenseState.battedBall.isLiner?.72:1))return;
+    const p=defenseState,h=p.battedBall;
+    const q=projection(t);
+    if(!q.speed)return;
+    const first=getDefenseBasePointByName(r.startBase),next=bagName(baseIndexByName[r.startBase]+1);
+    // Ballistic projection from launch and the observed travel velocity,
+    // without reading the engine's intended landing or catch location.
+    const flight=2*(h.exitSpeedKmh??100)/3.6*Math.sin((h.launchAngleDegrees??28)*Math.PI/180)/9.81;
+    const air=clamp(flight-t+q.height/1800,.23,4.5);
+    const at=q.point(Math.min(air,2.9)),near=nearest(at);
+    if(!near)return;
+    const depth=getFenceDistance(at),f=near.f;
+    const reach=near.seconds-air,liner=h.isLiner;
+    const relay=throwSeconds(f,at,r.startBase);
+    const tag=throwSeconds(f,at,next)+getAutoThrowSetSeconds(f);
+    const length=distance(first,getDefenseBasePointByName(next));
+    const back=Math.max(0,relay+getAutoThrowSetSeconds(f)-delay()-.36);
+    const tagCandidate=!liner&&(r.startBase==="third"||depth>1320&&tag>length/r.speed+.1);
+    const danger=h.isPopupFly||depth<930&&!liner;
+    r.airRead=true;
+    r.waitForTag=tagCandidate;
+    if(danger||tagCandidate){
+      runLog(r,next,"待機",danger?"内野フライを警戒":"捕球後のタッチアップに備える",
+        {runner:length/r.speed,receive:tag,gap:tag-length/r.speed,depth,arm:f.arm});
+      return;
+    }
+    // Account for the time available to retouch as well as the force risk
+    // at the next base. A low liner gets a shorter check step.
+    const cap=clamp((liner?.16:.35)+air*.04+(r.cpuForced?.075:0)+clamp(reach*.08,-.08,.16),.07,.68);
+    const ratio=Math.min(cap,back*r.speed/length);
+    if(ratio<.055){runLog(r,next,"待機","帰塁時間が短い");return;}
+    const dest=getDefenseBasePointByName(next);
+    const point={x:lerp(first.x,dest.x,ratio),y:lerp(first.y,dest.y,ratio)};
+    const duration=distance(point,r)/r.speed;
+    runLog(r,next,"ハーフウェー",liner?"ライナーを確認":"捕球と落球の両方に備える",
+      {ratio,arm:f.arm,depth,runner:duration,receive:relay,gap:relay-duration});
+    r.route=[{x:r.x,y:r.y},point];r.routeStartTime=t;r.routeDuration=duration;
+    r.arrivalTime=t+duration;r.arrived=false;r.running=true;
+    r.explicitFlyDeparture=true;
+  }
+  function onCatch(t){
+    // Calls originate only at a confirmed catch or pickup. Rebuilding
+    // animations from the original bases here would teleport lead runners.
+    const p=defenseState;
+    if(!p.cpuRead)return;
+    const air=p.outcome.caught&&!p.outcome.needsThrow;
+    for(const r of [...p.baseRunners].reverse()){
+      if(r.isOut)continue;
+      if(air){
+        r.readingFly=false;r.cpuForced=false;
+        if(r.explicitFlyDeparture&&count.outs<2)runLog(r,r.startBase,"帰塁","捕球成立・元の塁へ");
+      }else if(r.readingFly){
+        release(r,t,delay()*.75);
+      }
+    }
+    p.nextReadAt=0;
+  }
+  function release(r,t,wait=0){
+    const base=bagName(baseIndexByName[r.startBase]+1);
+    if(!openBase(r,base))return;
+    runLog(r,base,"進塁",r.cpuForced?"着地・フォース進塁":"着地を確認");
+    routeTo(r,base,t,{wait});
+  }
+  function reroute(r,t,src){
+    const p=defenseState,retreat=r.retreatBase;
+    if(!retreat||r.arrived||r.returning||r.flyReturnRequired||r.tagUp&&r.currentBase!==retreat||
+       r.currentBase!==retreat||!openBase(r,retreat))return;
+    const bag=getDefenseBasePointByName(retreat),next=getDefenseBasePointByName(r.targetBase);
+    const left=distance(r,next),back=distance(r,bag);
+    if(back<12||left<back*.84)return;
+    const blocked=src.lane===r.targetBase&&src.wait+.16<left/r.speed;
+    const held=p.rundown?.moving&&distance(src.at,bag)>back&&distance(src.at,r)<420;
+    if(!blocked&&!held)return;
+    runLog(r,retreat,"帰塁",held?"持球者が接近":"進塁先への送球が先着",
+      {runner:back/r.speed,receive:estimateOut(src,retreat)});
+    r.retreatBase=null;r.aborted=true;r.tagUp=false;
+    routeTo(r,retreat,t,{turn:true,wait:delay()*.6});
+  }
+  function running(t){
+    const p=defenseState,h=p.battedBall;
+    if(!cpu(battingTeam)||isManualBaserunningControl()||p.foulPlay||isAnyPracticeMode()||
+       !p.cpuRead&&!p.pickoff||t<(p.nextReadAt||0))return;
+    p.nextReadAt=t+delay()*.73;
+    const secured=p.unifiedCircleCatchComplete;
+    const caught=secured&&p.outcome.caught&&!p.outcome.needsThrow;
+    if(count.outs+(caught?1:0)+(p.completedThrowOuts?.length||0)>=3)return;
+    const all=[...p.baseRunners].reverse();
+    if(p.runner&&!caught)all.push(p.runner);
+    if(t<delay()*.7)return;
+    const landed=h?.isGrounder||p.impact||p.landingMissVisual||p.errorRecovery||secured||
+      (h&&t>=h.ballTime+.12&&ball.trail?.at(-1)?.heightOffset<15);
+    if(!landed&&!p.pickoff){
+      for(const r of all){
+        if(!r.readingFly)continue;
+        airRead(r,t);
+        // A visibly overrun outfielder is different from a forecast miss.
+        const depth=getFenceDistance(ball);
+        if(!r.waitForTag&&depth>1470&&p.fielders.filter(f=>outfielderRoles.includes(f.role))
+          .every(f=>getFenceDistance(spot(f))+105<depth||distance(spot(f),ball)>480)){
+          const base=bagName(baseIndexByName[r.startBase]+1);
+          if(!openBase(r,base))continue;
+          runLog(r,base,"進塁","外野手の頭上を通過");
+          r.explicitFlyDeparture=true;
+          routeTo(r,base,t);
+        }
+      }
+      return;
+    }
+    const src=sourceAt(t);
+    if(!src)return;
+    for(const r of all){
+      if(!r||!r.speed||r.isOut||r.flyReturnRequired||(r.manualControlled&&!p.pickoff)||r.manualTargetBase||r.aborted)continue;
+      if(p.pickoff&&r.running&&!r.retreatBase){
+        if(!p.rundown?.moving||r.targetBase!==r.startBase||r.cutBack)continue;
+        const base=bagName(baseIndexByName[r.startBase]+1);
+        const bag=getDefenseBasePointByName(r.startBase);
+        if(!openBase(r,base)||distance(src.at,bag)>distance(r,bag))continue;
+        const read=runnerRace(r,base,src,null,.06);
+        if(!read.advance)continue;
+        runLog(r,base,"進塁","挟殺から切り返し",read);
+        r.cutBack=true;r.retreatBase=r.startBase;
+        routeTo(r,base,t,{wait:delay()*.7});
+        continue;
+      }
+      if(r.readingFly){release(r,t);continue;}
+      if(r.retreatBase&&!r.arrived){reroute(r,t,src);if(r.aborted)continue;}
+      if(r.scored||r.tagUp||r.returning)continue;
+      const i=getBatterRunnerTargetIndex(r.targetBase);
+      if(i<1||i>=4)continue;
+      const base=bagName(i+1),bag=getDefenseBasePoint(i),dist=distance(r,bag);
+      if(!openBase(r,base))continue;
+      if(caught){
+        if(!r.arrived||r.targetBase!==r.startBase||t<p.outcome.fieldingTime+delay())continue;
+        if(!outfielderRoles.includes(p.chosenFielder.role)&&getFenceDistance(src.at)<1120)continue;
+        const read=runnerRace(r,base,src,null,i===1?.38:i===2?.08:0);
+        const go=read.advance&&getFenceDistance(p.target)>1050;
+        runLog(r,base,go?"タッチアップ":"待機",go?"捕球・帰塁確認後にスタート":"返球が間に合う",read);
+        if(go){
+          r.tagUp=true;r.retreatBase=r.startBase;
+          routeTo(r,base,t);
+        }
+        continue;
+      }
+      // Decide on the first advance of an unforced grounder separately.
+      // Stay on a left-side grounder unless a throw or a misplay opens up.
+      const initial=r.startBase===r.targetBase;
+      const squeeze=initial&&i===3&&h?.isBunt&&runOrder()==="safetySqueeze";
+      const sendToThird=initial&&i===2&&h?.isBunt&&!bases.first&&!bases.third&&!count.outs;
+      const side=h?.direction?.x||0;
+      const ground=initial&&h?.isGrounder&&getFenceDistance(ball)<1260&&!p.errorRecovery&&!src.lane;
+      const rundown=p.rundown?.moving;
+      if(p.pickoff&&!rundown)continue;
+      if(!initial&&(!r.arrived&&dist>r.speed*1.15||t<1.15))continue;
+      if(!initial&&!rundown&&!p.errorRecovery&&!src.lane&&!p.throw?.dropped&&getFenceDistance(src.at)<1100)continue;
+      if((squeeze||sendToThird)&&ground&&!secured&&!r.checkLead){
+        // Only after the bunt is down, take a secondary lead at ordinary
+        // speed. Stay closer to second if the ball rolls towards third.
+        const dst=getDefenseBasePointByName(base);
+        const seconds=sendToThird?(side<-.12?1.25:1.55):1.62;
+        const fraction=Math.min(sendToThird?.44:.49,r.speed*seconds/distance(r,dst));
+        const end={x:lerp(r.x,dst.x,fraction),y:lerp(r.y,dst.y,fraction)};
+        r.route=[{x:r.x,y:r.y},end];r.routeStartTime=t;
+        r.routeDuration=distance(r,end)/r.speed;r.arrivalTime=t+r.routeDuration;
+        r.running=true;r.arrived=false;r.checkLead=true;
+        runLog(r,base,"様子見",squeeze?"安全スクイズのゴロを確認":"送りバントのゴロを確認");
+        continue;
+      }
+      let leadRead;
+      if(r.checkLead){
+        const late=secured&&t>p.outcome.fieldingTime+getAutoThrowSetSeconds(src.f)+delay()*2;
+        if(!late&&!src.lane&&!p.errorRecovery&&t<3)continue;
+        const read=runnerRace(r,base,src,null,src.lane==="first"?-.08:0);
+        if(src.lane===base||src.lane===r.startBase||!read.advance){
+          runLog(r,r.startBase,"帰塁",squeeze?"安全スクイズ・本塁の余裕不足":"送りバント・三塁への余裕不足",read);
+          r.aborted=true;
+          routeTo(r,r.startBase,t,{turn:true,wait:delay()*.55});
+          continue;
+        }
+        if(sendToThird)leadRead=read;
+      }
+      if(!r.arrived&&src.lane===r.targetBase||src.lane===base)continue;
+      const through=!initial&&!r.arrived&&dist>1?bag:null;
+      const caution=squeeze&&src.lane==="first"?-.08:ground?(i===2?(side<-.08?.68:-.18):squeeze?-.08:.3):
+        initial?0:i===2?.14:i===1?.17:.06;
+      // The backup can save time by cutting off a long throw. Allow more
+      // uncertainty when the batter has not yet rounded second.
+      const cutoffRisk=r===p.runner&&i>=2&&!p.errorRecovery
+        ? .52+(through?.34:0)+((r.run??5)<6?.18:0):0;
+      const read=leadRead??runnerRace(r,base,src,through,caution+cutoffRisk);
+      const go=read.advance;
+      const reason=go?(squeeze?"安全スクイズ":sendToThird?"送りバント・三塁送球を比較":rundown?"挟殺中の空き塁":ground&&i===2?"打球方向と三塁送球を比較":src.reason)
+        :ground&&i===2&&side<-.08?"三遊間のゴロを警戒":"送球に対する余裕不足";
+      runLog(r,base,go?"進塁":"停止",reason,read);
+      if(!go)continue;
+      if(r===p.runner&&(r.cpuExtraFrom||src.lane&&src.lane!==r.targetBase)){
+        r.cpuExtraFrom??=r.targetBase;
+        r.cpuExtraTo=base;
+      }
+      r.retreatBase=r.targetBase;
+      r.groundOutAdvance=!!ground;
+      routeTo(r,base,t,{through});
+    }
   }
   function extra(base,runner,receive,margin){
     const team=battingTeam;
@@ -218,9 +794,17 @@ cpuAI = (() => {
   }
   reset();
   return {reset,live,cpu,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
-    get bunting(){return swing?.action==="bunt"},get buntAim(){return {x:(swing?.a.buntSide||1)*.72,y:-.46,magnitude:.855}},
+    startRunners,onCatch,running,
+    runnerDelay(){return levels[battingTeam].reaction/1000;},
+    throwDelay(){return levels[fieldingTeam()].reaction/1000;},
+    buntWatch,batPlan(){return swing?.a},
+    startDelivery,lastPitch(){return completedPitch},
+    get bunting(){return !!swing?.showing},get buntAim(){return swing?.a.buntAim},
     jump(){return AI.jump(levels[battingTeam],Math.random)},
-    noteSteal(){lastSteal[battingTeam]=history[battingTeam].length},
+    order(){return call},
+    relayLog(data){log("連携戦術",data)},
+    exchange(delay){lateExchange[fieldingTeam()]=delay>.52},
+    noteSteal(){lastSteal[battingTeam]=seenPitches[battingTeam]},
     configure(opts){config={...opts}},debug(on){debug=!!on},
     inspect(){return {trace:trace.slice(),history,levels,alignment,swing}}};
 })();

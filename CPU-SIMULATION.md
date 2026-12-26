@@ -2,11 +2,25 @@
 
 リポジトリのルートで PowerShell と Node.js を使う。外部パッケージは不要。試合は [audit-harness.js](tests/audit-harness.js) で本体の `script.js`、`cpu-strategy.js`、`cpu-ai.js` を読み込み、`startGame("watch")` から通常の `update(1000/60)` を試合終了まで呼ぶ。DOM、音声、描画、実時計の待ち時間を置き換える。得点、交代、接触、守備、物理と走塁を試験専用の確率で代用していない。
 
+## 第8弾の再現
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests/run-smoke.ps1
+node tests/tactics-series.js 1000 5 820000 3
+node tests/tactics-report-stats.js
+node tests/visual-tactics.js
+```
+
+戦術別の試験と個人別の戦術分析はスモークテストに含まれる。[対戦スクリプト](tests/tactics-series.js) は成績とPPも有効にする。比較元は第8弾着手直前のゲーム一式を別のフォルダーに置き、その絶対パスを環境変数 `AUDIT_ROOT` に指定して実行する。現行版では同変数を解除する。作業フォルダーを巻き戻す必要はない。指定値は試合数、並列数、開始シード、規定回数の順。両版とも同じ並列数にする。ワーカーが試合間で再利用する編成画面の状態も揃えるため。対戦結果の比較は [before.json](docs/tactics-data/before.json) と [after.json](docs/tactics-data/after.json) を読み取る。再測定では両ファイルを同じ条件で揃えてから集計する。
+
+画面検査だけは Playwright と Chrome が必要。起動スクリプトの応答と配信ファイルを検査したあと 8766 のゲームに接続し、隔離したブラウザーで実行する。通常の出力先は `backups/quality-1/tactics`。資料更新時だけ `--publish` で `docs/tactics` に保存する。ユーザーの試合記録には書き込まない。
+
 ## まず動作を調べる
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests/run-smoke.ps1
 node tests/cpu-ai.js
+node tests/cpu-difficulty.js
 node tests/cpu-series.js games=5 seed=2312 rows=1
 node tests/audit-random.js 10000 41000
 ```

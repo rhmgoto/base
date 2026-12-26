@@ -373,22 +373,38 @@ gameShow=(()=>{
     const ms=performance.now()-start;stats.frames++;stats.render+=ms;stats.worst=Math.max(ms,stats.worst);
   }
   let scene=null,held=new Set(),lab=null,skipEnd=false;
-  function pad(action){
+  let repeatDir="",repeatAt=0;
+  function pad(action,repeatMovement=gameClock.suspended){
     const next=new Set(),down=[];
+    const press=id=>{
+      if(!held.has(id)&&!next.has(id))down.push(id);
+      next.add(id);
+    };
     for(const p of readGamepads()){
-      for(const [id,i] of Object.entries({ok:gamepadButtons.A,pause:gamepadButtons.PAUSE,back:gamepadButtons.B,
+      for(const [id,i] of Object.entries({ok:gamepadButtons.A,back:gamepadButtons.B,pause:gamepadButtons.PAUSE,
         left:14,right:15,up:12,down:13,previous:gamepadButtons.LB,next:gamepadButtons.RB,
         mode:gamepadButtons.X,detail:gamepadButtons.Y,scrollL:6,scrollR:7})){
-        if(id==="pause"&&matchReport?.active)continue; // PAUSE and D-pad up share button 12.
-        const ix=["left","right"].includes(id)?0:1;
-        const v=(p.axes?.[ix]||0)*(["left","up"].includes(id)?-1:1);
-        if(p.buttons?.[i]?.pressed||(["left","right","up","down"].includes(id)&&v>.57)){
-          next.add(id);if(!held.has(id))down.push(id);
-        }
+        // Button 12 also acts as D-pad up inside menus.
+        if(id==="pause"&&(gameClock.suspended||matchReport?.active))continue;
+        if(p.buttons?.[i]?.pressed)press(id);
       }
+      const x=p.axes?.[0]||0,y=p.axes?.[1]||0;
+      const dir=Math.abs(x)>Math.abs(y)?(x<0?"left":"right"):(y<0?"up":"down");
+      if(Math.max(Math.abs(x),Math.abs(y))>(held.has(dir)?.32:.52))press(dir);
     }
     held=next;
-    if(action&&down.length)action(down[0]);
+    const code=down[0],now=performance.now();
+    // Only repeat movement. A stick already tilted at pause must return to neutral first.
+    if(!action||!repeatMovement||!next.has(repeatDir))repeatDir="";
+    if(!action)return;
+    if(code){
+      repeatDir=repeatMovement&&["up","down","left","right"].includes(code)?code:"";
+      repeatAt=now+420;
+      action(code);
+    }else if(repeatDir&&now>=repeatAt){
+      repeatAt=now+145;
+      action(repeatDir);
+    }
   }
   function length(kind,e,compact,lost){
     let n=kind==="opening"?3.35:kind==="end"?(compact?1.28:lost?3.1:4.45):kind==="mvp"?3.48:

@@ -311,14 +311,98 @@ const ReportViews=(()=>{
       `<div class="mapWrap">${plot(rows,0,true)}${frame(columns("n:球順 k:球種 v:球速 r:投球結果"),rows.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.type)}</td><td>${num(x.speed,0)} km/h</td><td>${esc(x.result)}</td></tr>`).join(""))}</div>`+
       note("捕手側からの俯瞰　｜　数字は投球順　｜　上が投手側、下が捕手側　｜　位置が未記録の球は図から除外");
   }
+  const personalTabs=p=>["pp","history","bat",...(p.pitch?["pitch","map"]:[]),"field","tactics"];
+  const methods=new Map([["full","フルスイング"],["normal","通常スイング"],["half","ハーフスイング"],
+    ["ground","ゴロ狙い"],["fly","フライ狙い"],["sacrifice","バント"],["safety","バント"],
+    ["bunt","バント"],["buster","バスター"],["take","見送り"]]);
+  const method=q=>methods.get(q.tactic?.method);
+  const textValue=v=>typeof v==="string"&&v.length?v:missing;
+  const recorded=v=>Number.isFinite(v)?v:missing;
+  function tacticsTable(title,headings,rows){
+    return `<table class="stats pin" aria-label="${esc(title)}"><thead><tr>${headings.map(h=>"<th scope=col>"+esc(h)+"</th>").join("")}</tr></thead><tbody>${
+      rows.map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")
+    }</tbody></table>`;
+  }
+  function tactics(d,p){
+    const pitches=d.pitches,plays=d.plays;
+    if(!pitches.some(q=>method(q)||q.plan?.purpose)&&!plays.some(a=>a.orderType)){
+      return empty(pitches.length?"この試合には戦術の判断記録がありません。":"まだ戦術の記録はありません。");
+    }
+    // A pitch belongs to the defending team. A completed PA belongs to the
+    // attacking team. A steal can end an inning without closing a PA.
+    const pa=new Map(plays.filter(a=>a.kind==="pa"&&!a.intentional).map(a=>[a.id,a]));
+    const ending=q=>{
+      const a=pa.get(q.playId);
+      return a&&a.team===opp(q.team)&&a.batterId===q.batterId&&a.pitchIds.at(-1)===q.id?a:null;
+    };
+    const seen=pitches.filter(q=>q.team===opp(p.team)&&q.batterId===p.id);
+    const thrown=pitches.filter(q=>forPitcher(q,p));
+    const selected=seen.filter(method);
+    const sections=[];
+    if(selected.length){
+      const rows=[];
+      for(const name of new Set(methods.values())){
+        const group=selected.filter(q=>method(q)===name);
+        if(!group.length)continue;
+        const last=group.filter(ending),ab=count(last,"atBat"),hits=count(last,"hit");
+        rows.push([name,group.length,count(group,"swing"),percent(count(group,"miss"),count(group,"swing")),
+          last.length,ab,hits,count(last,"homer"),rate(hits,ab),
+          last.map(q=>textValue(ending(q).code)).join("　")||missing]);
+      }
+      const closed=selected.map(ending).filter(Boolean);
+      const tag=t=>closed.filter(a=>a.tags.includes(t)).length;
+      const result=k=>closed.filter(a=>a.result===k).length;
+      sections.push(`<h3>打撃方法別　<small>記録 ${selected.length} ／ ${seen.length}球</small></h3>`+
+        tacticsTable("打撃方法別",["打撃方法","選択","スイング","空振り率","打席","打数","安打","本塁打","打率","打席結果"],rows)+
+        `<p>選択は見送りを含む各球の方針。打席結果と打率は最終球の方針にだけ集計します。</p>`+
+        `<p>犠打成功 ${result("sacrificeBunt")}　犠打失敗 ${tag("犠打失敗")}　バント安打 ${tag("バント安打")}　犠飛 ${result("sacrificeFly")}　進塁打 ${tag("進塁打")}　併殺打 ${recorded(p.bat.groundedIntoDoublePlays)}</p>`);
+    }else if(seen.length)sections.push("<p>この打者の打撃方法は未記録です。</p>");
+    if(thrown.length){
+      const stats=list=>{
+        const contacts=list.map(ending).filter(a=>["ゴロ","ライナー","飛球"].includes(a?.contact?.trajectory));
+        const z=pitchStats(list);
+        return [list.length,percent(list.length,thrown.length),z.strike,z.miss,z.whiff,z.avg,
+          percent(contacts.filter(a=>a.contact.trajectory==="ゴロ").length,contacts.length)];
+      };
+      const rows=unique(thrown,"type").map(t=>[textValue(t),...stats(thrown.filter(q=>q.type===t))]);
+      const planned=thrown.filter(q=>typeof q.plan?.course==="string"&&q.plan.course.length);
+      const labels=["球数","投球割合","ストライク","空振り","空振り率","被打率","ゴロ率"];
+      let html=`<h3>投球内容　<small>全 ${thrown.length} 球</small></h3>`+
+        tacticsTable("球種別",["球種",...labels],rows);
+      if(planned.length){
+        const byCourse=[...new Set(planned.map(q=>q.plan.course))].map(c=>[c,...stats(planned.filter(q=>q.plan.course===c))]);
+        const goals=new Map();
+        for(const q of planned){
+          const key=textValue(q.plan.purpose);
+          if(key!==missing)goals.set(key,(goals.get(key)||0)+1);
+        }
+        html+=`<h3>CPUの配球　<small>狙いの記録 ${planned.length} ／ ${thrown.length}球</small></h3>`+
+          tacticsTable("狙ったコース別",["狙ったコース",...labels],byCourse)+
+          (goals.size?"<p>"+[...goals].sort((a,b)=>b[1]-a[1]).map(([goal,n])=>esc(goal)+" "+n+"球").join("　")+"</p>":"");
+      }else html+="<p>CPUによるコース選択の記録はありません。</p>";
+      sections.push(html+"<p>投球割合の分母は全投球。ゴロ率は打球の種類が記録された打席を対象にしています。</p>");
+    }
+    const r=p.run;
+    if(!p.pitch||seen.length||Object.values(r).some(v=>Number.isFinite(v)&&v>0)){
+      const steals=plays.filter(a=>a.kind==="steal"&&a.team===p.team&&a.runnerId===p.id&&["steal","caught"].includes(a.result));
+      const attempts=Number.isFinite(r.steals)&&Number.isFinite(r.caught)?r.steals+r.caught:null;
+      const orders=k=>steals.filter(a=>a.orderType===k).length;
+      sections.push("<h3>走塁</h3>"+tacticsTable("走塁",["盗塁企図","盗塁成功","盗塁死","成功率","重盗参加","ディレード","追加進塁","タッチアップ","走塁死"],
+        [[recorded(attempts),recorded(r.steals),recorded(r.caught),percent(r.steals,attempts),orders("double"),orders("delayed"),
+          recorded(r.extra),recorded(r.tagUps),recorded(r.outs)]])+
+        `<p>一塁から三塁へ ${recorded(r.firstToThird)} 回　　二塁から生還 ${recorded(r.secondToHome)} 回　　好走塁（追加進塁とタッチアップ） ${recorded(r.extra+r.tagUps)} 回</p>`);
+    }
+    return sections.length?`<div class="paper tactics" data-scroll>${sections.join("")}</div>`+
+      note("空振り率 ＝ 空振り ÷ スイング　｜　― は対象なし・未記録") : empty("この選手の戦術記録はまだありません。");
+  }
   function person(d,s){
     const p=d.players[s.person],v=p.pp;
     if(s.pa!=null)return pitches(d,d.plays.find(a=>a.id===s.pa));
-    const choices=["pp","history","bat",...(p.pitch?["pitch","map"]:[]),"field"];
-    const names={pp:"PP内訳",history:"獲得履歴",bat:"打席別",pitch:"球種別",map:"ヒートマップ",field:"関連プレー"};
+    const choices=personalTabs(p);
+    const names={pp:"PP内訳",history:"獲得履歴",bat:"打席別",pitch:"球種別",map:"ヒートマップ",field:"関連プレー",tactics:"戦術分析"};
     return `<div class="bio"><button data-do="back">◀ 一覧</button><strong>${team(d,p.team)}　${esc(p.name)}</strong> ${esc(role(p.role))}　コスト ${p.cost??missing}　総合 ${v.rank}位 ／ チーム ${v.teamRank}位 <b>${pp(v.total)} PP</b></div>`+
       chips(choices.map(k=>names[k]),choices.indexOf(s.detail),"personal")+
-      ({pp:()=>ppDetail(p),history:()=>history(p),bat:()=>battingDetail(d,p),pitch:()=>analyze(d,p),map:()=>mapView(d,s,p),field:()=>fieldDetail(d,p)})[s.detail]();
+      ({pp:()=>ppDetail(p),history:()=>history(p),bat:()=>battingDetail(d,p),pitch:()=>analyze(d,p),map:()=>mapView(d,s,p),field:()=>fieldDetail(d,p),tactics:()=>tactics(d,p)})[s.detail]();
   }
   const graphPlays=d=>d.plays.filter(a=>a.before?.wp&&a.after?.wp);
   function graph(d,s){
@@ -357,5 +441,5 @@ const ReportViews=(()=>{
   function page(d,s){
     return s.person!=null?person(d,s):[summary,batView,pitchView,gloveView,rankings,flow][s.tab](d,s);
   }
-  return {esc,help,page,innings,icon,awards,decorate,awardNames,rankKey,rankingCols,ip,role,classify,battingRates,pitching};
+  return {esc,help,page,personalTabs,innings,icon,awards,decorate,awardNames,rankKey,rankingCols,ip,role,classify,battingRates,pitching};
 })();
