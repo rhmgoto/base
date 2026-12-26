@@ -88,7 +88,7 @@ function sample(d) {
   const m={action:key,dir:d,time:t,stride:(t*2)%1,seed:0,runner:runner(),team:$("team").value,
     x:width*.5,y:height*.79,height:playerHeight(),dirt:$("terrain").value==="dirt",
     speed:250,side:d>=1&&d<=3?-1:1};
-  m.moving=["run","turn","carry","runnerStart","runnerRun","runnerTurn","runnerReturn"].includes(key);
+  m.moving=["run","sprint","runnerPass","turn","carry","runnerStart","runnerRun","runnerTurn","runnerReturn"].includes(key);
   if (["turn","runnerTurn","runnerReturn"].includes(key)) {
     if(t<.75)m.dir=(d+(key==="runnerReturn"?4:2))%8;
     m.turn=t<.75?0:1-F.smooth(.75,1.04,t);
@@ -98,7 +98,7 @@ function sample(d) {
     if(t<.75){m.action="run";m.moving=true;}
     else {m.stride=.5;m.brake=1-F.smooth(.75,1.09,t);}
   }
-  if(key==="runnerSlide") {
+  if(key==="runnerSlide"||key==="runnerDive") {
     m.moving=age<-.25;
     F.cue(m,key,age,.36);
   } else if(F.catches.includes(key)||key==="missDive"||key==="receive"||key==="tag") {

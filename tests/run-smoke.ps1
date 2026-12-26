@@ -10,6 +10,14 @@ $suite = @(
   (Join-Path $root "tests\duel-motion.js"),
   (Join-Path $root "tests\field-motion.js"),
   (Join-Path $root "tests\mvp.js"),
+  (Join-Path $root "tests\audit-fixed.js"),
+  (Join-Path $root "tests\gamepad-input.js"),
+  (Join-Path $root "tests\camera.js"),
+  (Join-Path $root "tests\cpu-ai.js"),
+  (Join-Path $root "tests\stadium.js"),
+  (Join-Path $root "tests\pp-compat.js"),
+  (Join-Path $root "tests\records.js"),
+  (Join-Path $root "tests\career.js"),
   (Join-Path $root "tests\static-checks.js")
 )
 $bundledNode = Join-Path $env:USERPROFILE ".cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe"

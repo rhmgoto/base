@@ -58,7 +58,8 @@ const FieldMotion = (() => {
           }
           s.travel=true;s.moveAt=t;s.dir=d;
           s.distance+=len;
-          s.stride=(s.stride+len/(runner?126:114))%1;
+          s.strideLength=(runner?126:114)*(.70+.30*smooth(60,230,len/dt));
+          s.stride=(s.stride+len/s.strideLength)%1;
           s.speed=len/dt;
           s.x=p.x;s.y=p.y;
         } else if(t-s.moveAt>.048) {
@@ -72,7 +73,7 @@ const FieldMotion = (() => {
       const action=s.travel ? (t-s.turnAt<.19 ? (runner?"runnerTurn":"turn") : run)
         : t-s.stopAt<.2 ? "brake" : runner?"runnerReady":"ready";
       return {runner,action,dir:s.dir,time:t,seed:s.seed,stride:s.stride,moving:s.travel,
-        acceleration:1-smooth(0,.24,t-s.goAt),speed:s.speed??0,distance:s.distance,
+        strideLength:s.strideLength, acceleration:1-smooth(0,.24,t-s.goAt),speed:s.speed??0,distance:s.distance,
         turn:(s.turnSide||1)*(1-smooth(0,.19,t-s.turnAt)),brake:1-smooth(0,.2,t-s.stopAt)};
     }
     function commit(key,m) {
@@ -88,7 +89,7 @@ const FieldMotion = (() => {
   const catches = ["groundCatch","flyCatch","linerCatch","reachCatch","jumpCatch","diveCatch"];
   const throws = ["throw","longThrow","toss"];
   const motions = {
-    ready:"守備待機",run:"走行",brake:"急停止",turn:"方向転換",
+    ready:"守備待機",alert:"打球警戒",run:"走行",sprint:"全力で追う",brake:"急停止",turn:"方向転換",
     groundCatch:"ゴロ捕球",flyCatch:"フライ捕球",linerCatch:"ライナー捕球",
     reachCatch:"横への捕球",jumpCatch:"ジャンプ捕球",diveCatch:"横っ飛び・起き上がり",
     holdBall:"持ち替え・保持",throw:"内野送球",longThrow:"遠投",toss:"下手トス",
@@ -96,7 +97,7 @@ const FieldMotion = (() => {
     fumble:"ファンブル",drop:"落球",misplay:"後逸",missDive:"飛びつき失敗",
     runnerReady:"塁上待機",runnerLead:"リード",runnerStart:"スタート",
     runnerRun:"全力疾走",runnerTurn:"ベース通過・方向転換",runnerReturn:"帰塁",
-    runnerSlide:"滑り込み・立ち上がり"
+    runnerSlide:"滑り込み・立ち上がり",runnerDive:"ヘッドスライディング",runnerPass:"一塁駆け抜け"
   };
   // Shared time envelopes. Impact, release and base touch are at age zero.
   function cue(m,action,age=0,span=1) {
@@ -111,7 +112,7 @@ const FieldMotion = (() => {
       m.level=smooth(-.32,0,age)*(1-smooth(.045,.34,age));
     } else if(action==="tag") {
       m.level=smooth(-span,0,age)*(1-smooth(.1,.38,age));
-    } else if(action==="runnerSlide") {
+    } else if(action==="runnerSlide"||action==="runnerDive") {
       m.level=smooth(-span,-span*.22,age)*(1-smooth(.055,.34,age));
     }
     return m;
@@ -151,16 +152,28 @@ const FieldMotion = (() => {
     }
     // Contact -> weight bearing -> toe off -> heel lift -> knee drive.
     // The planted shoe travels backward at ground speed through stance.
-    if(m.moving || k==="brake") {
-      const effort=smooth(45,245,m.speed);
+    if(k==="alert") {
+      const ready=.6+.4*Math.cos(m.seed+m.time*3.8);
+      s.hip.y+=16*ready;
+      s.tilt=f*(.18+.12*ready);
+      s.headTilt=-s.tilt*.58;
+      s.hands[1]=pt(depth*54+f*133,baseY+21-42*ready);
+      s.hands[0]=pt(-depth*100+f*108,baseY-14);
+      for(let i=0;i<2;i++)s.knees[i].x+=(i?1:-1)*depth*24+f*16;
+    }
+    if(m.moving || k==="brake" || k==="sprint") {
+      const effort=k==="sprint"?1:smooth(45,280,m.speed||0);
       const stop=k==="brake";
       const weight=stop?m.brake:1;
       const start=m.acceleration||0;
-      const phase=m.stride;
+      const phase=m.stride%1;
+      // In the sprint frames the ankle sits above the heel, behind the cleat's centre.
+      const sprinting=runner&&k==="sprint";
+      if(sprinting)s.cleatOffset=f*28;
       const bob=Math.sin(phase*tau*2);
-      const len=(runner?126:114)/(m.worldHeight||sizes.field)*464;
+      const len=(m.strideLength||(runner?126:114))/(m.worldHeight||sizes.field)*464;
       const sweep=len*.375;
-      s.hip.y+=weight*(bob*12-8+start*15+Math.abs(turning)*17+(stop?29:0));
+      s.hip.y+=weight*(bob*(5+8*effort)-8+start*15+Math.abs(turning)*17+(stop?29:0));
       s.hip.x+=weight*(f*(12+start*12)+turning*32+depth*Math.sin(phase*tau)*10);
       s.tilt=weight*(f*(.23+.09*effort+.19*start)+turning*.29);
       s.headTilt=-s.tilt*.45;
@@ -173,20 +186,27 @@ const FieldMotion = (() => {
         const heel=Math.sin(Math.PI*flight);
         const knee=pulse(.44,.74,1,t);
         const advance=t<.375 ? sweep*(.5-t/.375) : sweep*(smooth(0,.91,flight)-.5)-24*heel;
-        const arm=-Math.cos(t*tau+.32);
-        const x=sign*depth*59+advance*f;
+        const arm=-Math.cos(t*tau+.32)*(.52+effort*.47+start*.12);
+        const x=sign*depth*(sprinting?32:59)+advance*f;
         const y=-36-(74+13*effort)*heel+depth*advance*.19;
         s.feet[i]=between(s.feet[i],pt(x,y),weight);
-        s.knees[i]=between(s.knees[i],pt(sign*depth*49+f*(41+advance*.46+65*knee),s.hip.y+58-knee*81+depth*advance*.13),weight);
+        s.knees[i]=between(s.knees[i],pt(sign*depth*(sprinting?37:49)+f*(41+advance*.46+65*knee),s.hip.y+58-knee*81+depth*advance*.13),weight);
         s.angles[i]=weight*f*(.97*heel*(1-flight)-.22*Math.cos(t*tau));
         if(k!=="carry" || i===0) {
-          s.hands[i]=between(s.hands[i],pt(sign*depth*117+f*(39+arm*133),
-            s.hip.y-23-arm*(runner?72:56)-depth*arm*18),weight);
+          // Keep the far fist above the belt on the backswing.
+          const swing=sprinting?8+arm*32:arm*((runner?72:56)+depth*18);
+          s.hands[i]=between(s.hands[i],pt(sign*depth*117+f*(39+arm*133),s.hip.y-23-swing),weight);
           s.elbows[i]=pt(sign*depth*97+f*(3+arm*75),s.hip.y-23-arm*23);
         }
         if(i===1) s.gloveAngle=arm*.34;
       }
-      s.dust=stop?weight:0;
+      s.dust=stop?weight:Math.max(start*.64,Math.abs(turning)*.75,effort*pulse(.28,.38,.52,phase% .5)*.34);
+      if(Math.abs(turning)>.1) {
+        const brace=turning>0?0:1;
+        s.feet[brace].x-=turning*33;
+        s.knees[brace].x-=turning*18;
+        s.headShift+=turning*14;
+      }
     }
     if(m.plantBase) {
       const i=s.feet[0].y>s.feet[1].y?0:1;
@@ -194,7 +214,7 @@ const FieldMotion = (() => {
       const w=1-smooth(0,72,Math.hypot(to.x,to.y));
       s.feet[i]=between(s.feet[i],pt(to.x,to.y-34),w);
       s.angles[i]*=1-w;
-      s.tilt+=.12*f*w;
+      s.tilt+=.12*f*w; s.dust=Math.max(s.dust,.62*w);
     }
     if(k==="brake") {
       s.tilt=-f*.22*m.brake;
@@ -235,11 +255,29 @@ const FieldMotion = (() => {
       }
       s.sweat=unit(shock+search);
     }
+    if(k==="runnerDive") {
+      // Anchor the lead hand to the running route. The trailing legs and
+      // chest settle on different beats and recover behind the bag.
+      const stretch=pulse(-.27,-.065,.13,age);
+      s.hip=between(s.hip,pt(-f*209,-53-depth*60-stretch*16),a);
+      s.tilt=mix(s.tilt,f*1.13,a);
+      s.headTilt=-s.tilt*.44;
+      s.headShift-=f*16*a;
+      s.shadow=1+.51*a;s.shadowX=-f*176*a;
+      for(let i=0;i<2;i++){
+        const sign=i?1:-1;
+        s.feet[i]=between(s.feet[i],pt(-f*(344-i*38)+depth*68*sign,-30-depth*89-stretch*(48+i*29)),a);
+        s.knees[i]=between(s.knees[i],pt(-f*264+depth*56*sign,-45-depth*71-stretch*19),a);
+        s.hands[i]=between(s.hands[i],pt(i?-f*36+depth*70:0,-14-i*12),a);
+        s.angles[i]=mix(s.angles[i],f*.95,a);
+      }
+      s.frontHand=true;s.frontGlove=true;s.elbows=[];s.dust=a;
+    }
     if(k==="runnerSlide") {
       // The front cleat reaches the base at the runner's unmodified point.
       s.hip=between(s.hip,pt(-f*154,-48-depth*29),a);
       s.tilt=mix(s.tilt,-f*.82,a);s.headTilt=-s.tilt*.56;
-      s.feet[0]=between(s.feet[0],pt(-f*13-depth*26,-30),a);
+      s.feet[0]=between(s.feet[0],pt(0,-30),a);
       s.feet[1]=between(s.feet[1],pt(-f*128+depth*87,-29-depth*30),a);
       s.knees[0]=between(s.knees[0],pt(-f*82-depth*14,-54-depth*20),a);
       s.knees[1]=between(s.knees[1],pt(-f*65+depth*61,-123),a);
@@ -248,6 +286,28 @@ const FieldMotion = (() => {
       s.angles[0]=mix(s.angles[0],-f*.84,a);s.dust=a;
       s.shadow=1+a*.53;s.shadowX=-f*133*a;
       s.elbows=[];
+    }
+    if(m.face!=null && (m.moving || k==="alert"))s.face=m.face;
+    if(k==="celebrate"||k==="bow"||k==="highFive") {
+      const down=k==="bow", t=m.time, beat=t*7+m.seed;
+      const power=m.cheer??1, hop=Math.max(0,Math.sin(beat*.79))**2*power;
+      const lift=down?0:Math.max(0,Math.sin(beat*.94));
+      const rise=down?-24:hop*38;
+      s.hip.y-=rise;s.air=hop;s.shadow=1-hop*.32;
+      s.headTilt=down?.19*side:.077*Math.cos(beat);
+      s.tilt=down?.29*side:.066*Math.sin(beat);s.open=k==="highFive";
+      for(let j=0;j<2;j++) {
+        const sign=j?1:-1, up=j?(k==="highFive"||m.seed%3!==1):m.seed%3!==2;
+        s.knees[j].y-=rise+hop*(j?21:4);
+        s.feet[j].y-=rise+hop*(j?17:0);
+        if(down){s.hands[j]=pt(sign*105+side*31,-74+8*breath);continue}
+        const high=up?power*(.77+.23*lift):.2;
+        const reach=k==="highFive"?56:0;
+        s.hands[j]=pt(sign*(136+(75+reach)*high),s.hip.y+32-(313+22*Math.sin(beat+j))*high);
+        s.elbows[j]=pt(sign*(120+53*high),s.hip.y-30-116*high);
+        if(j)s.frontGlove=true;else s.frontHand=true;
+      }
+      s.gloveAngle=.42*Math.sin(beat);
     }
     return s;
   }
@@ -409,7 +469,10 @@ const FieldMotion = (() => {
     const knee=s.knees[i],ankle=s.feet[i];
     segment(g,img,3,knee,ankle);
     segment(g,img,2,hip,knee);
-    piece(g,ankle,s.angles[i],()=>cell(g,img,s.dir*128,2176,128,128,-64,-64));
+    // The left edge of the SE cell contains a sliver of the adjacent E cleat.
+    const inset=s.dir===7?8:0;
+    piece(g,ankle,s.angles[i],()=>cell(g,img,s.dir*128+inset,2176,128-inset,128,
+      -64+inset+(s.cleatOffset||0),-64));
   }
   function arm(g,img,s,i,handOnly=false) {
     const hand=s.hands[i],joint=s.elbows[i]||elbow(s,i);
@@ -443,6 +506,16 @@ const FieldMotion = (() => {
     for(const foot of s.feet) {
       if(foot.y>-55) oval(g,foot.x,foot.y+32,44,9,"#130c2636");
     }
+    if(s.dust>.02 && !m.dirt) {
+      const v=vector(m.dir);
+      for(let i=0;i<5;i++) {
+        const t=(m.time*3.6+i*.27+m.seed)%1;
+        g.globalAlpha=(1-t)*s.dust*.82;
+        g.fillStyle=i%2?"#6ba72f":"#c2db65";
+        const px=x+Math.sin(i*11)*72-v.x*t*110,py=y-44*Math.sin(Math.PI*t);
+        g.beginPath();g.moveTo(px,py);g.lineTo(px+12,py-12);g.lineTo(px+6,py+2);g.fill();
+      }
+    }
     if(s.dust>.02 && m.dirt) {
       const v=vector(m.dir);
       for(let i=0;i<7;i++) {
@@ -463,7 +536,8 @@ const FieldMotion = (() => {
     arm(g,img,s,near);
     const head=pt(s.hip.x+Math.sin(s.tilt)*88+s.headShift,s.hip.y-Math.cos(s.tilt)*76);
     piece(g,head,s.tilt+s.headTilt,()=>{
-      cell(g,img,s.dir%4*512,1024+Math.floor(s.dir/4)*288+(s.runner?576:0),512,288,-256,-280);
+      const face=s.face??s.dir;
+      cell(g,img,face%4*512,1024+Math.floor(face/4)*288+(s.runner?576:0),512,288,-256,-280);
     });
     if(s.trail>.25) {
       const h=s.hands[0],f=vector(s.dir).x;

@@ -10,17 +10,17 @@ fieldScene = (() => {
   const byBase={home:"CA",first:"1B",second:"2B",third:"3B"};
   const length=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const toward=(p,q)=>pt(q.x-p.x,q.y-p.y);
-  const clock=()=>pauseMenuState.active?pauseMenuState.startedAt:performance.now();
+  const clock=()=>pauseMenuState.active?pauseMenuState.startedAt:gameNow();
   const track=F.tracker();
   let owner,view;
-  const facing=new Map();
+  const facing=new Map(), gaze=new Map();
   function begin(play,camera) {
     const now=clock(),time=(now-play.startTime)/1000;
     if(owner!==play || time<view.time) {
-      track.reset();facing.clear();owner=play;
+      track.reset();facing.clear();gaze.clear();owner=play;
     }
     const steal=play===stealState;
-    const overview=!!camera.scale;
+    const overview=isInfieldOverviewActive();
     // Infinity is the uncommitted manual-throw sentinel, never a known target.
     const toss=Number.isFinite(play.throw?.startTime) && !play.throw.manualWait ? play.throw : null;
     const height=overview?F.sizes.infield:F.sizes.field;
@@ -28,6 +28,7 @@ fieldScene = (() => {
     view={time,now,camera,scale,overview,height,steal,toss,players:[],labels:[],
       secured:steal || hasFielderSecuredBall(time),surface:getCurrentStadium().surface,
       from:null,to:null,held:null,contact:null,release:null,lift:0};
+    if(matchView)view.labels.push({x:12,y:12,w:316,h:171});
     if(toss) {
       view.released=time>=toss.startTime;
       view.caught=time>=toss.endTime;
@@ -35,14 +36,7 @@ fieldScene = (() => {
         && length(toss.from,play.target)<3;
     }
   }
-  function dirt(p) {
-    if(view.surface==="dirt")return true;
-    if(["spaceGlow","obsidian"].includes(view.surface))return false;
-    if(length(p,mound)<78)return true;
-    const points=[home,first,second,third];
-    return points.some((b,i)=>length(p,b)<63 ||
-      closestPointOnSegment(p.x,p.y,b.x,b.y,points[(i+1)%4].x,points[(i+1)%4].y).distance<24);
-  }
+  function dirt(p) { return isFieldDirt(p); }
   function actor(key,p,face,runner=false) {
     const m=track.sample(key,view.time,p,face,runner);
     return Object.assign(m,{key,x:p.x,y:p.y,height:view.height,worldHeight:view.height,dirt:dirt(p),team:runner?battingTeam:fieldingTeam()});
@@ -67,7 +61,7 @@ fieldScene = (() => {
     const edge=visual.edgeCatchRatio;
     const lateral=Math.abs(visual.fromX-visual.point.x);
     if(edge>=.88 && lateral>=visual.catchRadius*.67 && visual.catchStyle==="stretch")return "diveCatch";
-    if(!visual.caughtInAir)return "groundCatch";
+    if(!visual.caughtInAir)return lateral>visual.catchRadius*.61 && edge>.64 ? "reachCatch":"groundCatch";
     if(visual.catchStyle==="stretch" && lateral>32)return "reachCatch";
     return hit.trajectory==="liner" || isLinerTypeBattedBall(hit) ? "linerCatch":"flyCatch";
   }
@@ -84,7 +78,7 @@ fieldScene = (() => {
   function lift() {
     return owner===defenseState && !view.released?view.lift:0;
   }
-  function fieldBall(m,player) {
+  function fieldBall(m,player,coverOnly=false) {
     const {time,overview,toss,secured}=view;
     const play=defenseState,hit=play.battedBall;
     if(!hit || hit.fenceOver || play.pickoff)return;
@@ -140,6 +134,8 @@ fieldScene = (() => {
         m.speed=getFielderSpeed(player)*.5;
       }
     }
+    // A distant cover man still takes his first step but does not reach for a catch.
+    if(coverOnly)return;
     // Anticipate only a nearby playable ball. The simulation alone decides
     // who actually gets it, including picks by a non-selected backup.
     const radius=getFielderCatchRangeRadius(player,hit);
@@ -171,7 +167,8 @@ fieldScene = (() => {
     if(!toss || length(toss.from,toss.to)<1)return;
     const age=time-toss.startTime;
     const distance=length(toss.from,toss.to);
-    const kind=distance<320?"toss":distance>1140?"longThrow":"throw";
+    const quick=!view.sourceAtCatch && defenseState.completedThrowOuts?.length;
+    const kind=distance<320 || quick && distance<1030 ? "toss":distance>1140?"longThrow":"throw";
     const prepare=toss.prepareStartTime??toss.startTime-.29;
     const window=Math.max(0,toss.startTime-prepare);
     // Reserve the beginning of a CPU exchange for the catch and gather.
@@ -192,8 +189,10 @@ fieldScene = (() => {
     if(age>=0) {view.held=m;m.action="holdBall";}
     if(age>=-.34 && age<.34) {
       cue(m,"receive",age);
-      m.plant=local(m,toss.to);
-      m.plant.y-=34;
+      if(toss.receiverOnBase!==false && length(m,toss.to)<m.height*.52) {
+        m.plant=local(m,toss.to);
+        m.plant.y-=34;
+      }
       const v=toward(m,toss.from),d=Math.max(1,length(m,toss.from));
       m.target=pt(198*v.x/d+25*F.vector(m.dir).y,-163+82*v.y/d);
     }
@@ -209,10 +208,51 @@ fieldScene = (() => {
     m.moving=false;
     view.held=m;
   }
+  function coverAction(m,base) {
+    const {toss,time}=view,play=defenseState;
+    if(toss)receive(m);
+    else {view.held=m;m.action="holdBall";}
+    if(view.caught && toss.playType==="tag" && view.held===m) {
+      const runner=toss.outResult?.runner||[play.runner,...play.baseRunners].find(r=>r?.targetBase===base);
+      if(runner && length(runner,defenseField.bases[base])<84)
+        tag(m,runner,time-(toss.tagTime??toss.endTime),.14);
+    }
+  }
+  function relayAction(m,r) {
+    const {time,toss}=view;
+    const age=time-r.at;
+    if(age<-.26||time>r.release+.28)return;
+    m.moving=false;
+    if(age<.04) {
+      look(m,toss.from);cue(m,"receive",age);
+      m.target=pt(100*F.vector(m.dir).x,-174);
+    } else {
+      look(m,toss.to);cue(m,"throw",time-r.release,r.release-r.at-.04);
+    }
+    view.relay=m;
+    if(time>=r.at && time<r.release)view.held=m;
+  }
   function fielder(x,y,role,name,chosen,player) {
     const m=actor("defense:"+role,pt(x,y),toward({x,y},home));
     Object.assign(m,{role,name,chosen});
-    fieldBall(m,player);
+    const {toss,time}=view,job=defenseState.coverage?.jobs[role];
+    if(job) {
+      const watch=defenseState.rundown || (view.released ? toss.to : ball);
+      const dir=direction(watch.x-x,watch.y-y,gaze.get(role)??m.dir);
+      gaze.set(role,dir);
+      const turn=(dir-m.dir+8)%8;
+      if(m.moving) {
+        if(m.action==="run" && m.speed>222)m.action="sprint";
+        m.face=(m.dir+(turn===0||turn===4?0:turn<4?1:7)+8)%8;
+      } else if(m.action==="ready" && job.kind!=="back") {
+        m.action="alert";m.dir=dir;
+      }
+      const coverOnly=!chosen && job.kind!=="primary" && job.kind!=="secondary"
+        && length(m,ball)>getFielderCatchRangeRadius(player,defenseState.battedBall)+50;
+      fieldBall(m,player,coverOnly);
+    } else fieldBall(m,player);
+    if(toss?.relay?.role===role)relayAction(m,toss.relay);
+    if(view.coverRole===role)coverAction(m,view.coverBase);
     if(chosen && (view.sourceAtCatch || defenseState.stealRundown && view.toss && length(m,view.toss.from)<5))send(m);
     enqueue(m);
   }
@@ -240,15 +280,17 @@ fieldScene = (() => {
       send(m);enqueue(m);
     }
     const base=toss?.targetBase||play.heldBallBase;
-    if(!chase && base) {
+    // A playable infielder who made it to the bag replaces the base
+    // receiver. Never draw an extra person on the same spot.
+    const coverRole=play.coverage?.cover[base];
+    const cover=coverRole && play.fielders.find(f=>f.role===coverRole);
+    if(!chase && base && cover && length(getDefenseFielderDrawPosition(cover),defenseField.bases[base])<view.height*.48) {
+      view.coverRole=coverRole;
+      view.coverBase=base;
+    } else if(!chase && base) {
       const p=getDefenseBasePointByName(base);
       const m=basePlayer(base,p);
-      if(toss)receive(m);
-      else {view.held=m;m.action="holdBall";}
-      if(view.caught && toss.playType==="tag") {
-        const runner=toss.outResult?.runner||[play.runner,...play.baseRunners].find(r=>r?.targetBase===base);
-        if(runner && length(runner,p)<84)tag(m,runner,time-(toss.tagTime??toss.endTime),.14);
-      }
+      coverAction(m,base);
       enqueue(m);
     }
     if(chase) {
@@ -282,9 +324,11 @@ fieldScene = (() => {
     const from=route?.at(-2)||r;
     const toBase=toward(from,destination);
     const m=actor(key,r,running?toBase:toward(r,mound),true);
+    m.name=r.name || (key==="batter"?activeBatter?.name:"");
     const returning=play.returning||r.returning||r.flyReturnRequired||target===r.startBase;
+    const margin=view.toss && target && view.toss.targetBase===target ? arrival-view.toss.endTime : -Infinity;
     const contest=stealing||returning||play.rundown||play.heldBallBase===target||
-      view.toss?.targetBase===target||target==="home"||r.tagUp;
+      (margin>-.54 && margin<.73);
     const slideTime=Math.min(.35,duration*.43);
     const age=time-arrival;
     const slide=duration>.12 && contest && !play.battedBall?.fenceOver && !play.battedBall?.groundRuleDouble
@@ -293,14 +337,31 @@ fieldScene = (() => {
     if(slide) {
       m.dir=direction(toBase.x,toBase.y);
       m.moving=age<-slideTime*.72 && m.moving;
-      cue(m,"runnerSlide",age,slideTime);
+      cue(m,returning || play.rundown && !stealing ? "runnerDive":"runnerSlide",age,slideTime);
+    } else if (key==="batter" && target==="first" && r.arrived && !r.isOut
+        && duration>.5 && age>=0 && age<.85 && !play.battedBall?.fenceOver) {
+      // Follow-through only. The runner's legal position stays at first.
+      const runOut=39*(1-(1-Math.min(1,age/.32))**2)*(1-smooth(.38,.85,age));
+      const d=Math.max(1,length(from,destination));
+      m.x+=runOut*toBase.x/d;m.y+=runOut*toBase.y/d;
+      m.dir=direction(toBase.x,toBase.y);
+      if(age<.32) {
+        m.action="runnerPass";m.moving=true;m.speed=Math.max(0,240*(1-age/.32));
+        m.stride=(m.stride+runOut/126)%1;
+      } else {m.action="brake";m.brake=1-smooth(.32,.81,age);look(m,mound);}
     } else if(running) {
       if(!m.moving) {
         m.dir=direction(toBase.x,toBase.y);
         m.speed=r.speed||220;m.moving=true;m.action="runnerRun";
       }
       for(let i=1;i<(route?.length||0)-1;i++) {
-        if(length(m,route[i])<24) m.plantBase=local(m,route[i]);
+        const d=length(m,route[i]);
+        if(d<24) m.plantBase=local(m,route[i]);
+        if(d<68) {
+          const next=toward(route[i],route[i+1]);
+          m.face=direction(next.x,next.y,m.dir);
+          m.turn=(1-smooth(0,68,d))*(m.dir<4?-1:1);
+        }
       }
       if(time-start<.19)m.action="runnerStart";
       else if(returning && !m.turn)m.action="runnerReturn";
@@ -383,7 +444,7 @@ fieldScene = (() => {
   }
   function attached() {
     if(!view || owner!==(view.steal?stealState:defenseState))return null;
-    if(view.released && !view.caught)return null;
+    if(view.released && !view.caught && !(view.relay && view.held===view.relay))return null;
     return view.held?.pose?.ball||null;
   }
   // The physics point, shadow, parabola and time of flight stay untouched.
@@ -391,6 +452,15 @@ fieldScene = (() => {
   function flight(p) {
     if(!view?.released || view.caught || !view.toss)return p;
     const {toss,time,release,to}=view;
+    if (toss.relay && view.relay?.pose) {
+      const {at,release,point}=toss.relay;
+      const age=time<at?at-time:time-release;
+      const grip=time<at?view.relay.pose.glove:view.relay.pose.hand;
+      if (age>=0 && age<.09) {
+        const blend=1-smooth(0,.09,age);
+        return pt(p.x+(grip.x-point.x)*blend,p.y+(grip.y-point.y)*blend);
+      }
+    }
     const lead=Math.min(.12,toss.throwTime*.32);
     if(release && time<toss.startTime+lead) {
       const amount=1-smooth(0,lead,time-toss.startTime);
@@ -433,11 +503,15 @@ fieldScene = (() => {
   function label(m) {
     const anchor=project(pt(m.pose.center,m.pose.top));
     const selected=m.chosen||view.held===m;
-    const text=(m.role==="P"?"投":m.role)+(m.name?"  "+m.name:"");
-    ctx.font="bold "+(view.overview?14:16)+"px sans-serif";
+    const mode=matchView?.prefs.names??0;
+    const controlled=selected && isPlayerFielding();
+    if(mode===3 || mode===2&&!controlled || mode===0&&!selected&&m!==view.to&&!m.runner)return;
+    const prefix=controlled?(fieldingTeam()==="away"?"1P ":"2P "):"";
+    const text=prefix+(m.role==="P"?"投":m.role||"")+(m.name?"  "+m.name:"");
+    ctx.font="900 "+(view.overview?16:17)+"px Meiryo,sans-serif";
     const w=Math.min(148,Math.ceil(ctx.measureText(text).width)+19),h=view.overview?23:25;
     const r=place(anchor.x,anchor.y-17,w,h);
-    ctx.fillStyle=selected?"#ffdb72":"rgba(15,31,49,.89)";
+    ctx.fillStyle=selected?(controlled?(fieldingTeam()==="away"?"#66dcff":"#ffcb54"):"#ffdb72"):"#12305afa";
     ctx.strokeStyle=selected?"#5f451d":"#eefaffb3";ctx.lineWidth=1.25;
     roundRect(r.x,r.y,w,h,7);ctx.fill();ctx.stroke();
     ctx.fillStyle=selected?"#21253b":"#fff";
@@ -452,8 +526,8 @@ fieldScene = (() => {
     });
     visible.sort((a,b)=>a.y-b.y || Number(a.runner)-Number(b.runner));
     for(const m of visible) {
-      if((m.chosen || m===view.held) && !F.catches.includes(m.action)) {
-        ctx.save();ctx.strokeStyle=m===view.held?"#adf3ff":"#ffdd74";ctx.lineWidth=2.7/scale;
+      if((m.chosen || m===view.held || m===view.to) && !F.catches.includes(m.action)) {
+        ctx.save();ctx.strokeStyle=m===view.held?"#fff":m===view.to?"#6ee7ab":isPlayerFielding()?(fieldingTeam()==="away"?"#2edbff":"#ffae24"):"#ffdd74";ctx.lineWidth=(m===view.to?2:3.6)/scale;
         ctx.beginPath();ctx.ellipse(m.x,m.y,m.height*.34,m.height*.09,0,0,Math.PI*2);ctx.stroke();ctx.restore();
       }
       m.pose=F.render(ctx,m);
@@ -469,8 +543,9 @@ fieldScene = (() => {
       const pos=project(p);view.labels.push({x:pos.x-15,y:pos.y-15,w:30,h:30});
     }
     ctx.save();ctx.translate(-camera.x/scale,-camera.y/scale);ctx.scale(1/scale,1/scale);
-    for(const m of visible)if(m.pose && m.role)label(m);
+    for(const m of visible.sort((a,b)=>Number(b===view.held||b.chosen)-Number(a===view.held||a.chosen)))
+      if(m.pose && (m.role || m.runner&&m.name))label(m);
     ctx.restore();
   }
-  return {begin,runner,fielder,support,flush,attached,contact,flight,lift,stealOverview,stealPitch,inset,place};
+  return {catchType,begin,runner,fielder,support,flush,attached,contact,flight,lift,stealOverview,stealPitch,inset,place};
 })();

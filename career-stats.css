@@ -1,0 +1,233 @@
+/* Career tables live inside the same match overlay as the six match tabs. */
+#matchReport .career {
+  --rule: #bdcce0;
+  --ink: #071d4b;
+  --gold: #ffd732;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: linear-gradient(135deg,#f0f7ff,white 36%,#edf6ff);
+  border-radius: .75em;
+  font: 800 clamp(15px, min(1.31vw, 2.4dvh), 25px)/1.4 "Yu Gothic UI", "Meiryo", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+#matchReport .career :is(button,select) {
+  font: inherit;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 2em;
+  min-width: 0;
+  margin: 0;
+  padding: .29em .75em;
+  color: #072b62;
+  border: 1px solid #75a1d7;
+  border-radius: .45em;
+  box-shadow: 0 2px 0 #638cba;
+  background: linear-gradient(#fff,#e0edfc);
+  text-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#matchReport .career button:disabled {cursor: default; opacity: .5}
+#matchReport .career button:not(:disabled):hover {filter: brightness(1.08); outline: 2px solid #1b80dd; outline-offset: -1px}
+#matchReport .career :is(button,select):focus-visible,
+#matchReport .career select.aim {outline: 3px solid #ffac00; outline-offset: -2px}
+#matchReport .career-tabs {
+  display: flex;
+  background: #00265c;
+  padding: .18em .24em 0;
+  gap: 3px;
+  overflow-x: auto;
+}
+#matchReport .career-tabs button {
+  position: relative;
+  flex: 1 0 auto;
+  padding: .52em .36em;
+  border-radius: .58em .58em 0 0;
+  border: 1px solid #73c4ff;
+  border-bottom: none;
+  box-shadow: inset 0 2px 0 #ffffff35;
+  font-size: 1.15em;
+  font-weight: 950;
+  color: #fff;
+  text-shadow: 0 2px 1px #00174d;
+  background: linear-gradient(#0b75cb 0%,#003b9c 51%,#032574);
+}
+#matchReport .career-tabs button[aria-pressed=true] {
+  color: #021750;
+  border-color: #fff897;
+  background: linear-gradient(#fff45b,#ffdf00 60%,#fcc408);
+  text-shadow: none;
+}
+#matchReport .career-tabs button[aria-pressed=true]::after {
+  content: "";
+  position: absolute;
+  bottom: .05em;
+  left: 50%;
+  transform: translateX(-50%);
+  border-top: .34em solid #0d2764;
+  border-right: .36em solid transparent;
+  border-left: .36em solid transparent;
+}
+#matchReport .career :is(.career-tools,.career-bottom,.career-controls) {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  padding: .68em .9em;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+#matchReport .career .career-tools select {
+  flex: 0 1 auto;
+  min-width: 6.4em;
+  max-width: 13em;
+  padding: .26em .45em;
+  font-weight: 800;
+  color: var(--ink);
+}
+#matchReport .career .career-tools [data-filter=club] {min-width: 9em}
+#matchReport .career .career-tools [data-filter=control] {min-width: 8em}
+#matchReport .career .career-count {margin-left: auto; font-weight: 900; color: #124378}
+#matchReport .career .career-scroll {
+  position: relative;
+  overflow: auto;
+  margin: 0 .85em;
+  border-radius: .65em;
+  border: 1px solid #8da6ca;
+  background: white;
+  overscroll-behavior: contain;
+  scrollbar-color: #447fc0 #dbeafd;
+}
+#matchReport .career .career-empty {
+  display: grid;
+  gap: .7em;
+  place-content: center;
+  height: 100%;
+  color: #425f84;
+  text-align: center;
+}
+#matchReport .career-empty strong {font-size: 1.5em; color: var(--ink)}
+#matchReport .career table {
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 0;
+  color: var(--ink);
+  width: 100%;
+  min-width: 100%;
+  background: white;
+  font-size: 1.04em;
+}
+#matchReport .career table :is(td,th) {
+  position: static;
+  padding: .36em .6em;
+  line-height: 1.5;
+  white-space: nowrap;
+  border: 0;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  min-width: 3.3em;
+  background: inherit;
+  text-align: center;
+}
+#matchReport .career table .text {text-align: left}
+#matchReport .career table .num {text-align: right}
+#matchReport .career table tbody tr {background: #fff; cursor: pointer}
+#matchReport .career table tbody tr:nth-child(even) {background: #edf4ff}
+#matchReport .career table tbody tr:hover {background: #deeeff}
+#matchReport .career table tbody tr.chosen {background: #fff6c2}
+#matchReport .career table tbody tr.chosen td {box-shadow: inset 0 .12em #f2b000, inset 0 -.12em #f2b000}
+#matchReport .career table thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+#matchReport .career table th {
+  color: white;
+  background: linear-gradient(#043777,#011c54);
+  border-color: #75a4d5;
+  padding: 0;
+  font-size: 1em;
+}
+#matchReport .career table th[aria-sort=ascending],
+#matchReport .career table th[aria-sort=descending] {color: #ffed75; background: #074f9f}
+#matchReport .career table th.aim {outline: 3px solid var(--gold);outline-offset: -3px}
+#matchReport .career table button {
+  display: block;
+  text-align: inherit;
+  padding: 0;
+  min-height: 1.5em;
+  font: inherit;
+  border: 0;
+  width: 100%;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+#matchReport .career table th button {padding: .48em .6em}
+#matchReport .career table button:hover {outline: 0; text-decoration: underline}
+#matchReport .career table tr .index {
+  min-width: 2.65em;
+  width: 2.65em;
+  max-width: 2.65em;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  text-align: center;
+  padding: 0;
+}
+#matchReport .career table td.index {color: #1253ac}
+#matchReport .career table .chosen td.index {background: #ffd733; color: #082459}
+#matchReport .career table tr :is(th,td):nth-child(2) {
+  position: sticky;
+  left: 2.65em;
+  z-index: 1;
+  border-right: 2px solid #8ca7ce;
+}
+#matchReport .career .positive {color: #073cb3}
+#matchReport .career .negative {color: #b01229}
+#matchReport .career .career-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-right: .43em;
+  color: white;
+  font: italic 900 .92em Arial,sans-serif;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+#matchReport .career .career-badge.blue {background: linear-gradient(#0c88df,#0038a4)}
+#matchReport .career .career-badge.red {background: linear-gradient(#ff5560,#b3032e)}
+#matchReport .career .career-gold {
+  background: linear-gradient(#fff383,#ffd643);
+  padding: .13em .48em;
+  border-radius: .3em;
+  border: 1px solid #ce9000;
+  color: #613804;
+}
+#matchReport .career .career-controls {
+  justify-content: space-between;
+  color: #284977;
+  font-size: .92em;
+  padding-block: .52em;
+}
+#matchReport .career .career-bottom {
+  font-size: .94em;
+  color: #fff;
+  background: linear-gradient(#0c387c,#021d51);
+}
+#matchReport .career-message {margin-right: auto; white-space: normal; text-align: left}
+#matchReport .career-message.error {color: #ffdd71}
+#matchReport .career .career-bottom [data-do=backup] {background: linear-gradient(#ffeb56,#ffcd17); border-color: #ffe579}
+@media (max-height:520px) {
+  #matchReport .career :is(.career-tools,.career-bottom) {padding-block: .32em}
+  #matchReport .career .career-controls {display: none}
+}

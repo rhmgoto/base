@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="lineup.css">
   <link rel="stylesheet" href="modes.css">
+  <link rel="stylesheet" href="stadium-show.css">
+  <link rel="stylesheet" href="match-report.css">
+  <link rel="stylesheet" href="career-stats.css">
 </head>
 <body>
   <svg class="lineup-symbols" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
@@ -147,7 +150,7 @@
               <button id="menuBackButton" class="menu-back-button" type="button"><span class="lineup-return"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-back"/></svg>戻る</span><span class="menu-return">メイン画面へ戻る</span></button>
               <p class="last-updated">
                 最終修正日時:
-                <time datetime="2026-12-25T15:11:00+09:00">2026年12月25日 15:11</time>
+                <time datetime="2026-12-26T14:37:00+09:00">2026年12月26日 14:37</time>
               </p>
             </div>
             <nav id="menuModeTabs" class="menu-mode-tabs" aria-label="モード選択">
@@ -166,6 +169,7 @@
             </nav>
             <button id="scenarioOpen" type="button"><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-list"/></svg>場面テスト</button>
             <div class="menu-audio-controls root-menu-audio audio-controls" aria-label="メニュー音声設定">
+              <div><button id="openRecords" type="button">記録・成績</button><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 6q7-2 13 2 6-4 13-2v21q-7-2-13 1-6-3-13-1zm13 2v20" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></div>
               <div><button id="menuSoundToggleButton" class="audio-toggle" type="button" aria-pressed="true">効果音 ON</button>
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 11h6l9-8v26l-9-8H2z"/><path d="M21 10q6 6 0 12m4-17q11 11 0 22" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>
               </div>
@@ -181,6 +185,16 @@
                   <option value="single" selected>一人用</option>
                   <option value="versus">二人用</option>
                   <option value="watch">観戦</option>
+                </select>
+              </label>
+              <label class="lineup-select lineup-cpu" id="cpuLevelControl">
+                <span>CPUの強さ</span>
+                <select id="cpuLevel" aria-label="CPUの強さ">
+                  <option value="1">かんたん</option>
+                  <option value="2" selected>ふつう</option>
+                  <option value="3">つよい</option>
+                  <option value="4">かなりつよい</option>
+                  <option value="5">最強</option>
                 </select>
               </label>
               <label class="lineup-select lineup-lead">
@@ -584,7 +598,8 @@
           <ol id="scenarioEvents" aria-live="polite"></ol>
         </section>
         <section class="side-actions">
-          <button id="menuButton" class="menu-button" type="button">メインメニューに戻る</button>
+          <button type="button" id="viewSettings">Ⅱ　ポーズ・設定</button>
+          <button id="menuButton" class="menu-button" type="button" aria-label="メインメニューに戻る">メインへ戻る</button>
           <div class="audio-controls" aria-label="音声設定">
             <button id="soundToggleButton" class="audio-toggle" type="button" aria-pressed="true">効果音 ON</button>
             <button id="bgmToggleButton" class="audio-toggle" type="button" aria-pressed="true">BGM ON</button>
@@ -607,12 +622,48 @@
     </section>
   </main>
 
+  <div id="suspendedMatch" hidden role="dialog" aria-modal="true" aria-labelledby="suspendedTitle">
+    <section>
+      <h2 id="suspendedTitle">一時停止</h2>
+      <strong id="pauseStatus"></strong>
+      <p id="pauseMatchup"></p>
+      <div id="displayOptions"></div>
+      <div class="pauseChoices">
+        <button type="button" id="pauseRecords">試合成績</button>
+        <button type="button" id="pauseRanking">PPランキング</button>
+        <button type="button" id="pauseFx">効果音</button>
+        <button type="button" id="pauseMusic">BGM</button>
+        <button type="button" id="awayChange"></button>
+        <button type="button" id="homeChange"></button>
+      </div>
+      <details id="stadiumOptions"><summary>音量・演出設定</summary>
+        <label>PP通知<select id="notifyPP"><option>OFF</option><option selected>重要プレーのみ</option><option>すべて</option></select></label></details>
+      <details><summary>操作方法</summary>
+        <p>P 投球準備　5 直球　8 遅い球　2 速球　0 決め球<br>矢印 移動　Space スイング　3 バント<br>送球　6 一塁　8 二塁　4 三塁　2 本塁<br>矢印 進塁　Shift ＋ 矢印 帰塁</p>
+      </details>
+      <button type="button" id="pauseExit">メインへ</button>
+      <button type="button" id="resumeMatchButton">試合を再開</button>
+      <small>Enter / Space / ゲームパッドの A</small>
+    </section>
+  </div>
+
   <script src="script.js"></script>
+  <script src="cpu-strategy.js"></script>
+  <script src="cpu-ai.js"></script>
   <script src="duel-motion.js"></script>
   <script src="field-motion.js"></script>
   <script src="field-scene.js"></script>
+  <script src="match-view.js"></script>
   <script src="lineup.js"></script>
   <script src="modes.js"></script>
+  <script src="stadium-audio.js"></script>
+  <script src="match-events.js"></script>
+  <script src="stadium-show.js"></script>
+  <script src="pp-records.js"></script>
+  <script src="game-records.js"></script>
+  <script src="career-stats.js"></script>
+  <script src="report-views.js"></script>
+  <script src="match-report.js"></script>
   <script src="scenario-test.js"></script>
 </body>
 </html>

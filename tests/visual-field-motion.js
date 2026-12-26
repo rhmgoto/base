@@ -34,8 +34,7 @@ async function fixtures(browser) {
           FieldMotion.render=(g,m)=>{observed.push(m.action);return drawActor(g,m);};
         });
       `+body
-        .replaceAll("location.hash.slice(1)",JSON.stringify(phase))
-        .replace("    tryStartSteal('second', clock);","    setPitcherReady();tryStartSteal('second', clock);")});
+        .replaceAll("location.hash.slice(1)",JSON.stringify(phase))});
       await page.goto(url);
       const key=group==="infield"?"visualCheck":"scenarioReady";
       await page.waitForFunction(([k,v])=>document.body.dataset[k]===v,[key,phase],
@@ -90,12 +89,14 @@ function series(paint) {
     ["reverse","grounder",-.79,.65,0,false],
     // These seeds cause infrequent actions through the original catch logic.
     ["direct","scorchingGrounder",-.36,.89,0,true,568],
-    ["reach","outfieldLiner",-.438,.45,.53,true,781691],
+    ["reach","outfieldLiner",-.26,.45,.66,true,781691],
     ["misplay","grounder",0,.96,0,true,294052],
     ["toss","hardGrounder",-.21,.84,0,true,4914],
     ["fly","chaseFly",-.85,.75,.8,true,28099],
     ["miss","outfieldLiner",-.546,.51,.59,true,998049],
-    ["high","frontDrop",-.35,.92,.78,true,32089]
+    ["high","frontDrop",-.35,.92,.78,true,32089],
+    // The former reach fixture now crosses the jump threshold. Keep both trajectories.
+    ["highLiner","outfieldLiner",-.438,.45,.53,true,781691]
   ];
   for(const [title,type,dx,power,ratio,loaded,playSeed=112] of specs) {
     clock+=20000;gamePhase="playing";resetBall();bases=createEmptyBases();
@@ -183,7 +184,7 @@ function series(paint) {
     }
     if(paint && cell) images[title+"-frames"]=strip.toDataURL().split(",")[1];
     if(title==="manual"&&!manual)errors.push("manual throw not exercised");
-    const expected={direct:"groundCatch",reach:"reachCatch",misplay:"misplay",toss:"toss",
+    const expected={direct:"groundCatch",reach:"reachCatch",highLiner:"jumpCatch",misplay:"misplay",toss:"toss",
       fly:"flyCatch",high:"flyCatch",miss:"missDive",jump:"jumpCatch",dive:"diveCatch",drop:"drop",fumble:"fumble"};
     if(paint && expected[title] && !seen.has(expected[title]))errors.push(title+" did not show "+expected[title]);
     results.push({title,team:battingTeam,kind:play.outcome.kind,throwTo:play.throw?.targetBase,
@@ -196,6 +197,13 @@ function series(paint) {
     if(pendingGameEnd) { clock=pendingGameEnd.readyAt;updatePendingGameEnd(clock); }
     if(gamePhase!=="gameover")errors.push("missing game over");
     draw();picture("game-over");
+    // The sprint is also used by the scoring runner in the stadium cutscene.
+    // Exercise its renderer on this disposable page after capturing game results.
+    gameShow.start("hr",{team:battingTeam,hr:true,title:"ソロホームラン",runs:1});
+    poses=[];
+    for(let frame=0;frame<10;frame++)gameShow.tick(80);
+    if(!poses.some(m=>m.action==="sprint"&&m.runner&&m.moving))errors.push("missing HR sprint");
+    gameShow.reset();
   }
   return {samples,images,actions:[...actions],runDirections:[...runDirections].sort(),results,errors};
 }

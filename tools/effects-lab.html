@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試合演出の検証 | SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2faff;background:#061a37;font:15px "Yu Gothic UI",sans-serif}
+header,nav,aside{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:10px 16px;background:linear-gradient(115deg,#084990,#081e3e)}
+h1{font-size:21px;margin:0 auto 0 0}a{color:#8ae8ff}nav{padding:8px 12px}
+select,button{font:inherit;border:1px solid #7dbcff;border-radius:8px;padding:6px 9px;background:#11407d;color:white;cursor:pointer}#play,#listen{color:#071e40;background:#ffdf47;font-weight:bold}
+main{display:grid;grid-template-columns:minmax(0,1fr) 273px;gap:10px;padding:0 12px}
+aside{align-content:flex-start;gap:7px;background:#0e315e;padding:11px;border-radius:12px}
+aside label,#fx,#readout{width:100%}aside input{vertical-align:middle;max-width:60%}
+iframe{width:1280px;height:720px;transform-origin:0 0;border:none;pointer-events:none}
+#screen{overflow:hidden;border-radius:11px;background:black}output{color:#ffdc55;white-space:pre-line;display:block;font-variant-numeric:tabular-nums}
+#time{width:100%}#readout{font:13px/1.5 monospace;overflow-wrap:anywhere}
+@media(max-width:850px){main{display:block}aside{margin-top:12px}aside label{width:auto}}
+body.wide {overflow:hidden}
+body.wide #screen {position:fixed;inset:0;z-index:80;background:#051536;border-radius:0;cursor:zoom-out}
+body.wide iframe {display:block;position:absolute;top:50%;left:50%}
+</style></head><body>
+<header><h1>試合演出の検証</h1><span>プレビュー専用の試合データ</span><a href="field-lab.html">守備・カメラ</a><a href="cpu-lab.html">CPU</a><a href="fielder-motion-preview.html">モーション</a><button id="wide" title="クリックまたは Esc で戻る">拡大</button></header>
+<nav>
+<select id="scene" aria-label="場面"></select><button id="play">再生</button><button id="stop">一時停止</button><button id="step">1コマ進む</button><button id="peak">見せ場で停止</button>
+<select id="speed" aria-label="速度"><option value="1">等速</option><option>0.5</option><option>0.25</option></select>
+<label><input id="loop" type="checkbox">反復</label><select id="style" aria-label="演出"><option>標準</option><option>豪華</option><option>シンプル</option></select></nav>
+<main><section><div id="screen"><iframe title="演出映像" src="../"></iframe></div><input type="range" id="time" min="0" max="1000" value="0" aria-label="再生位置"><output id="status"></output></section>
+<aside>
+<b>花火の調整</b>
+<label><input id="own" type="checkbox">単色 <input type="color" id="color" value="#ff3959" aria-label="色"></label>
+<label>大きさ <input type="range" min="55" max="145" value="100" id="size"></label>
+<b>音の確認</b><select id="fx" aria-label="音源"></select><button id="listen">試聴</button><button id="mix">重ねて再生</button>
+<label>音量 <input id="vol" type="range" value="80" min="0" max="100"> <span id="v">80</span></label>
+<label><input type="checkbox" id="music"> BGMも再生</label>
+<label>歓声 <select id="crowd"><option value="">自動</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+<button id="mute">すべて停止</button><output id="readout">読み込み中</output>
+</aside></main>
+<script>
+const frame=document.querySelector("iframe"),screenBox=document.querySelector("#screen");
+function resize(){
+ const wide=document.body.classList.contains("wide");
+ const scale=Math.max(.2,Math.min(screenBox.clientWidth/1280,(wide?innerHeight:innerHeight-screenBox.offsetTop-75)/720));
+ frame.style.transform="scale("+scale+")"+(wide?" translate(-50%,-50%)":"");
+ screenBox.style.height=wide?"100dvh":720*scale+"px";
+}
+frame.addEventListener("load",()=>{
+ const doc=frame.contentDocument,s=doc.createElement("script"),cases=doc.createElement("script");
+ cases.src="tools/effects-trials.js";s.src="tools/effects-lab.js";
+ cases.onload=()=>doc.body.append(s);doc.body.append(cases);resize();
+},{once:true});
+function expand(on){document.body.classList.toggle("wide",on);resize()}
+document.getElementById("wide").onclick=()=>expand(true);
+screenBox.onclick=()=>expand(false);
+addEventListener("keydown",e=>{if(e.key==="Escape")expand(false)});
+addEventListener("resize",resize);
+</script></body></html>

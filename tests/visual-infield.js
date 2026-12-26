@@ -19,6 +19,7 @@ window.addEventListener('load', () => {
     bases = createEmptyBases();
     bases.first = makeBaseRunner({ id: 'qa-runner', name: '走者', run: 5 });
     bases.third = makeBaseRunner({ id: 'qa-third', name: '三塁走者', run: 5 });
+    setPitcherReady();
     tryStartSteal('second', clock);
     const stealPhase = location.hash.slice(1);
     if (stealPhase.startsWith('steal-')) {

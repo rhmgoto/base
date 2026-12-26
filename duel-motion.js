@@ -24,7 +24,7 @@ duelMotion = (() => {
     const s = fraction(a, b, t);
     return s * s * (3 - 2 * s);
   }
-  const clock = () => pauseMenuState.active ? pauseMenuState.startedAt : performance.now();
+  const clock = () => pauseMenuState.active ? pauseMenuState.startedAt : gameNow();
   const sheets = { pitch: {}, bat: {} };
   const state = { release: null, input: null, taken: null, spark: null, idleOffset: 0 };
 

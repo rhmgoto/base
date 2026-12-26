@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>SIMPLEST BASEBALL ｜ 守備連携の検証</title>
+<style>
+body{margin:0;background:#071c35;color:#f5f9ff;font:14px system-ui,sans-serif}
+header,nav{display:flex;align-items:center;gap:10px;padding:8px 16px;flex-wrap:wrap}
+header{justify-content:space-between;background:#12305a}h1{margin:0;font-size:18px}
+button,select,input{font:inherit;border-radius:7px;padding:6px;color:#12305a;border:0;background:#f3f8ff}
+button{font-weight:bold;cursor:pointer}button:first-of-type{background:#ffd34d}a{color:#c6e8ff}
+main{display:flex;align-items:flex-start} iframe{border:0;width:1280px;height:720px;flex:none;transform-origin:0 0}
+#screen{overflow:hidden;flex:1}aside{width:216px;padding:10px;line-height:1.7;white-space:pre-wrap}
+</style></head><body>
+<header><h1>守備連携の検証</h1><a href="effects-lab.html">試合演出</a><a href="fielder-motion-preview.html">8方向モーションの確認</a></header>
+<nav><label>場面 <select id="pattern"></select></label><label>シード <input type="number" id="seed" value="42331" style="width:76px"></label>
+<button id="restart">再生</button><button id="stop">一時停止</button><button id="step">1コマ進む</button>
+<select id="rate" aria-label="再生速度"><option>1</option><option>0.5</option><option>0.25</option></select>
+<label>担当 <select id="role"><option value="">自動</option><option>P</option><option>SS</option><option>2B</option><option>L</option><option>C</option><option>R</option></select></label>
+<label><input id="guides" type="checkbox" checked>役割線</label><label><input id="bounds" type="checkbox">撮影範囲</label><label><input id="stress" type="checkbox">長い名前・満塁</label><label><input id="loop" type="checkbox" checked>反復</label></nav>
+<main><div id="screen"><iframe title="検証試合" src="../"></iframe></div><aside id="detail">読み込み中</aside></main>
+<script>
+const frame=document.querySelector("iframe");
+function resize(){
+ const screen=document.querySelector("#screen");
+ const scale=Math.min(screen.clientWidth/1280,(innerHeight-screen.offsetTop)/720);
+ frame.style.transform="scale("+scale+")";screen.style.height=720*scale+"px";
+}
+frame.addEventListener("load",()=>{
+ const doc=frame.contentDocument,s=doc.createElement("script");s.src="tools/field-lab.js";doc.body.appendChild(s);
+ resize();
+},{once:true});
+addEventListener("resize",resize);
+</script></body></html>

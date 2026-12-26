@@ -67,6 +67,9 @@ lineupUI = (() => {
 
   function refresh() {
     if (!active()) return;
+    const level=byId("cpuLevel");
+    level.disabled=twoPlayers();
+    level.parentElement.hidden=level.disabled;
     if (previousMode !== modeSelect.value) resetCursors();
     for (const cursor of Object.values(cursors)) {
       if (!cursor.target.isConnected) cursor.target = cursor.card;
@@ -114,7 +117,7 @@ lineupUI = (() => {
   window.addEventListener("resize", fitNames);
   document.fonts.addEventListener("loadingdone", fitNames);
 
-  const toolbar = [menuBackButton, openButton, modeSelect, firstBatSelect, startButton, inningsSelect, stadiumSelect];
+  const toolbar = [menuBackButton, openButton, modeSelect, firstBatSelect, startButton, inningsSelect, stadiumSelect, byId('cpuLevel')];
   const rolesByRow = [
     ["L", "C", "R"], ["SS", "2B"], ["pitcher"], ["CA", "DH"],
     [...pitcherRoles.slice(1), ...benchRoles]

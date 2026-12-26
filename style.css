@@ -2724,3 +2724,106 @@ button:focus-visible, select:focus-visible {
 .scenario-status button:disabled { opacity: .45; cursor: default; }
 .scenario-status p, #scenarioEvents { font-size: 13px; line-height: 1.5; }
 #scenarioEvents { max-height: 260px; overflow: auto; padding-left: 22px; }
+
+#suspendedMatch:not([hidden]) {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+  background: rgb(0 13 45 / 65%); color: #fff; text-align: center;
+}
+#suspendedMatch section {
+  padding: clamp(14px, 4vmin, 36px); margin: 12px; border: 3px solid white; border-radius: 24px;
+  background: linear-gradient(#0876d6, #073274); box-shadow: 0 8px 30px #00113680;
+}
+#suspendedMatch h2 { margin: 0; }
+#resumeMatchButton {
+  padding: 8px 32px; font: inherit; font-weight: 900; color: #061d56; cursor: pointer;
+  border-radius: 24px; border: 2px solid white; background: linear-gradient(#ffed55, #ffae00);
+}
+#suspendedMatch small { margin-top: 12px; display: block; }
+
+/* Keep both ability sheets in view on a 720p/768p scoreboard. */
+@media (min-width: 1101px) and (max-height: 860px) {
+  .side-panel, .sidebar-abilities { gap: 6px; }
+  .side-panel .side-actions { gap: 5px; align-content: start; }
+  .side-panel .stat-list { padding: 4px; gap: 3px; }
+  .side-panel .stat-row { min-height: 25px; padding: 1px 5px; }
+  .side-panel .ability-title { padding-block: 1px; }
+  .side-panel .pitch-cross { grid-template-rows: repeat(3, 23px); gap: 2px; padding: 3px; }
+  .side-panel .stat-value-with-bar { gap: 1px; }
+  .side-panel .stamina-row { padding-block: 2px; }
+}
+
+/* Match broadcast. Keep the screen and pointer coordinates at the same aspect. */
+.game-shell:not(.menu-open):not(.result-open) {
+  --away: linear-gradient(155deg,#1582dc,#054798);
+  --home: linear-gradient(155deg,#f3324f,#ad1030);
+  background: radial-gradient(ellipse at top left,#1c5176,#081b39 86%);
+}
+@media (min-width: 960px) and (pointer: fine), (min-width: 960px) and (pointer: none) {
+  .game-shell:not(.menu-open):not(.result-open) {height:100dvh;padding:4px;}
+  .game-shell:not(.menu-open):not(.result-open) .play-area {
+    grid-template-columns:minmax(0,1fr) clamp(248px,22vw,380px);
+    grid-template-rows:minmax(0,1fr);
+  }
+  .game-shell:not(.menu-open):not(.result-open) .canvas-wrap {
+    width:min(100%,calc((100dvh - 8px) * 1280 / 860));
+    place-self:center;
+  }
+  .side-panel {grid-template-columns:minmax(0,1fr);min-height:0;overflow:auto;align-content:center;}
+}
+@media (max-width:959px) {
+  .side-panel {grid-template-columns:1fr;}
+  .sidebar-abilities {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+.game-shell:not(.menu-open):not(.result-open) #gameCanvas {
+  width:100%; height:auto; aspect-ratio:1280/860; border:0; image-rendering:auto;
+  outline:2px solid #e5f4ff;outline-offset:-2px; box-shadow:0 3px 12px #0005;
+}
+@media (pointer:coarse) and (orientation:landscape) {
+  .game-shell:not(.menu-open):not(.result-open) #gameCanvas {width:min(100%,148.84dvh);margin:auto;}
+  .game-shell:not(.menu-open):not(.result-open) .canvas-wrap {display:grid;place-items:center;}
+}
+.side-panel {align-content:safe center;gap:8px;}
+.side-panel .side-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.side-panel .audio-controls {grid-column:1/-1;gap:6px;}
+.side-actions button, #suspendedMatch .pauseChoices button, #pauseExit, #displayOptions select {
+  font:800 clamp(13px,1vw,17px)/1.3 "Yu Gothic UI",Meiryo,sans-serif;
+  min-height:35px;padding:4px;color:#0e315e;cursor:pointer;
+  background:linear-gradient(white,#deeeff);border-radius:12px;border:2px solid white;
+  box-shadow:0 2px 0 #164377,0 3px 5px #00133450;
+}
+.side-actions #viewSettings {color:white;background:var(--away);}
+.side-actions button[aria-pressed="false"] {background:#c3d9f1;color:#345376;}
+.side-actions button:hover,#suspendedMatch button:enabled:hover {filter:brightness(1.12);outline:2px solid #ffe040;outline-offset:-2px;}
+.sidebar-abilities .ability-panel {border:2px solid #fff;border-radius:15px;background:#e9f4ff;box-shadow:0 3px 5px #020f2940;}
+.sidebar-abilities .ability-title {padding:5px 7px;background:var(--away);border:0;}
+[data-attack="home"] .batter-panel .ability-title,[data-attack="away"] .pitcher-panel .ability-title {background:var(--home);}
+.sidebar-abilities .ability-title span {background:#07214d47;}
+.sidebar-abilities .stat-row {background:white;border:0;border-bottom:1px solid #cddcec;color:#0c2d5a;}
+@media (max-height:860px) and (min-width:960px) {
+  .sidebar-abilities{gap:7px;}
+  .sidebar-abilities .stat-list {padding:4px;gap:3px;}
+  .sidebar-abilities .stat-row {min-height:24px;padding:1px 6px;}
+  .sidebar-abilities .pitch-cross {grid-template-rows: repeat(3,22px);gap:2px;padding:3px;}
+  .sidebar-abilities .stat-value-with-bar {gap:1px;}
+  .sidebar-abilities .stamina-row {padding-block:2px;}
+}
+#suspendedMatch section {
+  max-height:96dvh;overflow:auto;width:min(92vw,520px);padding:20px;
+  background:linear-gradient(145deg,#145da7,#072856 85%);
+}
+#pauseStatus {display:block;font-size:20px;color:#ffe265;overflow-wrap:anywhere;}
+#pauseMatchup {font-size:15px;margin:4px 0 12px;overflow-wrap:anywhere;}
+#displayOptions {display:grid;gap:6px;}
+#displayOptions label {display:grid;grid-template-columns:40% 60%;align-items:center;text-align:left;
+  font-weight:800;padding-left:14px;border-radius:12px;background:#00153563;}
+#displayOptions select {padding-left:12px;font-size:16px;}
+.pauseChoices {display:grid;gap:8px;grid-template-columns:1fr 1fr;margin:12px 0;}
+#suspendedMatch .pauseChoices button:disabled {opacity:.55;cursor:default;}
+#suspendedMatch details {font-size:14px;margin:10px 0;}
+#suspendedMatch summary {cursor:pointer;}
+#pauseExit {margin-right:12px;padding:9px 18px;border-radius:24px;}
+#suspendedMatch :focus-visible {outline:3px solid #ffde45;outline-offset:2px;}
+.side-actions button, #suspendedMatch button { margin-top:0; }
+.side-actions .menu-button { min-height:35px;align-self:stretch; }
+#suspendedMatch #pauseExit { width:35%;margin-right:2%; }
+#suspendedMatch #resumeMatchButton { width:59%;padding-inline:8px; }

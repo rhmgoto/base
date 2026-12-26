@@ -1,115 +1,10 @@
 // 走塁まわりの回帰テスト。
 // 塁状態(bases)は得点と成績の正なので、走者が消える・未到達で得点する・
 // 長打が一塁止まりになる といった不整合をここで固定する。
-const fs = require("fs");
-const path = require("path");
 const vm = require("vm");
 const { assert } = require("./check-utils");
 
-const root = path.resolve(__dirname, "..");
-const elements = new Map();
-
-function makeElement(id) {
-  if (elements.has(id)) return elements.get(id);
-  const element = {
-    id,
-    value: "",
-    dataset: {},
-    attributes: {},
-    className: "",
-    innerHTML: "",
-    textContent: "",
-    classList: {
-      add() {},
-      remove() {},
-      toggle() {},
-      contains() { return false; }
-    },
-    addEventListener() {},
-    setAttribute(name, value) { this.attributes[name] = String(value); },
-    getAttribute(name) { return this.attributes[name] ?? null; },
-    getBoundingClientRect() { return { left: 0, top: 0, width: 1280, height: 860 }; },
-    querySelector() { return makeElement(`${id}-child`); }
-  };
-  elements.set(id, element);
-  return element;
-}
-
-function createCanvasContext() {
-  const base = { measureText(text) { return { width: String(text).length * 12 }; } };
-  return new Proxy(base, {
-    get(target, prop) { return prop in target ? target[prop] : () => {}; },
-    set(target, prop, value) { target[prop] = value; return true; }
-  });
-}
-
-function createGameContext(seed = null) {
-  const canvas = makeElement("gameCanvas");
-  canvas.width = 1280;
-  canvas.height = 860;
-  canvas.getContext = () => createCanvasContext();
-
-  [
-    "startMenu", "menuButton", "startButton", "practiceStartButton", "pitchingPracticeStartButton",
-    "soundToggleButton", "bgmToggleButton", "menuSoundToggleButton", "menuBgmToggleButton",
-    "menuPointStatus", "playerChooser", "chooserTitle", "chooserOptions", "chooserClose",
-    "chooserTitleHome", "chooserOptionsHome", "chooserCloseHome", "modeSelect", "awayPresetSelect",
-    "homePresetSelect", "firstBatSelect", "inningsSelect", "stadiumSelect", "practicePitcherControlSelect",
-    "practicePitcherTypeSelect", "practiceBatterSelect", "practicePitcherSelect"
-
-  ].forEach(makeElement);
-
-  makeElement("modeSelect").value = seed === null ? "versus" : "watch";
-  makeElement("awayPresetSelect").value = "tigers";
-  makeElement("homePresetSelect").value = "dodgers";
-  makeElement("firstBatSelect").value = "away";
-  makeElement("inningsSelect").value = "3";
-  makeElement("stadiumSelect").value = "fireworks";
-
-  let now = 1000;
-  let mathObject = Math;
-  if (seed !== null) {
-    let randomState = seed >>> 0;
-    const seededMath = Object.create(Math);
-    seededMath.random = () => {
-      randomState = (randomState * 1664525 + 1013904223) >>> 0;
-      return randomState / 4294967296;
-    };
-    mathObject = seededMath;
-  }
-
-  const context = {
-    console,
-    window: { addEventListener() {} },
-    document: {
-      getElementById: makeElement,
-      querySelector() { return makeElement("gameShell"); },
-      querySelectorAll() { return []; }
-    },
-    navigator: { getGamepads() { return []; } },
-    Image: function Image() { this.complete = true; this.naturalWidth = 1800; },
-    Audio: function Audio(src = "") {
-      this.src = src;
-      this.currentTime = 0;
-      this.loop = false;
-      this.muted = false;
-      this.paused = true;
-      this.play = () => Promise.resolve();
-      this.pause = () => {};
-    },
-    performance: { now: () => now },
-    requestAnimationFrame() {},
-    setTimeout(callback) { callback(); return 0; },
-    Math: mathObject,
-    Set,
-    Number,
-    JSON,
-    __advanceTime(ms) { now += ms; }
-  };
-  vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(root, "script.js"), "utf8"), context, { filename: "script.js" });
-  return context;
-}
+const { createGameContext } = require("./audit-harness");
 
 function makeRunner(context, code) {
   return vm.runInContext(`(function(){${code}})()`, context, { filename: "baserunning-eval.js" });
@@ -1860,7 +1755,13 @@ integrationSeeds.forEach((seed) => {
   const originalRecordBatterPlateAppearance = recordBatterPlateAppearance;
   recordBatterPlateAppearance = function(type, options) {
     if (type === "double") tally.doubles += 1;
-    else if (type === "triple") tally.triples += 1;
+    else if (type === "triple") {
+      const runner = defenseState.runner;
+      if (!runner || runner.isOut || getRunnerTouchedBaseIndex(runner) < 3) {
+        violations.push("三塁に到達していない打者に三塁打を記録");
+      }
+      tally.triples += 1;
+    }
     else if (type === "homer") tally.homers += 1;
     else if (type === "single") tally.singles += 1;
     return originalRecordBatterPlateAppearance(type, options);
@@ -1909,9 +1810,7 @@ integrationSeeds.forEach((seed) => {
   integrationReport.push({ seed, ...report.tally });
 });
 
-// CPU攻撃では打者走者が一塁で止まるので、二塁打・三塁打は記録されない。
-// (エンタイトルツーベースだけは例外的に二塁が与えられる)
-const totalTriples = integrationReport.reduce((sum, entry) => sum + entry.triples, 0);
+// 深い打球ではCPUも三塁へ向かう。記録には実際の三塁到達が必要。
 const grounderErrorChances = JSON.parse(run(`
   const ball = { isGrounder: true, power: 1.1 };
   return JSON.stringify({
@@ -1929,8 +1828,8 @@ assert(grounderErrorChances.low > grounderErrorChances.average && grounderErrorC
 assert(grounderErrorChances.outfielder > 0, "outfielders can also let grounders through");
 assert(grounderErrorChances.fumble === "fumble" && grounderErrorChances.misplay === "misplay", "grounder errors should include both fumbles and misplays");
 assert(
-  totalTriples === 0,
-  `CPU攻撃では三塁打は記録されないはず ${JSON.stringify(integrationReport)}`
+  integrationReport.every(entry => entry.triples + entry.doubles + entry.singles + entry.homers <= entry.plays),
+  `1プレーあたりの安打記録は最大1つ ${JSON.stringify(integrationReport)}`
 );
 assert(
   integrationReport.every((entry) => entry.singles > 0),

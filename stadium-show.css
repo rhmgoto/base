@@ -1,0 +1,19 @@
+#stadiumShow, #matchReport {
+  position:fixed; inset:0; z-index:8400; background:#051536; color:white;
+  font-family:"Yu Gothic UI","Meiryo",sans-serif; font-weight:900;
+  display:grid; place-items:center; isolation:isolate;
+}
+#stadiumShow[hidden],#matchReport[hidden] {display:none}
+#stadiumShow canvas {
+  width:min(100vw,177.778dvh);height:auto;aspect-ratio:16/9;
+  max-width:none;border:0;box-shadow:none;border-radius:0;
+}
+#stadiumShow button {
+  width:auto;position:absolute;bottom:2%;right:1.6%;border-radius:99px;font-size:clamp(12px,1.5vw,21px);
+  border:2px solid #fff; color:white;background:#021941d9;padding:.45em 1em;cursor:pointer;
+}
+#stadiumOptions label {display:grid;grid-template-columns:38% 1fr 2.6em;text-align:left;align-items:center;background:#031d4580;padding:5px 11px;border-radius:10px;margin-top:4px}
+#stadiumOptions input {min-width:0;width:100%;accent-color:#ffd63b;cursor:pointer}
+#stadiumOptions input[type=checkbox] {width:21px;height:21px;margin:0}
+#stadiumOptions output {text-align:right}
+#stadiumOptions select {color:#08234b;background:white;border-radius:8px;padding:4px 8px}

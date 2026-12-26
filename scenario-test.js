@@ -33,7 +33,7 @@ scenarioDialog.innerHTML = `
   </form>`;
 document.body.appendChild(scenarioDialog);
 
-function scenarioRecord(key, label, absoluteTime = performance.now()) {
+function scenarioRecord(key, label, absoluteTime = gameNow()) {
   if (!scenarioTest.active || scenarioTest.seen.has(key)) return;
   scenarioTest.seen.add(key);
   const seconds = scenarioTest.epoch == null ? 0 : (absoluteTime - scenarioTest.epoch) / 1000;
@@ -76,6 +76,7 @@ function prepareScenario(config) {
   keysDown.clear();
   gamePhase = 'menu';
   startGame('versus');
+  if (typeof gameShow!=="undefined" && gameShow?.active) gameShow.finish(true);
   if (gamePhase !== 'playing') throw new Error('通常対戦のチーム編成・コスト上限を確認してください。');
   scenarioTest.savedSelected = selected;
   scenarioTest.savedControls = { gameMode, playerTeam, defenseControlMode };
@@ -117,8 +118,6 @@ function prepareScenario(config) {
       ? '準備完了待ち（ボタン7／P）' : 'CPU投手を準備完了にする';
     document.getElementById('scenarioSummary').textContent += '。ボタン7／Pで準備完了後、指定秒数で走者がスタートします。';
   }
-  clearTeamGamepadHistory();
-  scenarioTest.waitForInputRelease = true;
   document.getElementById('scenarioEdit').disabled = false;
   message = '場面テスト：通常の操作で投球すると、指定の行動が始まります';
   if (config.defenseControl === 'player') document.getElementById('scenarioSummary').textContent += '。ボタン7／Pで準備完了にしてから投球してください。捕手の送球も手動です。';
@@ -133,7 +132,7 @@ function executeScenario() {
     if (!pitcherReady) return;
     const target = {first:'second',second:'third',third:'home'}[config.runnerBase];
     const candidate = getStealCandidate(target);
-    const now = performance.now();
+    const now = gameNow();
     if (!candidate || !beginStealAttempt(candidate, now, {earlyRequest:true})) return;
     scenarioTest.executed = true;
     scenarioTest.epoch = now;
@@ -145,7 +144,7 @@ function executeScenario() {
     scenarioTest.executed = true;
     document.getElementById('scenarioEdit').disabled = true;
     document.getElementById('scenarioSummary').textContent = '指定打球のテスト中。捕球・進塁・送球は通常の操作です。';
-    scenarioTest.epoch = performance.now();
+    scenarioTest.epoch = gameNow();
     const fly = config.action === 'fly';
     startDefensePlay(fly ? hitLabels.popup : hitLabels.centerReturnGrounder, fly ? 'out' : 'hit',
       0.35, 0, normalize({x:config.direction,y:-1}), {unifiedDistanceRatio:0.23,quality:0.5});
@@ -162,7 +161,7 @@ function scenarioResumeTimers(pausedFor) {
 
 function scenarioObserve(recordOnly = false) {
   if (!scenarioTest.active || scenarioTest.epoch == null) return;
-  const now = performance.now();
+  const now = gameNow();
   if (!recordOnly && scenarioTest.actionAt != null && now >= scenarioTest.actionAt) {
     scenarioTest.actionAt = null;
     const base = scenarioTest.config.runnerBase;
@@ -216,7 +215,7 @@ computerSwingBat = function() {
   if (action === 'take') return;
   if (action === 'miss') {
     if (gamePhase === 'playing' && isPitching && ball.inPitch && !ball.crossedPlate
-        && !swingState.didSwingThisPitch && getPitchProgress() >= 0.75) startSwing(performance.now(), 'strong');
+        && !swingState.didSwingThisPitch && getPitchProgress() >= 0.75) startSwing(gameNow(), 'strong');
     return;
   }
   return scenarioOriginalComputerSwing();
@@ -242,23 +241,12 @@ getGamepadForTeam = function(team) {
   }
   return scenarioOriginalTeamGamepad(team);
 };
-const scenarioOriginalPollInput = pollGamepadInput;
-pollGamepadInput = function() {
-  if (scenarioTest.active && scenarioTest.waitForInputRelease) {
-    const held = getConnectedGamepads().some(pad => (pad.buttons || []).some(button => button?.pressed))
-      || touchControlState.buttons.size > 0;
-    if (held) return;
-    scenarioTest.waitForInputRelease = false;
-    clearTeamGamepadHistory();
-  }
-  return scenarioOriginalPollInput();
-};
 const scenarioOriginalReady = setPitcherReady;
 setPitcherReady = function() {
   if (scenarioTest.active && scenarioTest.seen.has('settled')) return false;
   const result = scenarioOriginalReady();
   if (result && scenarioTest.active && scenarioTest.config.action === 'early') {
-    scenarioTest.epoch = performance.now();
+    scenarioTest.epoch = gameNow();
     scenarioTest.actionAt = scenarioTest.epoch + scenarioTest.config.delay * 1000;
     scenarioTest.executed = true;
     scenarioRecord('ready','投球準備完了：走塁可能');
@@ -277,7 +265,7 @@ startPitch = function(type, options) {
   if (scenarioTest.active && scenarioTest.config.action === 'early' && pendingPitch && pendingPitch !== wasPending)
     scenarioRecord('start','投球動作開始');
   if (scenarioTest.active && pendingPitch && pendingPitch !== wasPending && !scenarioTest.executed) {
-    scenarioTest.executed = true; scenarioTest.epoch = performance.now();
+    scenarioTest.executed = true; scenarioTest.epoch = gameNow();
     document.getElementById('scenarioEdit').disabled = true;
     document.getElementById('scenarioSummary').textContent = 'テスト進行中。操作・アウト判定は通常と共通です。';
     document.getElementById('scenarioExecute').disabled = true;
@@ -289,12 +277,14 @@ startPitch = function(type, options) {
 };
 const scenarioOriginalUpdate = update;
 update = function(delta) {
-  if (scenarioDialog.open) return;
+  if (scenarioDialog.open || gameClock.suspended) return;
   if (scenarioTest.active) autoPitchTimer = Infinity;
   const result = scenarioOriginalUpdate(delta);
   if (!pauseMenuState.active) scenarioObserve();
-  document.getElementById('scenarioEdit').disabled = scenarioTest.active
+  const edit = document.getElementById('scenarioEdit');
+  const disabled = scenarioTest.active
     && (isPitching || !!pendingPitch || ball.active || stealState.active || defenseState.active);
+  if (edit.disabled !== disabled) edit.disabled = disabled;
   return result;
 };
 const scenarioOriginalAutoPitch = shouldAutoScheduleComputerPitch;

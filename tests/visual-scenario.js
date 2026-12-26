@@ -2,10 +2,12 @@ const fs=require('fs'),path=require('path'),{pathToFileURL}=require('url'),{spaw
 const root=path.resolve(__dirname,'..'),out=path.join(root,'backups','visual-scenario');fs.mkdirSync(out,{recursive:true});
 const setup=`window.addEventListener('load',()=>setTimeout(()=>{
  let clock=10000;Object.defineProperty(performance,'now',{value:()=>clock});
+ // The fixture disables RAF, so align the frame clock with manual updates.
+ lastFrameTime=clock;
  const phase=location.hash.slice(1);
  if(phase==='settings'){document.getElementById('scenarioOpen').click();}
  else if(phase==='audit') {
-  scenarioStop();startGame('versus');
+  scenarioStop();startGame('versus');gameShow?.finish(true);
   const press=(key,code)=>{
    window.dispatchEvent(new KeyboardEvent('keydown',{key,code}));
    window.dispatchEvent(new KeyboardEvent('keyup',{key,code}));

@@ -1084,3 +1084,16 @@
 #startMenu.menu-mode-versus .lineup-order-choice:focus-visible { outline-offset: -2px; }
 #startMenu.menu-mode-versus :is([data-role="R"],[data-role="DH"]) .lineup-order-picker { left: 43%; }
 #startMenu.menu-mode-versus .lineup-order-pending .position-picker::after { display: none; }
+
+/* Use the open strip of sky below the stadium selector. */
+#startMenu.menu-mode-versus #cpuLevelControl {
+  position:absolute;top:10dvh;right:1.72vw;width:21.6vw;
+  font-size:min(1.35vw,2.68dvh);z-index:3;
+}
+#startMenu #cpuLevelControl[hidden] {display:none!important;}
+#startMenu.menu-mode-versus #cpuLevelControl span {
+  display:grid;place-items:center;position:absolute;left:0;top:0;bottom:0;width:43%;
+  color:#fff;background:linear-gradient(#1788dc,#064598);
+  font-size:.96em;pointer-events:none;border-radius:99px 0 0 99px;
+}
+#startMenu.menu-mode-versus #cpuLevel {padding:0 1.2em 0 43%;font-size:.94em;}
