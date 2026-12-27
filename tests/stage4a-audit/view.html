@@ -1,0 +1,114 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打撃の検証 ｜ SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#172f48;font:15px/1.58 "Yu Gothic UI",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+aside{background:#102841;color:white;width:236px;height:100vh;position:fixed;overflow:auto;padding:26px 12px}h2{font-size:20px;margin:0 12px 18px}small{font-size:12px;letter-spacing:1px;color:#6ce4c8}
+nav button{font:inherit;font-size:14px;color:#e2ebf4;background:none;border:0;border-radius:6px;text-align:left;width:100%;padding:7px;cursor:pointer}nav b{color:#7acac2;margin-right:10px}button:hover,button.on{background:#285372;color:white}button.on{box-shadow:inset 3px 0 #50ddbc}
+main{margin-left:236px;padding:3vw;max-width:1700px}h1{margin:6px 0 10px;line-height:1.35;font-size:clamp(22px,2.3vw,33px)}
+header{font-weight:bold;letter-spacing:1.5px;color:#147969}#note{color:#486079;margin:0 0 20px}
+article{background:white;border:1px solid #dbe4ee;border-radius:14px;padding:18px;box-shadow:0 5px 20px #19335409}
+#filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}label{font-size:13px;color:#425c72}
+select{font:inherit;font-weight:bold;color:#133455;background:#fff;border:1px solid #b9cad9;border-radius:6px;padding:7px;margin-left:6px}
+#chart{overflow:auto}table{border-spacing:3px;width:100%;font-size:14px;white-space:nowrap}
+th,td{padding:6px 9px;border-radius:3px;text-align:center}th{background:#edf3f8;color:#304e66}td{background:#f3f7fa;font-weight:600}td.n{color:#547082;font-weight:400}td.bar{text-align:right;min-width:95px}
+footer{font-size:13px;margin-top:16px;color:#536d85}a{color:#006c65;font-weight:bold}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.card{text-align:center;border-radius:10px;background:#0d2c3a;color:#fff;padding:12px 0}svg{display:block;width:100%}.card span{font-size:12px}.card h3{margin:0;font-size:16px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 5px 0 10px}.cap{font-size:13px;padding:7px 0}
+@media(max-width:1050px){aside{width:100%;height:auto;position:static;padding:10px}h2{margin:0 0 7px;font-size:16px}nav{display:flex;overflow:auto}nav button{width:auto;white-space:nowrap}main{margin:0}.cards{grid-template-columns:1fr}.card{max-width:660px}article{padding:9px}}
+</style>
+<aside><h2><small>SIMPLEST BASEBALL</small><br>打撃の検証　4-A.5</h2><nav></nav></aside>
+<main><header></header><h1></h1><p id="note"></p><article><div id="filters"></div><div id="chart"></div><footer></footer></article></main>
+<script>
+const data=__DATA__, $=s=>document.querySelector(s), titles=[
+'品質と初速','安打率の分母','塁打と本塁打','打球方向','落下点と捕球点','品質と安打・塁打','角度 × 初速','係数と安打','係数と強打','CPU対戦','ミート × パワー','パワーと弾道','タイミング誤差','コースの読み','ゾーン補正の形','入力時刻 × 位置','球速 × 誤差','満点幅の拡大予測'];
+const num=x=>String(x).padStart(2,'0'),lane=i=>i===0?'中央':(i<0?'内':'外')+(Math.abs(i)<100?Math.abs(i)+'%':({9750:'0.25球内',9975:'ぎりぎり',10000:'境界'})[Math.abs(i)]||((Math.abs(i)-10000)/1000)+'球外');
+const lanes=[0,-75,75,-90,90,-9975,9975,-10250,10250,-10500,10500],courses=Object.fromEntries(lanes.map(i=>[i,lane(i)])),metrics={hit_sw:'安打/S',tb_sw:'塁打/S',ok70_sw:'強打/S'},money={ownq:'品質重視',fixed3:'第3段階固定',fixed4:'第4-A固定',ownh:'安打重視',owntb:'塁打重視'};
+const fmt=x=>x==null?'—':x.toFixed(3),palette=['#82daca','#9dc7fb','#ffca80','#c0b6fa'];
+let p={},id=0,source;
+function pick(k,name,obj,init){
+ const o=Array.isArray(obj)?obj.map(v=>[v,v]):Object.entries(obj);
+ if(p[k]==null)p[k]=String(init??o[0][0]);
+ $('#filters').insertAdjacentHTML('beforeend','<label>'+name+'<select id="'+k+'">'+o.map(([a,b])=>'<option value="'+a+'" '+(a==p[k]?'selected':'')+'>'+b+'</option>').join('')+'</select></label>');
+ $('#'+k).onchange=e=>{p[k]=e.target.value;render()};return p[k]
+}
+function get(k,n){source=k;$('#note').textContent=n;return data[k]}
+function table(h,r){$('#chart').insertAdjacentHTML('beforeend','<table><thead><tr>'+h.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+r.map(a=>'<tr>'+a.join('')+'</tr>').join('')+'</tbody></table>')}
+function bars(a,x,n,cols){
+ table([x[0],...Object.values(n),...cols.map(c=>c[1])],a.map(r=>['<th>'+x[1](r)+'</th>',...Object.keys(n).map(k=>'<td class=n>'+r[k]+'</td>'),...cols.map(([k,l,m=1],j)=>'<td class=bar style="background:linear-gradient(90deg,'+palette[j]+' '+Math.min(100,r[k]*100/m)+'%,#f2f6fa 0)">'+fmt(r[k])+'</td>')]))
+}
+function heat(a,x,y,key,label,n='sw',xf=String,yf=String,sort=(a,b)=>a-b){
+ const values=(k,s)=>[...new Set(a.map(r=>r[k]))].sort(s),xs=values(x,sort),ys=values(y,(a,b)=>b-a);
+ const max=Math.max(1,...a.map(r=>r[key]||0));
+ $('#chart').innerHTML='<div class=cap>'+label+'　｜　白 0 → 濃緑 '+fmt(max)+'　灰色はデータなし。セルにカーソルを合わせると分母を表示</div>';
+ table(['行 ＼ 列',...xs.map(xf)],ys.map(j=>['<th>'+yf(j)+'</th>',...xs.map(i=>{const r=a.find(r=>r[x]===i&&r[y]===j),t=r?.[key];return t==null?'<td>—</td>':'<td title="'+yf(j)+' / '+xf(i)+'　'+n+' = '+r[n]+'" style="background:hsl(172,57%,'+(97-74*t/max)+'%);color:'+(t/max>.56?'white':'#163844')+'">'+fmt(t)+'</td>'})]))
+}
+function map(a,ls){
+ const colors={'安打':'#52f5d1','アウト':'#ff726c',HR:'#ffd643','失策':'#ceb0ff','野選':'#91bbff'},g=data.geometry;
+ const mode=pick('map','地点',{land:'空中捕球・着地',handle:'処理位置'}),tr=pick('tr','弾道',{all:'すべて',fly:'フライ',liner:'ライナー',grounder:'ゴロ'}),result=pick('outcome','記録',['すべて',...Object.keys(colors)]);
+ a=a.filter(r=>(tr==='all'||r.tr===tr)&&(result==='すべて'||r.mark===result));
+ const xy=r=>r.x+','+r.y;
+ $('#chart').innerHTML=Object.entries(colors).map(([k,v])=>'<span class=dot style="background:'+v+';border:1px solid #17374844"></span>'+k).join('')+
+ '<div class=cards>'+ls.map(i=>{
+ const b=a.filter(r=>r.i===i),h=b.filter(r=>r.mark==='安打'||r.mark==='HR').length;
+ return '<div class=card><h3>'+lane(i)+'</h3><span>該当 '+b.length+'　安打 '+h+'（本塁打 '+b.filter(r=>r.mark==='HR').length+'）</span><svg viewBox="-2610 -2260 6500 3250"><polygon points="640,788 '+g.fence.map(xy).join(' ')+'" fill="#1c5154" stroke="#b7ced0" stroke-width="16"/><polygon fill="#8f785e" stroke="#f9e9cb" stroke-width="16" points="'+Object.values(g.bases).map(xy).join(' ')+'"/>'+
+ Object.values(g.bases).map(r=>'<rect x="'+(r.x-43)+'" y="'+(r.y-43)+'" width="86" height="86" fill="white"/>').join('')+
+ b.map(r=>{const air=r.catch,grab=mode==='handle'&&r.mark!=='HR',x=grab?r.fx:r.mapX,y=grab?r.fy:r.mapY,c=colors[r.mark];
+ return '<circle cx="'+x+'" cy="'+y+'" r="'+(air?39:32)+'" fill="'+(air?'none':c)+'" stroke="'+c+'" stroke-width="15" opacity=".72"><title>'+[r.mark,r.field,r.side,r.M+'/'+r.P,r.v+'km/h',r.launch+'°','seed '+r.seed].join('・')+'</title></circle>'}).join('')+
+ g.players.map(([k,x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="66" fill="#12253a" stroke="#fff" stroke-width="24"/><text x="'+x+'" y="'+(y-99)+'" font-size="182" text-anchor="middle" fill="white" stroke="#102841" stroke-width="39" paint-order="stroke">'+({L:'左',C:'中',R:'右',P:'投',SS:'遊','2B':'二'})[k]+'</text>').join('')+'</svg></div>'
+ }).join('')+'</div>白枠の大きな点は守備の初期位置。色付きの輪は空中捕球、塗りつぶしはその他。HRは飛行目標、ゴロは初回バウンドを優先。処理位置では守備処理の目標座標を含みます。重なる点は絞り込みで確認できます。'
+}
+
+function render(){
+ $('#filters').innerHTML=$('#chart').innerHTML='';
+ $('header').textContent='図 '+num(id)+'　/　18';$('h1').textContent=titles[id-1];
+ document.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('on',id===j+1));
+ const X=['コース',r=>lane(r.i)],S={sw:'S'},opt=()=>pick('lane','コース',courses,0),err=()=>+pick('sd','標準偏差 ms',[0,15,30,45,60],30);
+ let a,m,j;
+ if(id<=3){
+ a=get('best','現行係数で品質重視の入力を再探索。左右5タイプ。主要11コースは各200シード、その他は32シード。');
+ if(id===1)bars(a,X,{nq:'Qあり',settled:'決着'},[['q','平均Q'],['v','初速 km/h',190]]);
+ if(id===2)bars(a,X,{sw:'S',settled:'決着'},[['hit_settled','安打/決着'],['hit_sw','安打/S']]);
+ if(id===3)bars(a,X,S,[['tb_sw','塁打/S（上限2）',2],['hr_sw','本塁打/S']]);
+ }else if(id<=5){
+ const side=pick('side','打席',{all:'左右',L:'左打者',R:'右打者'}),d=+pick('range','両端',{9975:'ぎりぎり',90:'90%'},9975),ls=[-d,0,d];
+ if(id===4){
+ a=get('best-directions','本塁側から見た物理方向。各コースの決着フェアに占める割合。守備位置名は方向の目安。').filter(r=>side==='all'||side===r.side);
+ const count=(i,b)=>a.reduce((s,r)=>s+(r.i===i&&(!b||r.band===b)?r.settled:0),0);
+ bars(['三塁線','三遊間','遊方向','左中間','中方向','右中間','二方向','一二塁間','一塁線'].map(b=>Object.fromEntries([['name',b],...ls.map(i=>[i,count(i,b)/count(i)])])),['方向',r=>r.name],{},ls.map(i=>[i,lane(i)+' n='+count(i)]))
+ }else{
+ const bat=pick('bat','ミート/パワー',['全員','3/3','5/5','9/4','5/9','10/10']);
+ map(get('best-points','本塁から見た同縮尺の比較。中央と内外角のどこで打球がアウトになったかを、同じ入力方針で比較します。').filter(r=>(side==='all'||side===r.side)&&(bat==='全員'||bat===r.M+'/'+r.P)),ls)
+ }
+ }else if(id===6)bars(get('best-quality','Qの下限から次の下限未満。Q算出例のうち決着したフェアを分母に比較。'),['Q下限',r=>fmt(r.bin/100)],{nq:'Qあり',settled:'決着'},[['hit_settled','安打/決着'],['tb_settled','塁打/決着（上限4）',4]]);
+ else if(id===7)heat(get('best-angles','決着フェアの安打率。角度10度刻み、速度20km/h刻みの下限で表示。'),'vb','la','hit_settled','角度 ＼ 初速','settled',x=>x+'～',x=>x+'°～');
+ else if(id<=9){
+ const policy=pick('policy','入力',money),key=id===8?'hit_sw':pick('threshold','品質下限',{ok60_sw:'.60',ok70_sw:'.70',ok75_sw:'.75',ok80_sw:'.80'},'ok70_sw');
+ a=get('policies','係数ごとに左右5タイプを比較。固定は32、品質重視は40、安打・塁打重視は20シード。').filter(r=>r.policy===policy);
+ heat(a,'coef','i',key,id===8?'安打/S　コース ＼ 係数':'指定品質以上のフェア/S　コース ＼ 係数','sw',x=>(x/100).toFixed(2),lane)
+ }else if(id===10){
+ j=pick('set','対戦',{main:'通常',alt:'別構成'});
+ bars(get('league','3イニング制。打率・長打率は打数基準、得点・本塁打は両軍合計の試合平均。').filter(r=>r.series===j),['係数',r=>fmt(r.coef/100)],{games:'試合',ab:'打数'},[['bat','打率'],['slg','長打率'],['runs','得点 / 6',6],['hrGame','本塁打 / 2',2]])
+ }else if(id===11){
+ const opts={...metrics,hr_sw:'本塁打/S',contact_sw:'接触/S',hit_settled:'安打/決着',tb_settled:'塁打/決着',hr_settled:'本塁打/決着',v:'平均初速',liner_fair:'ライナー/フェア',fly_fair:'フライ/フェア'};m=pick('m','指標',opts,'tb_sw');
+ heat(get('matrix','中央・内外75%・内外ぎりぎり。各能力の入力時刻とコース配分を統一。'),'P','M',m,opts[m]+'　ミート ＼ パワー',m.endsWith('_sw')?'sw':'settled')
+ }else if(id===12)bars(get('power-key','ミート5、左右合計、5コース。本塁打は弾道と重複。分母はフェア。'),['パワー',r=>r.P],{fair:'フェア'},[['grounder_fair','ゴロ'],['liner_fair','ライナー'],['fly_fair','フライ'],['hr_settled','本塁打']]);
+ else if(id===13){j=opt();bars(get('timing','標準打者。狙いを固定し正規分布の時間誤差を追加。').filter(r=>r.i==j),['標準偏差 ms',r=>r.sd],{pitch:'入力',sw:'S'},[['hit_sw','安打/S'],['ok70_sw','強打/S'],['tb_sw','塁打/S',2]])}
+ else if(id===14){j=err();m=pick('m','指標',metrics);heat(get('guess','打者は予測コース向けの位置・時刻を使い、実投球に合わせた再調整はしません。').filter(r=>r.sd===j),'i','wait',m,'待ち ＼ 実投球','sw',lane,lane)}
+ else if(id===15)bars(get('mastery','探索グリッドでS（芯）・T（時間）がともに0.95以上の接触。構成の変化を含みます。'),X,{pitch:'接触',nq:'Qあり'},[['z','Z'],['zp','補正後'],['relief','補正量'],['q','最終Q']]);
+ else if(id===16){
+ j=opt();m=pick('cut','閾値',['70','60']);const pos={near:'ベース寄り',away:'離れる',initial:'初期',front:'前',back:'後','[1,-1,0,0]':'寄・前','[1,1,0,0]':'寄・後','[-1,-1,0,0]':'離・前','[-1,1,0,0]':'離・後'};
+ heat(get('scan-time','探索用1シード、各セルは左右5タイプ。横軸は到達予測からの時刻 ms。横にスクロールできます。').filter(r=>r.i==j),'ms','pos','ok'+m+'_sw','位置 ＼ 入力時刻','sw',String,v=>pos[v]||v)
+ }else if(id===17){
+ m=pick('m','指標',{hit_pitch:'安打/入力',tb_pitch:'塁打/入力',ok70_pitch:'強打/入力'});
+ heat(get('speed','球速既知。入力が間に合わなかった場合も分母に含めます。'),'sd','speed',m,'km/h ＼ 誤差の標準偏差 ms','pitch')
+ }else{
+ j=pick('g','対象',{all:'全体',edge:'両端',inner:'内ぎりぎり',outer:'外ぎりぎり'});
+ bars(get('future','試算。現在の接触を固定し、時間の評価だけを再計算。時間ゲートほぼ全開は補正あり、かつT≧0.995。').filter(r=>r.group===j),['満点幅',r=>'±'+r.limit+' ms'],{n:'入力'},[['full','満点'],['active','補正あり'],['near','時間ゲートほぼ全開'],['mean','平均補正']])
+ }
+ $('footer').innerHTML='S は受理スイング、強打は原則 Q≧0.70 のフェア。比率は小数表示。　<a href="'+source+'.csv">元データ CSV</a>'
+}
+$('nav').innerHTML=titles.map((t,j)=>'<button><b>'+num(j+1)+'</b>'+t+'</button>').join('');
+document.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{location.hash=j+1});
+function openChart(){id=Number(location.hash.slice(1));if(!Number.isInteger(id)||id<1||id>18)id=5;p={};render();window.scrollTo(0,0)}
+onhashchange=openChart;openChart()
+</script></html>
