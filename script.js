@@ -8677,6 +8677,9 @@ function resolveSwingResult(contact, classicFlight = false) {
     : result.grounderGap || result.gapLiner
     ? getInfieldGapGrounderDirection(contact.timeDiff)
     : getHitDirection(contact.timeDiff, result.kind === "foul"));
+  if (contact.swingTiming) {
+    result.direction = blendSprayDirection(contact.battedProfile?.direction, result.direction, result.battedProfile, "kind");
+  }
   result.direction = nudgeGoodContactDirectionFair(result.direction, contact, result);
   if ((result.kind === "hit" || result.kind === "out") && !isFairDirection(result.direction)) {
     result.label = hitLabels.foul;
@@ -9943,7 +9946,8 @@ function buildBattedBallProfile(contact) {
   );
   const spin = clamp((1 - sweetSpotScore) * 0.58 + Math.abs(timingPull) * 0.3 + (!inGoodContactZone ? 0.18 : 0), 0, 1.35);
   const carry = clamp(exitVelocity * (1 - spin * 0.18) + (launchAngle > 14 && launchAngle < 44 ? 0.34 : 0) + (power - 5) * 0.05 + practicePitcherContactBoost * 0.78 + lowStuffProfileBoost * 0.28 + handednessContactBoost * 0.18 + sweetSpotCenterBoost * 0.12 + lowPowerMastery * 0.28 + (inGoodContactZone ? 0.01 + Math.pow(zoneScore, 4.2) * 0.12 + centerDriveScore * (0.3 + Math.max(powerDriveScore, lowPowerMastery * 0.36) * 0.86) + centerMistakeDrive * (0.16 + powerDriveScore * 0.28) + zoneCenterBoost * 0.72 + centerSweetSpotDriveBoost * 0.24 : 0) + hardLiftScore * 0.2 + yellowZoneBoost * 0.08 + yellowDriveScore * yellowZoneHitTuning.carryBoost * 0.56 - outsideZoneDrag * 1.02 - zoneEdgeDrag * 0.35 - goodZoneMissDrag * 0.52 - weakGrounderBias * 0.045 - (grounderSwing ? 0.18 : 0), 0.08, 1.85);
-  const direction = getPhysicsHitDirection(timingPull, spin, launchAngle);
+  const direction = getPhysicsHitDirection(timingPull, spin, launchAngle,
+    contact.swingTiming && swingType !== "bunt" ? impactScore : null);
   const gapScore = clamp(exitVelocity * 0.46 + sweetSpotScore * 0.3 + zoneScore * 0.22 - spin * 0.18 + Math.abs(direction.x) * 0.14, 0, 1);
   const lineContact = clamp((Math.abs(timingPull) - 0.28) / 0.58, 0, 1);
   const timingSide = getTimingSideFromPullValue(timingPull, 0.08);
@@ -10232,6 +10236,7 @@ function buildBattedBallProfile(contact) {
   const finalExitVelocity = exitVelocity * edgeExtendedWeaken;
   const finalCarry = carry * edgeExtendedWeaken;
   return {
+    directionSweet: impactScore,
     exitVelocity: finalExitVelocity,
     launchAngle: edgeExtendedUse > 0 ? Math.min(launchAngle, edgeStrikeContactTuning.extendedLaunchAngleCap) : launchAngle,
     direction,
@@ -10370,15 +10375,65 @@ function getTimingSideFromTimeDiff(timeDiff, threshold = 70) {
   return 0;
 }
 
-function getPhysicsHitDirection(timingPull, spin, launchAngle) {
-  const timingSide = getTimingSideFromPullValue(timingPull);
+// 第4-D.2。角度は画面右が正。品質・打球速度・打ち上げ角には使わない。
+const sprayTuning = Object.freeze({
+  slope: .0155, scatter: 31, open: 25, spin: 6, sweet: .15,
+  limit: 85, flightDamping: .68, typeWeight: .65, lineWidth: .06
+});
+
+function getBasicSprayAngle(errorMs) {
+  return Math.atan(errorMs * sprayTuning.slope) * 180 / Math.PI * -getPullSide();
+}
+
+function getSprayScale(s) {
+  return 1 - sprayTuning.sweet * s * s * (3 - 2 * s);
+}
+
+function sprayVector(radians) {
+  return { x: Math.sin(radians), y: -Math.cos(radians) };
+}
+
+function getScatteredDirection(timingPull, spin, open, sweet) {
+  const base = getBasicSprayAngle(timingPull * 260);
+  const scale = getSprayScale(sweet);
+  // 従来の横・回転・縦の3抽選を同順で消費し、横と縦から三角分布を作る。
+  const one = randomBetween(-1, 1);
+  const rotation = randomBetween(-1, 1);
+  const three = randomBetween(-1, 1);
+  const drift = (sprayTuning.scatter * (one + three) * .5 + open * sprayTuning.open) * scale;
+  const turn = rotation * spin * sprayTuning.spin * scale;
+  const angle = clamp(base + drift + turn, -sprayTuning.limit, sprayTuning.limit);
+  window.battingAnalyzer?.spray?.(base, scale, drift, turn, angle);
+  return sprayVector(angle * Math.PI / 180);
+}
+
+// 打球種別の既存の抽選は残し、種別決定と着地点決定で生じた追加の偏角だけを抑える。
+function blendSprayDirection(base, target, profile, stage) {
+  if (!profile?.preserveUnifiedDirection || !base || !target || profile.isBunt || profile.isFoul) return target;
+  if (stage === "line") {
+    // ライン際ライナーは専用の鋭角を維持。左右は直前の進行方向から連続的に決める。
+    const side = Math.tanh(base.x / sprayTuning.lineWidth);
+    return sprayVector(Math.atan2(Math.abs(target.x), -target.y) * side);
+  }
+  let factor = 1 - sprayTuning.flightDamping * (profile.directionSweet ?? 1);
+  if (stage === "kind") factor *= sprayTuning.typeWeight;
+  const start = Math.atan2(base.x, -base.y);
+  const end = Math.atan2(target.x, -target.y);
+  return sprayVector(start + (end - start) * factor);
+}
+
+function getPhysicsHitDirection(timingPull, spin, launchAngle, sweet = null) {
   const timingStrength = clamp(Math.abs(timingPull), 0, 1);
-  const sideBias = timingSide * (0.24 + timingStrength * 1.08);
-  const centerDriftScale = 1 - timingStrength * 0.82;
-  const grounderSpread = launchAngle < 15 ? 0.2 + clamp(spin, 0, 1) * 0.1 : 0;
   const openGrassDrift = timingStrength < 0.46 && Math.random() < (launchAngle < 22 ? 0.56 : 0.42)
     ? (Math.random() < 0.5 ? -1 : 1) * randomBetween(0.26, launchAngle < 18 ? 0.74 : 0.56)
     : 0;
+  if (sweet != null) return getScatteredDirection(timingPull, spin, openGrassDrift, sweet);
+
+  // バント・従来の接触モデルは元の乱数列とベクトルを維持する。
+  const timingSide = getTimingSideFromPullValue(timingPull);
+  const sideBias = timingSide * (0.24 + timingStrength * 1.08);
+  const centerDriftScale = 1 - timingStrength * 0.82;
+  const grounderSpread = launchAngle < 15 ? 0.2 + clamp(spin, 0, 1) * 0.1 : 0;
   const centerDrift = (randomBetween(-0.3 - grounderSpread, 0.3 + grounderSpread) + spin * randomBetween(-0.18, 0.18)) * centerDriftScale;
   const vertical = launchAngle < 8 ? randomBetween(-0.74, -0.56) : launchAngle < 22 ? randomBetween(-1.16, -0.86) : randomBetween(-1.08, -0.78);
   const x = keepClearTimingDirection(sideBias + centerDrift + openGrassDrift, timingSide, timingStrength, 0.24);
@@ -14530,7 +14585,8 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   const isCenterZoneHomerCandidate = Boolean(battedProfile?.centerZoneHomerCandidate);
   const isScoreDrivenLongBall = Boolean(battedProfile?.scoreDrivenLongBall);
   if (isLineLiner) {
-    direction = getLineLinerDirection({ ...(battedProfile || {}), direction });
+    const line = getLineLinerDirection({ ...(battedProfile || {}), direction });
+    direction = blendSprayDirection(direction, line, battedProfile, "line");
   }
   direction = applySeaBreezeToBattedBallDirection(direction, power, battedProfile, { isBunt, isPopupFly });
   const fenceDistance = defenseField.fenceDistance;
@@ -14631,12 +14687,13 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     direction = getRandomGrounderDirection64(battedProfile);
   }
   if (!isBunt && trajectory === "fly" && !isPopupFly && !isFrontDrop) {
-    direction = getVariedFlyLandingDirection(direction, battedProfile, {
+    const landing = getVariedFlyLandingDirection(direction, battedProfile, {
       isRoutineFly,
       isChaseFly,
       isToweringFly,
       isFenceEdgeFly
     });
+    direction = blendSprayDirection(direction, landing, battedProfile, "fly");
   }
   const isSoftDrop = isFrontDrop || isLineDrop || (label === hitLabels.single && isLiner && power <= 0.66);
   const carryScale = isPopupFly || isRoutineFly ? 1 : isGrounder ? 0.62 : isLiner ? 0.72 : power < 1.05 ? 0.82 : 1;

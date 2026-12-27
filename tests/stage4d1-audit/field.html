@@ -1,0 +1,84 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打球を比べる｜SIMPLEST BASEBALL</title>
+<style>/*STYLE*/
+canvas{background:#0a3743;border-radius:10px;margin:12px 0}h2{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:46px}h2 select{max-width:65%}
+#selectors{align-items:end}b{font-variant-numeric:tabular-nums}article div{font-size:15px}article div b{color:#075497;font-size:18px}
+footer{margin-top:12px}label{flex:1;min-width:110px}select{width:100%}
+</style>
+<header><div><small>SIMPLEST BASEBALL　/　大花火スタジアム</small><h1>打球を比べる</h1></div><a href="index.html">36の図表へ →</a></header>
+<main><section><div class="row" id="selectors"></div>
+<p id="info"></p><div class="row" id="buttons"></div></section>
+<div class="grid"><article><h2>旧方式</h2><canvas width="1040" height="680"></canvas><div></div></article>
+<article><h2>比較対象 <select aria-label="比較対象" id="method"></select></h2><canvas width="1040" height="680"></canvas><div></div></article></div>
+<footer>青緑＝安打　桃＝打者アウト　灰＝その他　橙＝ファウル　白破線＝理論角　黄＝平均角　外周の棒＝角度密度
+<p>点は飛球の計算上の着地点、空中捕球は四角、ゴロは処理地点にひし形。処理点がない場合は方向線のみ。場外は枠で切れます。平均は表示中の方向記録から計算。初期守備位置を白で表示しています。角度は画面左が負。</p>
+<p>「中央を反復」は右・5/5・直球145 km/h。「9コース」は左右・能力8組・立ち位置2条件を使用。各条件は別の実測で、細かな絞り込みでは標本が少なくなります。乱数なしは共通の診断用B9（旧基本角）です。架空の打球・左右反転による補完はありません。</p></footer></main>
+<script src="../stage4d2/fields.js"></script>
+<script>
+const $=k=>document.getElementById(k), nodes={};
+function choose(k,title,opts,node){
+ let e=node||document.createElement('select');nodes[k]=e;
+ if(!node){let l=document.createElement('label');l.textContent=title;l.append(e);$('selectors').append(l)}
+ for(const a of opts){let [key,text]=Array.isArray(a)?a:[a,a];e.add(new Option(text,key))}
+ e.onchange=update;return e
+}
+const all=['*','すべて'];
+choose('method','',[[ 'live','正式版'],['R5','RUN-5'],['R12','RUN-12'],['R13','RUN-13'],['R14','RUN-14']],$('method'));
+choose('sample','試験',[['pitch','中央を反復'],['match','9コース']]);
+choose('side','打席',[['R','右'],['L','左']]);
+choose('e','タイミング (ms)',[...new Set(data.pitch.R0.map(r=>r[0]))].sort((x,y)=>x-y)).value=0;
+choose('i','コース',[all,...[-10250,-9975,-75,-25,0,25,75,9975,10250].map((k,j)=>[k,['内角ボール','内角端','内寄り','やや内','中央','やや外','外寄り','外角端','外角ボール'][j]])]);
+choose('meet','ミート',[all,2,3,5,6,8,10]);
+choose('part','接触位置',[all,['root','根元'],['core','芯'],['tip','先端']]);
+choose('type','打球',[all,['grounder','ゴロ'],['liner','ライナー'],['fly','フライ']]);
+choose('random','方向乱数',[['on','あり'],['off','なし（診断）']]);
+choose('fair','判定',[['1','フェア'],['*','全打球']]);
+choose('result','結果',[all,['H','安打'],['O','アウト']]);
+for(const [e,t] of [[-30,'早め'],[0,'ジャスト'],[30,'遅め']]){
+ let b=document.createElement('button');b.textContent=t+'　'+e+' ms';b.onclick=()=>{nodes.e.value=e;update()};$('buttons').append(b)
+}
+function update(){
+ let v=Object.fromEntries(Object.entries(nodes).map(([k,e])=>[k,e.value]));
+ const sample=v.random==='off'?'match':v.sample;
+ nodes.sample.disabled=v.random==='off';nodes.method.disabled=v.random==='off';
+ $('info').textContent=sample==='pitch'?'中央反復の計測範囲は右打者・ミート5のみです。左右やコースを比べるには「9コース」を選択してください。':'9コースの計測時刻は −30、0、＋30 ms です。';
+ document.querySelectorAll('article').forEach((article,j)=>{
+  const key=v.random==='off'?'B9':j?v.method:'R0';
+  const m=(k,x)=>v[k]==='*'||x==v[k];
+  const rows=(data[sample][key]||[]).filter(r=>m('e',r[0])&&m('side',r[1])&&m('i',r[2])&&m('meet',r[3]));
+  const chosen=rows.filter(r=>m('part',r[4])&&m('type',r[5])&&m('fair',r[6])&&m('result',r[7])&&r[8]!=null);
+  const c=article.querySelector('canvas').getContext('2d');
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,1040,680);c.translate(520,612);c.scale(.198,.198);
+  function line(x,y,X,Y,stroke,w){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
+  function dot(x,y,r,col){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
+  const xy=(a,r)=>[r*Math.sin(a*Math.PI/180),-r*Math.cos(a*Math.PI/180)];
+  const fence=data.park.fence;
+  c.beginPath();c.moveTo(0,0);for(const p of fence)c.lineTo(p.x-640,p.y-736);
+  c.closePath();c.fillStyle='#176450';c.fill();c.lineWidth=10;c.strokeStyle='#dceacc';c.stroke();
+  for(const sign of [-1,1]){line(0,0,sign*712,-446,'#b79767',65);line(sign*712,-446,0,-944,'#b79767',65)}
+  const hist=Array(36).fill(0);
+  for(const r of chosen){
+   const [,side,,,,tr,f,z,a,x,y,shape]=r;
+   const color=!f?'#ffad5c':z==='H'?'#6affdd':z==='O'?'#ff92ae':'#d0d8de';
+   const i=Math.floor((a+90)/5);if(i>=0&&i<36)hist[i]++;
+   c.globalAlpha=Math.max(.045,Math.min(.7,24/chosen.length));
+   line(0,0,...xy(a,x==null?1800:Math.hypot(x-640,y-736)),color,5);
+   if(x==null)continue;
+   c.globalAlpha=chosen.length>200?.45:.96;
+   c.save();c.translate(x-640,y-736);c.fillStyle=color;
+   if(shape){if(tr==='grounder')c.rotate(Math.PI/4);c.fillRect(-13,-13,26,26)}else dot(0,0,14,color);
+   c.restore()
+  }
+  c.globalAlpha=1;
+  hist.forEach((n,i)=>{if(n)line(...xy(i*5-87.5,2490),...xy(i*5-87.5,2490+410*n/Math.max(...hist)),'#79d3eb',33)});
+  const mean=chosen.reduce((sum,r)=>sum+r[8],0)/chosen.length;
+  let base=Number(v.e)*.0155,sgn=v.side==='R'?1:-1;
+  base=Math.atan(['R0','B9'].includes(key)?Math.abs(v.e)>20.8?Math.sign(v.e)*(.24+1.08*Math.abs(v.e)/260):0:base)*180/Math.PI*sgn;
+  if(chosen.length){line(0,0,...xy(mean,2280),'#ffe26b',19);c.setLineDash([55,28]);line(0,0,...xy(base,2300),'white',13);c.setLineDash([])}
+  c.font='bold 78px sans-serif';c.textAlign='center';for(let [role,x,y] of data.park.fielders){dot(x-640,y-736,37,'white');c.fillStyle='white';c.fillText(role,x-640,y-797)}
+  dot(0,0,32,'white');
+  article.querySelector('div').innerHTML='<b>'+({live:'正式版',R0:'旧方式'}[key]||key)+'</b>　'+(!rows.length?'未計測':!chosen.length?'条件に合う方向記録なし':'表示 <b>'+chosen.length+'</b> 球　安打 <b>'+chosen.filter(r=>r[7]==='H').length+'</b>　基本 '+base.toFixed(1)+'°　平均 '+mean.toFixed(1)+'°')+'　母集団 '+rows.length+' 振';
+ });
+}
+update()
+</script></html>

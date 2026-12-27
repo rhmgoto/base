@@ -1,0 +1,17 @@
+﻿job,variant,k,lo,hi
+exact,live,bat,-0.01677089,0.0131266
+exact,live,slg,-0.04817708,0.01041335
+exact,live,hrGame,-0.20625,0.1407031
+exact,live,runs,-0.9282031,0.125
+fresh,live,bat,-0.02033089,0.01040589
+fresh,live,slg,-0.06933067,-0.005654653
+fresh,live,hrGame,-0.321875,0.03125
+fresh,live,runs,-0.8563281,0.26875
+new,live,bat,-0.00980753,0.0223063
+new,live,slg,-0.02007814,0.04516973
+new,live,hrGame,0.01875,0.36875
+new,live,runs,-0.4532031,0.5844531
+prior,live,bat,-0.004283967,0.02379515
+prior,live,slg,-0.03665529,0.02308377
+prior,live,hrGame,-0.15,0.178125
+prior,live,runs,-0.06875,0.8407031

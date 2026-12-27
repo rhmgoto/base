@@ -895,6 +895,19 @@ window.battingAnalyzer = (() => {
       ["打者／球半径",value(f.hitter.x)+", "+value(f.hitter.y)+" ／ "+value(radius)]
     ];
     const c=pitch?.contact, d=pitch?.display;
+    const spray=pitch?.spray, flightDir=pitch?.flight?.direction;
+    if(spray && c && flightDir){
+      const deg=v=>Math.atan2(v.x,-v.y)*180/Math.PI;
+      const final=deg(flightDir), before=pitch.result?.direction;
+      const lane=final< -32?"左翼":final< -11?"左中間":final<11?"中堅":final<32?"右中間":"右翼";
+      const degrees=(...a)=>a.map(n=>value(n,2)+"°").join(" ／ ");
+      const foul=pitch.fieldFoul||pitch.result?.kind==="foul";
+      rows.splice(2,0,
+        ["方向（左－・右＋）", (foul?"ファウル":lane+"・フェア")+" ／ "+trajectoryLabel(pitch.flight)],
+        ["基本 → 初期 → 最終",degrees(spray.base,spray.initial,final)],
+        ["方向乱数・回転 ／ 芯倍率",degrees(spray.drift,spray.turn)+"　×"+value(spray.scale,3)+" 適用済"],
+        ["生成時の変化 ／ 基本との差",degrees(final-deg(before||flightDir),final-spray.base)]);
+    }
     if(c && d) {
       const t=c.swingTiming, relief=t?.relief??0;
       const model=d.drive?"D16":d.drive===false?"従来弾道":p?.isBunt?"バント":pitch.flight?"従来弾道（D16対象外）":"―";
@@ -962,6 +975,25 @@ window.battingAnalyzer = (() => {
     for(const [label,detail] of rows){
       const dt=document.createElement("dt"),dd=document.createElement("dd");
       dt.textContent=label;dd.textContent=detail;ui.metrics.append(dt,dd);
+      if(label==="基本 → 初期 → 最終"){
+        const plot=ui.sprayPlot??=document.createElement("canvas");
+        if(plot.width!==220){plot.width=220;plot.height=98;}
+        plot.style.cssText="display:block;width:100%;max-width:220px;background:#103645;border-radius:6px";
+        plot.setAttribute("aria-label","点線は基本方向、黄色は実際の方向");
+        const g=plot.getContext("2d");
+        g.setTransform(1,0,0,1,0,0);
+        g.clearRect(0,0,220,98);
+        g.translate(110,92);g.setLineDash([]);
+        const ray=(a,color,w)=>{
+          const t=a*Math.PI/180;
+          g.beginPath();g.moveTo(0,0);g.lineTo(85*Math.sin(t),-85*Math.cos(t));
+          g.strokeStyle=color;g.lineWidth=w;g.stroke();
+        };
+        for(const a of [-54,0,54])ray(a,"#78a998",1);
+        ray(Math.atan2(flightDir.x,-flightDir.y)*180/Math.PI,"#ffe576",3);
+        g.setLineDash([4,4]);ray(spray.base,"white",2);
+        dd.append(plot,"点線＝基本　黄＝最終");
+      }
     }
   }
 
@@ -1451,6 +1483,10 @@ window.battingAnalyzer = (() => {
     // Observe the live branch only. The comparison fork must never replace it.
     lift(transfer,grade){
       if (!shadow && recording() && pitch && !pitch.result) pitch.display={transfer,liftGrade:grade};
+    },
+    spray(base,scale,drift,turn,initial){
+      if(!shadow && recording() && pitch && !pitch.result)
+        pitch.spray={base,scale,drift,turn,initial};
     },
     arc(solid,roll){
       if (!shadow && recording() && pitch && !pitch.result)
