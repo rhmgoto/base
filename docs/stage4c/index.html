@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打撃チェックの新旧比較 ｜ SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081831;color:#f4f9ff;font:16px/1.6 "Yu Gothic UI",Meiryo,sans-serif}
+main{max-width:1420px;margin:auto;padding:24px clamp(12px,3vw,40px)}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}small{font-weight:800;color:#79d5ff;letter-spacing:.13em}
+h1{margin:0;font-size:clamp(22px,3vw,33px)}a{color:#91dbff;text-underline-offset:.2em}
+button{font:inherit;cursor:pointer;background:#153258;color:#f7fbff;border:1px solid #40618a;border-radius:9px;font-size:15px;font-weight:700;padding:6px 13px}
+button:hover{background:#214d83}button[aria-pressed=true]{background:#ffda50;color:#112143;border-color:#ffda50}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}nav{margin:16px 0 10px}.row{margin:8px 0 14px}
+figure{margin:0}img{display:block;width:100%;border:1px solid #55789d;border-radius:9px}figcaption{padding:10px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+b{color:#ffda50;font-size:19px}p,span{color:#cadbf3}#open{margin-left:auto}footer{border-top:1px solid #446181;margin-top:18px;padding-top:15px}
+</style>
+<main>
+<header><div><small>SIMPLEST BASEBALL　/　4-C</small><h1>打撃チェックの新旧比較</h1></div>
+<div><a href="../../BATTING-STAGE4C.md">検証レポート</a>　<a href="grades.csv">ランク別の集計</a></div></header>
+<nav id="groups" aria-label="場面の種類"></nav>
+<div class="row" id="tabs" role="group" aria-label="画面の選択"></div>
+<figure><a id="image"><img id="shot" alt=""></a><figcaption aria-live="polite"><b id="title"></b><span id="note"></span><a id="open">原寸で開く</a></figcaption></figure>
+<footer>ミート評価はタイミングとバットの芯で決まります。黄色の範囲が芯、白い印が接触位置です。<p>「新旧比較」は同じ入力で撮影した旧詳細・新シンプル表示です。各画像はゲームの実画面です。左右キーでも切り替えられます。</p></footer>
+</main>
+<script>
+const groups=[
+['新旧比較',['before','改修前','旧詳細表示では接触の深さと総合評価を並べていました。'],['normal','改修後','芯で捉えても振り遅れた例です。'],['gauge','バットゲージ','詳細表示では左右の端に根元・先端を明記します。'],['analysis','F8 詳細解析','右側で深さDや補正前後のゾーン評価、弾道を確認できます。']],
+['ミート評価',['perfect','PERFECT!','内角いっぱいを芯で捉えた強烈なライナー。'],['great','GREAT!','流し打ちの例。'],['normal','GOOD','芯とタイミングの違いが分かります。'],['fair','FAIR','操作評価の FAIR は打球のフェア・ファウルとは別です。'],['miss','MISS','接触は成立しています。空振りではありません。']],
+['接触・コース',['root','根元'],['tip','先端'],['inside','内角いっぱい'],['outside','外角いっぱい'],['off','ボール気味','接触時の進行方向から見た推定です。'],['pull','引っ張り'],['gauge','センター返し'],['great','流し打ち']],
+['打球と結果',['homer','ホームラン','中央の確定結果と左下のミート評価を別々に表示します。'],['infield','内野守備'],['outfield','外野守備'],['official','公式記録','決着後の結果は打者名と一緒に表示します。'],['foul','ファウル方向'],['bunt','バント'],['whiff','空振り'],['take','見逃し'],['hbp','死球']],
+['画面サイズ',['wide','1920 × 1080'],['normal','1600 × 900'],['hd','1366 × 768'],['small','1280 × 720'],['tablet','1024 × 768']]
+];
+const el=id=>document.getElementById(id);
+let group=0,index=1;
+function buttons(id,items,onClick){
+ el(id).replaceChildren(...items.map((s,i)=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>onClick(i);return b}));
+}
+function select(i){
+ const items=groups[group].slice(1);index=(i+items.length)%items.length;
+ const [file,title,note]=items[index];
+ el('image').href=el('open').href=el('shot').src=file+'.jpg';
+ el('shot').alt=el('title').textContent=title;
+ el('note').textContent=note||'';
+ for(const [key,n] of [['groups',group],['tabs',index]])Array.from(el(key).children).forEach((b,j)=>b.setAttribute('aria-pressed',j===n));
+}
+function choose(i){group=i;buttons('tabs',groups[i].slice(1).map(item=>item[1]),select);select(0)}
+buttons('groups',groups.map(g=>g[0]),choose);choose(0);select(1);
+document.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();select(index+(e.key==='ArrowRight'?1:-1));}});
+</script>
+</html>

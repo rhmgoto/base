@@ -1,0 +1,755 @@
+{
+  "log": [
+    {
+      "phase": "defense",
+      "active": true,
+      "kind": "out",
+      "bunt": false,
+      "feedback": [
+        "打球: 平凡なフライ",
+        "タイミング 49%　65ms 遅い",
+        "バット：芯 100% / 接触の深さ: 52%",
+        "ミートゾーン 54%　端（距離 95%）",
+        "総合: 48%"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "before",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 101,
+      "core": "芯 100%",
+      "desc": "フライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GOOD 70",
+        "タイミング 振り遅れ（65ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "フライ　流し打ち",
+        "打球速度 101 km/h　打球角度 45°　推定飛距離 67m"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "normal",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 628,
+      "kind": "hit",
+      "rank": "PERFECT!",
+      "speed": 195,
+      "core": "芯 100%",
+      "desc": "強烈なライナー",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "内角いっぱい",
+      "feedback": [
+        "ミート評価 PERFECT! 100",
+        "タイミング ジャスト（5ms早い）",
+        "バットの芯 芯 100%",
+        "コース 内角いっぱい",
+        "強烈なライナー　流し打ち",
+        "打球速度 195 km/h　打球角度 5°　推定飛距離 98m"
+      ],
+      "final": "高いフェンスへ一直線 / 打球速度 195km/h",
+      "name": "perfect",
+      "seed": 726953,
+      "frame": "境界",
+      "role": "R",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 628,
+      "kind": "hit",
+      "rank": "GREAT!",
+      "speed": 97,
+      "core": "芯 100%",
+      "desc": "ライナー",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GREAT! 91",
+        "タイミング 遅い（35ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "ライナー　流し打ち",
+        "打球速度 97 km/h　打球角度 18°　推定飛距離 24m"
+      ],
+      "final": "L が打球へ走る / 打球速度 97km/h",
+      "name": "great",
+      "seed": 723612,
+      "frame": "内野",
+      "role": "L",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 628,
+      "kind": "out",
+      "rank": "MISS",
+      "speed": 57,
+      "core": "どん詰まり 28%",
+      "desc": "ポップフライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 MISS 49",
+        "タイミング 遅い（35ms）",
+        "バットの芯 どん詰まり 28%",
+        "コース やや内角",
+        "ポップフライ　流し打ち",
+        "打球速度 57 km/h　打球角度 58°　推定飛距離 16m"
+      ],
+      "final": "2B が打球へ走る / 打球速度 57km/h",
+      "name": "root",
+      "seed": 723463,
+      "frame": "内野",
+      "role": "2B",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 628,
+      "kind": "out",
+      "rank": "FAIR",
+      "speed": 83,
+      "core": "先端 40%",
+      "desc": "ゴロ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや外角",
+      "feedback": [
+        "ミート評価 FAIR 63",
+        "タイミング 少し遅い（20ms）",
+        "バットの芯 先端 40%",
+        "コース やや外角",
+        "ゴロ　流し打ち",
+        "打球速度 83 km/h　打球角度 5°"
+      ],
+      "final": "R が打球へ走る / 打球速度 83km/h",
+      "name": "tip",
+      "seed": 723601,
+      "frame": "内野",
+      "role": "R",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "playing",
+      "active": true,
+      "kind": "hit",
+      "rank": "PERFECT!",
+      "record": "homer",
+      "speed": 159,
+      "core": "芯 100%",
+      "desc": "大きなフライ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "ど真ん中",
+      "feedback": [
+        "ミート評価 PERFECT! 100",
+        "タイミング ジャスト（4ms遅い）",
+        "バットの芯 芯 100%",
+        "コース ど真ん中",
+        "大きなフライ　引っ張り",
+        "打球速度 159 km/h　打球角度 31°　推定飛距離 115m"
+      ],
+      "final": "ホームラン: 1点 / 飛距離 115m",
+      "name": "homer",
+      "seed": 731846,
+      "role": "R",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 628,
+      "kind": "hit",
+      "rank": "PERFECT!",
+      "speed": 144,
+      "core": "芯 100%",
+      "desc": "大きなフライ",
+      "direction": "センター返し",
+      "bunt": false,
+      "course": "ど真ん中",
+      "feedback": [
+        "ミート評価 PERFECT! 100",
+        "タイミング 少し遅い（15ms）",
+        "バットの芯 芯 100%",
+        "コース ど真ん中",
+        "大きなフライ　センター返し",
+        "打球速度 144 km/h　打球角度 47°　推定飛距離 118m"
+      ],
+      "final": "C が打球へ走る / 打球速度 144km/h",
+      "name": "gauge",
+      "seed": 734243,
+      "frame": "境界",
+      "role": "C",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "speed": 56,
+      "core": "100%",
+      "desc": "バント",
+      "direction": "センター返し",
+      "bunt": true,
+      "course": "内角",
+      "feedback": [
+        "バント評価 69",
+        "バットの当たり 77%",
+        "方向入力 なし",
+        "コース 内角",
+        "バント　センター返し",
+        "打球速度 56 km/h　打球角度 58°　推定飛距離 14m"
+      ],
+      "final": "P が打球へ走る / 打球速度 56km/h",
+      "name": "bunt",
+      "seed": 723484,
+      "frame": "内野",
+      "role": "P",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GREAT!",
+      "speed": 90,
+      "core": "やや根元 89%",
+      "desc": "ゴロ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GREAT! 93",
+        "タイミング 少し早い（21ms）",
+        "バットの芯 やや根元 89%",
+        "コース やや内角",
+        "ゴロ　引っ張り",
+        "打球速度 90 km/h　打球角度 -8°"
+      ],
+      "final": "SS が打球へ走る / 打球速度 90km/h",
+      "name": "infield",
+      "seed": 723465,
+      "frame": "内野",
+      "role": "SS",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "hit",
+      "rank": "PERFECT!",
+      "speed": 140,
+      "core": "芯 100%",
+      "desc": "大きなフライ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "ど真ん中",
+      "feedback": [
+        "ミート評価 PERFECT! 100",
+        "タイミング 少し早い（15ms）",
+        "バットの芯 芯 100%",
+        "コース ど真ん中",
+        "大きなフライ　引っ張り",
+        "打球速度 140 km/h　打球角度 31°　推定飛距離 96m"
+      ],
+      "final": "C が打球へ走る / 打球速度 140km/h",
+      "name": "outfield",
+      "seed": 726594,
+      "frame": "境界",
+      "role": "C",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "FAIR",
+      "speed": 83,
+      "core": "先端 40%",
+      "desc": "ゴロ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや外角",
+      "feedback": [
+        "ミート評価 FAIR 63",
+        "タイミング 少し遅い（20ms）",
+        "バットの芯 先端 40%",
+        "コース やや外角",
+        "ゴロ　流し打ち",
+        "打球速度 83 km/h　打球角度 5°"
+      ],
+      "final": "R が打球へ走る / 打球速度 83km/h",
+      "name": "fair",
+      "seed": 723601,
+      "frame": "内野",
+      "role": "R",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "MISS",
+      "speed": 57,
+      "core": "どん詰まり 28%",
+      "desc": "ポップフライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 MISS 49",
+        "タイミング 遅い（35ms）",
+        "バットの芯 どん詰まり 28%",
+        "コース やや内角",
+        "ポップフライ　流し打ち",
+        "打球速度 57 km/h　打球角度 58°　推定飛距離 16m"
+      ],
+      "final": "2B が打球へ走る / 打球速度 57km/h",
+      "name": "miss",
+      "seed": 723463,
+      "frame": "内野",
+      "role": "2B",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 58,
+      "core": "根元 67%",
+      "desc": "ポップフライ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "内角いっぱい",
+      "feedback": [
+        "ミート評価 GOOD 75",
+        "タイミング 早い（35ms）",
+        "バットの芯 根元 67%",
+        "コース 内角いっぱい",
+        "ポップフライ　引っ張り",
+        "打球速度 58 km/h　打球角度 58°　推定飛距離 17m"
+      ],
+      "final": "SS が打球へ走る / 打球速度 58km/h",
+      "name": "inside",
+      "seed": 723507,
+      "frame": "内野",
+      "role": "SS",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "MISS",
+      "speed": 78,
+      "core": "先端 30%",
+      "desc": "ボテボテのゴロ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "外角いっぱい",
+      "feedback": [
+        "ミート評価 MISS 42",
+        "タイミング かなり早い（55ms）",
+        "バットの芯 先端 30%",
+        "コース 外角いっぱい",
+        "ボテボテのゴロ　流し打ち",
+        "打球速度 78 km/h　打球角度 1°"
+      ],
+      "final": "P が打球へ走る / 打球速度 78km/h",
+      "name": "outside",
+      "seed": 723662,
+      "frame": "内野",
+      "role": "P",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "MISS",
+      "speed": 78,
+      "core": "どん詰まり 20%",
+      "desc": "ボテボテのゴロ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "内角ボール気味",
+      "feedback": [
+        "ミート評価 MISS 41",
+        "タイミング 遅い（36ms）",
+        "バットの芯 どん詰まり 20%",
+        "コース 内角ボール気味",
+        "ボテボテのゴロ　流し打ち",
+        "打球速度 78 km/h　打球角度 -6°"
+      ],
+      "final": "L が打球へ走る / 打球速度 78km/h",
+      "name": "off",
+      "seed": 723500,
+      "frame": "内野",
+      "role": "L",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 58,
+      "core": "根元 67%",
+      "desc": "ポップフライ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "内角いっぱい",
+      "feedback": [
+        "ミート評価 GOOD 75",
+        "タイミング 早い（35ms）",
+        "バットの芯 根元 67%",
+        "コース 内角いっぱい",
+        "ポップフライ　引っ張り",
+        "打球速度 58 km/h　打球角度 58°　推定飛距離 17m"
+      ],
+      "final": "SS が打球へ走る / 打球速度 58km/h",
+      "name": "pull",
+      "seed": 723507,
+      "frame": "内野",
+      "role": "SS",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "foul",
+      "rank": "PERFECT!",
+      "speed": 96,
+      "core": "芯 100%",
+      "desc": "ゴロ",
+      "direction": "引っ張り",
+      "bunt": false,
+      "course": "やや外角",
+      "feedback": [
+        "ミート評価 PERFECT! 100",
+        "タイミング ジャスト（6ms早い）",
+        "バットの芯 芯 100%",
+        "コース やや外角",
+        "ゴロ　引っ張り",
+        "打球速度 96 km/h　打球角度 4°"
+      ],
+      "final": "SS ファールボールを追う / 打球速度 96km/h",
+      "name": "foul",
+      "seed": 723455,
+      "frame": "ファウル",
+      "role": "SS",
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "playing",
+      "active": false,
+      "top": null,
+      "kind": "strike",
+      "rank": null,
+      "speed": null,
+      "core": null,
+      "desc": null,
+      "direction": null,
+      "bunt": false,
+      "course": null,
+      "feedback": [],
+      "final": "空振り: ジャスト (44ms)",
+      "name": "whiff",
+      "seed": 723449,
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "playing",
+      "active": false,
+      "top": null,
+      "kind": "strike",
+      "rank": null,
+      "speed": null,
+      "core": null,
+      "desc": null,
+      "direction": null,
+      "bunt": false,
+      "course": null,
+      "feedback": [],
+      "final": "見逃しストライク",
+      "name": "take",
+      "seed": 723477,
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "playing",
+      "active": false,
+      "top": null,
+      "kind": "hbp",
+      "rank": null,
+      "record": "hbp",
+      "speed": null,
+      "core": null,
+      "desc": null,
+      "direction": null,
+      "bunt": false,
+      "course": null,
+      "feedback": [],
+      "final": "デッドボール",
+      "name": "hbp",
+      "seed": 723469,
+      "size": {
+        "width": 1600,
+        "height": 900
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 101,
+      "core": "芯 100%",
+      "desc": "フライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GOOD 70",
+        "タイミング 振り遅れ（65ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "フライ　流し打ち",
+        "打球速度 101 km/h　打球角度 45°　推定飛距離 67m"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "small",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1280,
+        "height": 720
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 101,
+      "core": "芯 100%",
+      "desc": "フライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GOOD 70",
+        "タイミング 振り遅れ（65ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "フライ　流し打ち",
+        "打球速度 101 km/h　打球角度 45°　推定飛距離 67m"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "tablet",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1024,
+        "height": 768
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 101,
+      "core": "芯 100%",
+      "desc": "フライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GOOD 70",
+        "タイミング 振り遅れ（65ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "フライ　流し打ち",
+        "打球速度 101 km/h　打球角度 45°　推定飛距離 67m"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "hd",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1366,
+        "height": 768
+      }
+    },
+    {
+      "phase": "defense",
+      "active": true,
+      "top": 656,
+      "kind": "out",
+      "rank": "GOOD",
+      "speed": 101,
+      "core": "芯 100%",
+      "desc": "フライ",
+      "direction": "流し打ち",
+      "bunt": false,
+      "course": "やや内角",
+      "feedback": [
+        "ミート評価 GOOD 70",
+        "タイミング 振り遅れ（65ms）",
+        "バットの芯 芯 100%",
+        "コース やや内角",
+        "フライ　流し打ち",
+        "打球速度 101 km/h　打球角度 45°　推定飛距離 67m"
+      ],
+      "final": "L が打球へ走る / 打球速度 101km/h",
+      "name": "wide",
+      "seed": 724064,
+      "frame": "境界",
+      "role": "L",
+      "size": {
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    {
+      "modes": [
+        {
+          "m": "single",
+          "rank": "PERFECT!",
+          "official": "フライアウト"
+        },
+        {
+          "m": "versus",
+          "rank": "PERFECT!",
+          "official": "フライアウト"
+        },
+        {
+          "m": "watch",
+          "rank": "PERFECT!",
+          "official": "本塁打"
+        }
+      ]
+    },
+    {
+      "analysis": {
+        "transfer": 0.8567317799441786,
+        "liftGrade": 0.7037265470010233,
+        "solid": 0.6799999999999999,
+        "drive": false,
+        "grade": {
+          "score": 100,
+          "rank": "PERFECT!"
+        },
+        "course": "ど真ん中",
+        "effective": 53.66073814270151,
+        "confirmed": 11416.666666666615,
+        "legacy": 0.9205616565964205,
+        "direction": "引っ張り"
+      }
+    }
+  ],
+  "errors": []
+}

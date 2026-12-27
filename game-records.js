@@ -127,6 +127,7 @@ const GameRecords = (() => {
       secondRunner:!!stealState.partner,balls:count.balls,strikes:count.strikes};
     game.pitches.push(p);
     pa.pitchIds.push(p.id);
+    if (flight.contact) matchView?.trackContact?.(p);
     pa.contact=flight.contact;
     flight=null;
   }
@@ -452,6 +453,7 @@ const GameRecords = (() => {
     fielding(play,thrownOut);
     plateStart=null;
     publish(play);
+    if (!play.intentional) matchView?.settled?.(q, play, names[result]);
   }
   function changeSide(){
     flush();

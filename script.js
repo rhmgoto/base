@@ -4756,6 +4756,7 @@ function startGame(modeOverride = null) {
 }
 
 function showMenu() {
+  battingFeedback.active = false;
   window.battingAnalyzer?.close();
   gameShow?.reset();
   matchEvents?.reset();
@@ -5373,7 +5374,7 @@ function startPitch(typeKey, options = {}) {
     pitcher.x = clamp(options.pitcherX, pitcher.minX, pitcher.maxX);
   }
   const now = gameNow();
-  if (isAnyPracticeMode()) battingFeedback.active = false;
+  battingFeedback.active = false;
   const startX = pitcher.x;
   const startY = pitcher.y + 96;
   const pitchRadius = getPitchRadius(typeKey);
@@ -7110,6 +7111,10 @@ function closePauseMenu() {
   if (pauseMenuState.active && Number.isFinite(pauseMenuState.startedAt)) {
     const pausedFor = Math.max(0, gameNow() - pauseMenuState.startedAt);
     duelMotion?.resume(pausedFor);
+    if (battingFeedback.active) {
+      battingFeedback.startTime += pausedFor;
+      if (Number.isFinite(battingFeedback.settledAt)) battingFeedback.settledAt += pausedFor;
+    }
     for (const effect of [hitEffect, reliefCarEffect, hbpPose]) {
       if (effect.active) effect.startTime += pausedFor;
     }
@@ -8698,52 +8703,96 @@ function nudgeGoodContactDirectionFair(direction, contact, result = {}) {
   });
 }
 
+// Display only. CPU scouting still reads the original practical score in f.sweet.
+function getSwingExecutionGrade(contact, bunt = false) {
+  if (!contact || contact.isContact === false || bunt || contact.isBunt || contact.battedProfile?.isBunt ||
+      !Number.isFinite(contact.timingScore) || !Number.isFinite(contact.sweetSpotScore)) return null;
+  const t = clamp(contact.timingScore, 0, 1);
+  const s = clamp(contact.sweetSpotScore, 0, 1);
+  const score = Math.round(100 * Math.sqrt(t * s));
+  const rank = score >= 95 && Math.min(t, s) >= .9 ? "PERFECT!" :
+    score >= 85 ? "GREAT!" : score >= 70 ? "GOOD" : score >= 50 ? "FAIR" : "MISS";
+  return { score, rank };
+}
+
+function feedbackTiming(error) {
+  if (!Number.isFinite(error)) return "―";
+  const ms = Math.round(Math.abs(error)), side = error < 0 ? "早い" : "遅い";
+  if (ms <= 12) return ms ? `ジャスト（${ms}ms${side}）` : "ジャスト";
+  const label = ms <= 25 ? "少し" + side : ms <= 40 ? side : ms <= 60 ? "かなり" + side :
+    error < 0 ? "早すぎる" : "振り遅れ";
+  return `${label}（${ms}ms）`;
+}
+
+function feedbackCourse(contact, side) {
+  if (!Number.isFinite(contact.x)) return "―";
+  const dx = (contact.x - field.plateX) * (side === "R" ? 1 : -1);
+  const lane = dx < 0 ? "内角" : "外角";
+  // Signed ball diameters from the plate silhouette along the current velocity.
+  const margin = contact.swingTiming?.edge ??
+    (Number.isFinite(contact.y) && ball.radius > 0 ? plateMarginAtContact(contact) : null);
+  if (margin != null && margin > 0) return lane + "ボール気味";
+  if (margin != null && margin >= -.45) return lane + "いっぱい";
+  const width = Math.max(...getHomePlatePoints().map(p => p.x)) - field.plateX + ball.radius;
+  const rate = Math.abs(dx) / width;
+  return rate < .2 ? "ど真ん中" : rate < .6 ? "やや" + lane : lane;
+}
+
+function battingFeedbackCard(contact, result) {
+  const bunt = !!result.battedProfile?.isBunt;
+  const grade = getSwingExecutionGrade(contact, bunt);
+  const impact = contact.impact;
+  const gauge = !bunt && impact && [impact.t, impact.start, impact.end].every(Number.isFinite)
+    ? { t:impact.t, start:impact.start, end:impact.end } : null;
+  const core = [impact?.label, Number.isFinite(contact.sweetSpotScore)
+    ? Math.round(clamp(contact.sweetSpotScore, 0, 1) * 100) + "%" : "―"].filter(Boolean).join(" ");
+  const timing = feedbackTiming(contact.timeDiff);
+  const course = feedbackCourse(contact, activeBatterSide);
+  const buntScore = bunt ? Math.round(getBuntFeedbackScore(contact) * 100) : null;
+  const aim = (contact.buntAimMagnitude ?? result.battedProfile?.buntAimControl ?? 0) > 0 ? "あり" : "なし";
+  const touch = Math.round(clamp(contact.barrelScore ?? 0, 0, 1) * 100) + "%";
+  const lines = bunt ? [`バント評価 ${buntScore}`, "バットの当たり " + touch, "方向入力 " + aim] :
+    [grade ? `ミート評価 ${grade.rank} ${grade.score}` : "打撃チェック", "タイミング " + timing, "バットの芯 " + core];
+  lines.push("コース " + course);
+  return { grade, timing, core, gauge, course, bunt, buntScore, touch, aim, lines,
+    side:activeBatterSide, batterId:activeBatter?.id, name:activeBatter?.name,
+    pitcherId:activePitcher?.id, team:battingTeam, inning, half, foul:result.kind === "foul" };
+}
+
 function showBattingFeedback(contact, result = {}) {
   battingFeedback = {
-    active: true,
-    startTime: gameNow(),
-    timeDiff: contact.timeDiff, sweet: getPracticalSweetSpotScore(contact), bunt: !!result.battedProfile?.isBunt,
-    batLabel: contact.impact?.label,
-    lines: buildBattingFeedbackLines(contact, result)
+    active: true, startTime: gameNow(), timeDiff: contact.timeDiff,
+    sweet: getPracticalSweetSpotScore(contact), batLabel: contact.impact?.label,
+    ...battingFeedbackCard(contact, result)
   };
 }
 
 function buildBattingFeedbackLines(contact, result = {}) {
-  const isBunt = Boolean(result.battedProfile?.isBunt);
-  const timingAbs = Math.abs(contact.timeDiff ?? 0);
-  const timingLabel = contact.timeDiff < -35
-    ? `${Math.round(timingAbs)}ms 早い`
-    : contact.timeDiff > 35
-      ? `${Math.round(timingAbs)}ms 遅い`
-      : `${Math.round(timingAbs)}ms ほぼ合い`;
-  const sweetSpotScore = clamp(contact.sweetSpotScore ?? 0, 0, 1);
-  const barrelScore = clamp(contact.barrelScore ?? 0, 0, 1);
-  const zoneScore = getFeedbackZoneScore(contact);
-  const practicalSweetSpotScore = getPracticalSweetSpotScore(contact);
-  const zoneText = getFeedbackZoneText(contact);
-  const balancedScore = isBunt
-    ? getBuntFeedbackScore({ barrelScore })
-    : getBattingFeedbackBalancedScore(getBattingFeedbackScoreInput(contact, result.battedProfile));
-  if (isBunt) {
-    const buntAimText = (contact.buntAimMagnitude ?? result.battedProfile?.buntAimControl ?? 0) > 0 ? "あり" : "なし";
-    return [
-      getBattingFeedbackResultText(result),
-      `バント評価: バットの当たり ${Math.round(barrelScore * 100)}% / 方向入力 ${buntAimText}`,
-      `総合: ${Math.round(balancedScore * 100)}%`
-    ];
-  }
-  return [
-    getBattingFeedbackResultText(result),
-    contact.swingTiming ? `タイミング ${Math.round(contact.timingScore * 100)}%　${timingLabel}` : `タイミング: ${timingLabel}`,
-    `${contact.impact ? "バット：" + contact.impact.label : "スイートスポット:"} ${Math.round(practicalSweetSpotScore * 100)}% / 接触の深さ: ${Math.round(barrelScore * 100)}%`,
-    zoneText,
-    `総合: ${Math.round(balancedScore * 100)}%`
-  ];
+  return battingFeedbackCard(contact, result).lines;
 }
 
-function getBattingFeedbackResultText(result = {}) {
-  const label = result?.label || result?.battedProfile?.label || "打球";
-  return `打球: ${label}`;
+function getBattingFeedbackResultText(hit) {
+  const speed = hit.exitSpeedKmh ?? NaN, angle = hit.launchAngleDegrees ?? NaN;
+  if (hit.isBunt) return "バント";
+  if (hit.isGrounder || hit.trajectory === "grounder") {
+    return speed >= 145 ? "鋭いゴロ" : speed >= 120 ? "強いゴロ" : speed < 80 ? "ボテボテのゴロ" : "ゴロ";
+  }
+  if (hit.isLiner || hit.trajectory === "liner") {
+    return speed >= 150 ? "強烈なライナー" : speed >= 125 ? "鋭いライナー" :
+      speed < 95 ? "弱いライナー" : angle < 12 ? "低いライナー" : "ライナー";
+  }
+  if (hit.isPopupFly || hit.trajectory === "popup") return "ポップフライ";
+  if (hit.trajectory === "fly" || Number.isFinite(angle)) {
+    return hit.flightDistanceMeters >= 95 ? "大きなフライ" : angle >= 48 ? "高いフライ" :
+      (hit.flightDistanceMeters ?? Infinity) < 55 ? "浅いフライ" : "フライ";
+  }
+  return "打球";
+}
+
+function feedbackDirection(direction, side) {
+  if (!direction || !Number.isFinite(direction.x) || !Number.isFinite(direction.y)) return "";
+  if (Math.abs(direction.x) <= Math.abs(direction.y) * .22) return direction.y < 0 ? "センター返し" : "";
+  return direction.x * (side === "R" ? -1 : 1) > 0 ? "引っ張り" : "流し打ち";
 }
 
 function getBattingFeedbackBalancedScore(scores) {
@@ -9428,6 +9477,7 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const liftTransfer = contact.swingTiming
     ? .50 + .50 * (timingScore * zoneScore * contact.barrelScore) ** .7 : 1;
   const liftGrade = clamp(Math.max(quality, feedbackScore * transfer * .96) * liftTransfer, 0, 1);
+  window.battingAnalyzer?.lift?.(liftTransfer, liftGrade);
   const unifiedProfile = {
     ...profile,
     ...(contact.swingTiming ? {liftGrade} : {}),
@@ -9534,6 +9584,7 @@ function getSolidContactArc(contact, profile, fairRoll, spreadRoll) {
   const slug = ramp(power, 4, 10);
   const solid = (1 - .32 * ramp(power, 7, 10)) * ramp(q, .48, .67) * ramp(zoneScore, .48, .96)
     * ramp(timingScore, .68, .97) * ramp(sweetSpotScore, .7, .99);
+  window.battingAnalyzer?.arc?.(solid, fairRoll);
   if (fairRoll >= solid) return null;
 
   const precision = ramp(activeBatter.meet, 5, 10) * (1 - slug);
@@ -12116,6 +12167,10 @@ function startFoulBallPlay(label, power, timeDiff, hitDirection = null, battedPr
 }
 
 function startFairBattedBallFoulPlay(sourceBattedBall, fieldingTarget = null) {
+  if (battingFeedback.active) {
+    battingFeedback.foul = true;
+    battingFeedback.carry = null;
+  }
   window.battingAnalyzer?.flight(sourceBattedBall, true);
   const target = fieldingTarget || sourceBattedBall.foulCrossingPoint || sourceBattedBall.target;
   const battedBall = {
@@ -12285,8 +12340,20 @@ function getFoulBallFieldingTarget(battedBall) {
   return battedBall.target;
 }
 
-function appendBattedBallFeedback(battedBall) {
-  return;
+function appendBattedBallFeedback(hit) {
+  const f = battingFeedback;
+  if (!f.active || !hit) return;
+  f.description = f.bunt ? "バント" : getBattingFeedbackResultText(hit);
+  f.direction = feedbackDirection(hit.direction, f.side);
+  f.speed = hit.exitSpeedKmh;
+  f.angle = hit.launchAngleDegrees;
+  if (!hit.isGrounder && hit.trajectory !== "grounder" && !f.foul) f.carry = hit.flightDistanceMeters;
+  f.lines.push([f.description, f.direction].filter(Boolean).join("　"));
+  f.lines.push([
+    Number.isFinite(f.speed) && "打球速度 " + Math.round(f.speed) + " km/h",
+    Number.isFinite(f.angle) && "打球角度 " + Math.round(f.angle) + "°",
+    Number.isFinite(f.carry) && "推定飛距離 " + Math.round(f.carry) + "m"
+  ].filter(Boolean).join("　"));
 }
 
 function getUnfieldedBallRollTarget(battedBall, automaticOutcome = null) {
@@ -18083,6 +18150,7 @@ function finishDefensePlay() {
   if (defenseState.foulPlay) {
     if (handleHomeRunDerbyPitchResult(false, metricText, defenseState.battedBall)) return;
     if (outcome?.caught) {
+      if (battingFeedback.active) battingFeedback.foul = false;
       count.outs += 1;
       recordBatterPlateAppearance("out");
       recordLastOutBatter(battingTeam, activeBatter);

@@ -61,6 +61,7 @@ matchView = (() => {
   const changes=[];
   function substitution(team,kind,name){
     if(isAnyPracticeMode())return;
+    battingFeedback.active=false;
     changes.push({team,kind,name,at:stamp()});
     if(changes.length>3)changes.shift();
   }
@@ -367,30 +368,112 @@ matchView = (() => {
     }
     if(isPlayerBatting())row(tag(battingTeam)+(usePad?(full?"方向 移動　A 強振　B 軽打　X バント":"方向 移動　A スイング"):(full?"矢印 移動　Space 打撃　3 バント":"矢印 移動　Space スイング")),803);
   }
+  const tones={"PERFECT!":"#ffda50","GREAT!":"#77f5a0",GOOD:"#65e2ff",FAIR:"#ffb55c",MISS:"#ff9095"};
+  // The scorebook's pitch object is a unique token even across restarts.
+  let tracked=null;
+  function trackContact(pitch) {
+    tracked={pitch,card:battingFeedback};
+  }
+  function settled(pitch,play,label) {
+    if(!tracked || tracked.pitch!==pitch || tracked.card!==battingFeedback || !battingFeedback.active)return;
+    tracked=null;
+    const f=battingFeedback;
+    const out=play.text.match(/(二塁|三塁|本塁)走塁死/)?.[0];
+    const outs={ゴ:"ゴロアウト",飛:"フライアウト",直:"ライナーアウト"};
+    const result=play.doublePlay?"併殺打":play.result==="out"?(outs[play.code.at(-1)]||play.code):label;
+    f.result=[result,out].filter(Boolean).join("・");
+    f.settledAt=stamp();
+  }
+  function batGauge(g,x,y,w) {
+    rect(x,y,w,10,"#547599",5);
+    rect(x+w*g.start,y,w*(g.end-g.start),10,"#ffe057",4);
+    const at=x+w*clamp(g.t,0,1);
+    rect(at-3,y-5,6,20,white,3,ink,1.5);
+    if(g.t<0||g.t>1)arrow(at,y+5,g.t<0?-1:1,0,white,6);
+  }
+  function feedbackTop(f,w,h,live) {
+    if(!live)return 670-h;
+    if(!current)return 838-h;
+    const d=defenseState;
+    const fielders=d.fielders.filter(v=>v===d.chosenFielder||v.role===d.coverage?.primary||v.role===current.focus);
+    const points=[current.screen,...[...Object.values(defenseField.bases),...liveRunners(),
+      ...fielders.map(v=>getDefenseFielderDrawPosition(v))].map(v=>project(current,v))];
+    const clear=y=>points.every(p=>p.x>w+76||p.x< -35||p.y<y-52||p.y>y+h+80);
+    // Keep the chosen corner until the ball or an active player approaches it.
+    const y=[f.top,838-h,202].find(v=>v!=null&&clear(v));
+    if(y!=null)f.top=y;
+    return y;
+  }
   function feedback() {
     const f=battingFeedback;
-    if(!f.active || !f.lines?.length || prefs.feedback===2 || gamePhase==="gameover")return;
-    const detail=prefs.feedback===1, age=stamp()-f.startTime;
+    if(!f.active || !f.lines?.length || prefs.feedback===2 || gamePhase==="gameover" || gamePhase==="menu")return;
+    if(f.inning!==inning||f.half!==half||f.team!==battingTeam||f.pitcherId!==activePitcher?.id)return;
+    const live=gamePhase==="defense", practice=isAnyPracticeMode(), detail=prefs.feedback===1;
+    if(!live&&(isPitching||pendingPitch||stealState.active))return;
+    const age=stamp()-(f.settledAt??f.startTime);
     const duration=detail?5200:1600;
-    if(age>duration&&!isAnyPracticeMode())return;
-    const live=gamePhase==="defense";
-    if(!live && !isAnyPracticeMode() && (isPitching||pendingPitch))return;
-    const h=detail?70+f.lines.length*24:60,w=detail?404:254;
-    const x=18,y=(live?839:722)-h;
-    if(live && current && current.screen.x<w+42 && current.screen.y>y-25)return;
+    if(!practice&&age>duration)return;
+    if(!f.result&&f.batterId!==activeBatter?.id)return;
     ctx.save();
-    if(!isAnyPracticeMode())ctx.globalAlpha=clamp((duration-age)/310,0,1);
-    card(x,y,w,h,"#112d55f5");
-    const diff=f.timeDiff||0;
-    const timing=diff< -35?"少し早い":diff>35?"少し遅い":"タイミング良好";
-    const line=f.bunt?f.lines[0]:f.batLabel?f.batLabel+" "+Math.round(f.sweet*100)+"%　"+timing
-      :f.sweet<.45&&Math.abs(diff)<=35?"芯を外した":timing;
-    text(detail?"打撃チェック":line,x+15,y+20,19,yellow,"left",w-26);
-    if(detail)f.lines.forEach((s,i)=>text(s,x+15,y+48+i*24,16,white,"left",w-30));
-    if(!f.bunt) {
-      rect(x+17,y+h-19,w-34,7,"#7697b7",4);
-      rect(x+w*.42,y+h-19,w*.16,7,green,4);
-      dot(x+w*.5+clamp(diff/210,-1,1)*(w*.5-19),y+h-16,6,white,ink);
+    if(!practice)ctx.globalAlpha=clamp((duration-age)/280,0,1);
+    const w=detail?400:368, x=18;
+    const soft="#b9dafa", tone=tones[f.grade?.rank]||sky;
+    if(f.result&&!live) {
+      // Only a named receipt survives the batting-order advance.
+      card(x,606,w,60,"#081f42ed");
+      text(f.name,x+15,636,18,soft,"left",132);
+      text(f.result,x+w-15,636,21,yellow,"right",w-166);
+      ctx.restore();return;
+    }
+    const metrics=[Number.isFinite(f.speed)&&Math.round(f.speed)+" km/h",
+      Number.isFinite(f.angle)&&Math.round(f.angle)+"°",
+      Number.isFinite(f.carry)&&"推定 "+Math.round(f.carry)+" m"].filter(Boolean);
+    const h=(detail&&!f.bunt?210:182)+(metrics.length?0:-24);
+    const y=feedbackTop(f,w,h,live);
+    if(y==null){ctx.restore();return;}
+    ctx.translate(x,y);
+    rect(0,4,w,h,"#05183248",15);
+    rect(0,0,w,h,"#081e40f2",15,"#c5e5ff",2);
+    rect(3,3,w-6,43,tint(3,43,"#1a528f","#113665"),12);
+    rect(13,12,5,25,tone,2);
+    if(detail&&!f.bunt){
+      text("打撃チェック",26,14,14,soft,"left",112);
+      text("ミート評価",26,33,18,white,"left",112);
+    }else text(f.bunt?"バント評価":"打撃チェック",26,24,18,white,"left",112);
+    const rank=f.grade?.rank||(f.bunt?"BUNT":"");
+    const pop=!prefs.motion&&age<200&&["PERFECT!","GREAT!"].includes(rank)?Math.sin(Math.PI*age/200):0;
+    text(rank,w-82,24,25+pop*2,tone,"right",w-224);
+    if(f.grade||f.bunt){
+      rect(w-73,8,63,32,tone,9);
+      text(f.grade?.score??f.buntScore,w-41,24,25,ink,"center",57);
+    }
+    const row=(label,value,cy,color=white)=>{
+      text(label,15,cy,16,soft,"left",97);
+      text(value,119,cy,18,color,"left",w-132);
+    };
+    row(f.bunt?"当たり":"タイミング",f.bunt?f.touch:f.timing,63,Math.abs(f.timeDiff)<=25&&!f.bunt?"#8ef5cb":white);
+    if(f.bunt)row("方向入力",f.aim,87);
+    else {
+      text("バットの芯",15,87,16,soft);
+      text(f.core,119,87,18,white,"left",detail?w-135:116);
+      if(f.gauge){
+        if(detail){
+          text("根元",15,113,15,soft);
+          batGauge(f.gauge,67,108,w-134);
+          text("先端",w-15,113,15,soft,"right");
+        }else batGauge(f.gauge,246,82,w-264);
+      }
+    }
+    const courseY=detail&&!f.bunt?139:111;
+    row("コース",f.course,courseY);
+    const base=courseY+15;
+    rect(14,base,w-28,1,"#6185aa",0);
+    const type=f.foul?(live?"ファウル方向":"ファウル"):f.description;
+    text(f.result||type||"打球",15,base+17,21,yellow,"left",w-177);
+    text(f.direction||"",w-15,base+17,17,white,"right",142);
+    if(metrics.length){
+      text("打球",15,base+40,15,soft);
+      text(metrics.join("    /    "),64,base+40,17,white,"left",w-80);
     }
     ctx.restore();
   }
@@ -542,9 +625,10 @@ matchView = (() => {
   function reset(){
     matchReport?.resetInfo?.();
     changes.length=0;
+    tracked=null;
     released=0;pitchAt=changeAt=scoreAt=-Infinity;
     snapshot=inningKey=batterKey="";cam=cameraOwner=current=null;
   }
-  return {hud,feedback,effects,camera,prefs,reset,syncPause,menu,substitution,
+  return {hud,feedback,effects,camera,prefs,reset,syncPause,menu,substitution,trackContact,settled,
     input:pad=>{usePad=pad;},get frame(){return current;},project};
 })();

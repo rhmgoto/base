@@ -3671,11 +3671,11 @@ assert(battingTighteningState.rescuedOutsideReachUse >= battingTighteningState.r
 assert(battingTighteningState.rescuedOutsideQuality <= battingTighteningState.outsideCleanerQuality, "rescued contact should not improve hit quality over cleaner outside contact");
 assert(battingTighteningState.goodFoulNudgedFair === true, "good 50-plus contact should be nudged back toward fair territory when it only barely leaks foul");
 assert(battingTighteningState.weakFoulStillFoul === true, "weak or badly mistimed contact should still be allowed to stay foul");
-assert(battingTighteningState.earlyFeedback.includes("早い"), "batting feedback should show early timing");
-assert(battingTighteningState.lateFeedback.includes("遅い"), "batting feedback should show late timing");
-assert(battingTighteningState.earlyFeedback.includes("スイートスポット"), "batting feedback should show practical sweet-spot quality");
-assert(battingTighteningState.earlyFeedback.includes("接触の深さ"), "batting feedback should show contact depth quality");
-assert(battingTighteningState.lateFeedback.includes("ゾーン"), "batting feedback should show zone quality");
+assert(battingTighteningState.earlyFeedback.includes("早すぎる（82ms）"), "batting feedback should show early timing");
+assert(battingTighteningState.lateFeedback.includes("振り遅れ"), "batting feedback should show late timing");
+assert(battingTighteningState.earlyFeedback.includes("バットの芯"), "batting feedback should show practical sweet-spot quality");
+assert(!/接触の深さ|総合/.test(battingTighteningState.earlyFeedback), "ordinary feedback should omit internal grades");
+assert(battingTighteningState.lateFeedback.includes("コース"), "batting feedback should identify the course");
 
 const battingPracticeModeState = JSON.parse(runInGame(
   context,
@@ -3901,6 +3901,7 @@ const battingPracticeModeState = JSON.parse(runInGame(
     const feedbackShownInPractice = battingFeedback.active === true;
     appendBattedBallFeedback({
       exitSpeedKmh: 151,
+      launchAngleDegrees: 19,
       flightDistanceMeters: 118,
       flightDistance: 1320,
       trajectory: "liner",
@@ -4013,7 +4014,7 @@ assert(Math.abs(battingPracticeModeState.leftVsRightMultiplier - 1.2) < 0.001 &&
 assert(Math.abs(battingPracticeModeState.rightVsLeftMultiplier - 1.2) < 0.001 && battingPracticeModeState.rightVsRightMultiplier === 1, "right batters should get a 1.2x matchup boost against left-handed pitchers only");
 assert(battingPracticeModeState.feedbackShownOutsidePractice === true, "batting feedback should also show during real games");
 assert(battingPracticeModeState.feedbackShownInPractice === true, "batting feedback should show in practice mode");
-assert(battingPracticeModeState.feedbackIncludesBattedMetrics === false, "batting feedback should keep batted-ball speed, angle, and distance hidden");
+assert(battingPracticeModeState.feedbackIncludesBattedMetrics === true, "batting feedback should show measured speed, angle and estimated distance");
 
 const stealStateCheck = JSON.parse(runInGame(
   context,
