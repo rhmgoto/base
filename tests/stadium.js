@@ -72,6 +72,13 @@ function cases(){
   start();
   assert.equal(ev.classify(contact,"strong"),"perfect");
   assert.equal(ev.classify(contact,"bunt"),"bunt");
+  for(const [region,score,id] of [["root",.2,"jam"],["tip",.3,"tip"],["core",1,"perfect"],
+    ["root",.999,"perfect"],["tip",.999,"perfect"]]){
+    const c={...contact,impact:{region,score},sweetSpotScore:score,battedProfile:{exitVelocity:1.3}};
+    assert.equal(ev.classify(c,"strong"),id);
+    assert.equal(ev.classify(c,"bunt"),"bunt");
+    assert.equal(getPracticalSweetSpotScore(c),score);
+  }
   for(let i=0;i<2;i++)ev.contact(contact,{x:589,y:722}, {x:0,y:-1});
   assert.deepEqual(ev.history,["perfect"]);assert.equal(ev.impact.x,589);
   ev.begin();defenseState.outcome={fieldingError:true};defenseState.battedBall={isGrounder:true};

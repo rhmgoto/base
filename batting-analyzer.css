@@ -27,4 +27,19 @@ main > #battingAnalyzerPanel {max-height:none}
 .ba-metrics dt {color:#9bd9ff}
 #battingAnalyzerPanel canvas {display:block;width:100%;height:auto;margin-top:6px;border:1px solid #5676a2;border-radius:6px}
 #battingAnalyzerPanel [data-ui=zoomCanvas] {touch-action:none;cursor:grab}
+.ba-sweet,.ba-pair:not(:empty) {background:#0a1630;border-radius:8px;padding:9px;margin:8px 0;font-size:12px}
+.ba-sweet span,.ba-note,.ba-pair p {color:#abc1df;font-size:11px}
+.ba-range:not([hidden]) {position:relative;display:grid;height:10px;margin:9px 5px 5px;background:#172d4a;gap:1px}
+.ba-range i:first-child {background:#4295ff;border-radius:5px 0 0 5px}
+.ba-range b {background:#63ff9b}
+.ba-range i:nth-child(3) {background:#ff9e43;border-radius:0 5px 5px 0}
+.ba-range em {position:absolute;top:-3px;transform:translateX(-50%);height:16px;width:4px;background:#ffdf4f;box-shadow:0 0 0 2px #061733}
+.ba-legend {text-align:center;font-weight:700;color:#e5fff2;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.ba-pair table {width:100%;border-collapse:collapse;text-align:right;table-layout:fixed;font-variant-numeric:tabular-nums}
+.ba-pair caption {font-weight:700;text-align:left;color:#ffdf73;margin:2px 0 6px}
+.ba-pair td {padding:3px 2px;border-bottom:1px solid #304469;overflow-wrap:anywhere}
+.ba-pair td:first-child {text-align:left;width:29%;color:#b8d8f8}
+.ba-pair tr:first-child {background:#234579;font-weight:700}
+.ba-pair td:nth-child(3) {color:#72ffbe}
+.ba-pair tr:nth-child(n+15) {background:#152543;color:#b3c5db}
 

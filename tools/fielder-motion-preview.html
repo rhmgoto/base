@@ -102,6 +102,10 @@ function sample(d) {
     m.moving=age<-.25;
     F.cue(m,key,age,.36);
   } else if(F.catches.includes(key)||key==="missDive"||key==="receive"||key==="tag") {
+    if(key==="runningCatch"||key==="backCatch") {
+      m.moving=age<.25;
+      if(key==="backCatch"&&m.moving)m.face=(d+2)%8;
+    }
     F.cue(m,key,age,key==="tag"?.23:1);
   } else if(F.throws.includes(key))F.cue(m,key,age,key==="longThrow"?.72:.45);
   else m.age=age;

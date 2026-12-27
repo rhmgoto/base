@@ -95,7 +95,7 @@ function series(paint) {
     ["fly","chaseFly",-.85,.75,.8,true,28099],
     ["miss","outfieldLiner",-.546,.51,.59,true,998049],
     ["high","frontDrop",-.35,.92,.78,true,32089],
-    // The former reach fixture now crosses the jump threshold. Keep both trajectories.
+    // Reuse the old trajectories. These names describe historical fixtures.
     ["highLiner","outfieldLiner",-.438,.45,.53,true,781691]
   ];
   for(const [title,type,dx,power,ratio,loaded,playSeed=112] of specs) {
@@ -184,8 +184,10 @@ function series(paint) {
     }
     if(paint && cell) images[title+"-frames"]=strip.toDataURL().split(",")[1];
     if(title==="manual"&&!manual)errors.push("manual throw not exercised");
-    const expected={direct:"groundCatch",reach:"reachCatch",highLiner:"jumpCatch",misplay:"misplay",toss:"toss",
-      fly:"flyCatch",high:"flyCatch",miss:"missDive",jump:"jumpCatch",dive:"diveCatch",drop:"drop",fumble:"fumble"};
+    const expected={direct:"groundCatch",reach:"linerCatch",highLiner:"reachCatch",misplay:"misplay",toss:"toss",
+      popup:"overheadCatch",high:"runningCatch",miss:"missDive",jump:"runningCatch",dive:"scoopCatch",drop:"drop",fumble:"fumble"};
+    if(title==="fly" && (play.outcome.kind!=="out" || fieldScene.presentation(play)?.action!=="diveCatch"))
+      errors.push("expected a low diving catch along the line");
     if(paint && expected[title] && !seen.has(expected[title]))errors.push(title+" did not show "+expected[title]);
     results.push({title,team:battingTeam,kind:play.outcome.kind,throwTo:play.throw?.targetBase,
       start:play.throw?.startTime,end:play.throw?.endTime,catch:play.catchVisual?.startTime,
@@ -248,7 +250,8 @@ async function run() {
     await page.close();
     if(!process.argv.includes("--series-only")) {
       const observed=await fixtures(browser);
-      const all=new Set([...result.actions,...observed]);
+      const contacts=await require("./visual-catches").verify(browser);
+      const all=new Set([...result.actions,...observed,...contacts]);
       assert.deepEqual(available.filter(name=>!all.has(name)),[],"missing field motion");
       assert.deepEqual(result.runDirections,[0,1,2,3,4,5,6,7]);
       console.log("In game:",all.size,"motion types, all eight running directions");

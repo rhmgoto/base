@@ -8,12 +8,12 @@ matchEvents = (() => {
     homer:"ホームラン",error:"エラー出塁",out:"アウト",fielderChoice:"野選",sacrificeFly:"犠牲フライ",
     sacrificeBunt:"送りバント",steal:"盗塁成功",caught:"盗塁阻止",pickoff:"牽制アウト",advance:"進塁"};
   let seq=0, last=null, decisive=null, before, ticket, impact, flight=0, notice, close, great, miss, runs, lastCheer, changed;
-  let throws, arrivals, nextStep, flags, savedFrame,scorers=[],assist;
+  let throws, arrivals, nextStep, flags, savedFrame,scorers=[],assist,credit;
   const margin={tight:.05, close:.1};
   function begin(){
     ticket=++seq;flags=new Set();scorers=[];assist=null;before=captureMvpGameState();
     throws=new WeakSet();arrivals=new WeakMap();nextStep=0;
-    great=close=impact=null;miss=false;runs=flight=0;
+    credit=great=close=impact=null;miss=false;runs=flight=0;
   }
   function reset(){
     book.length=history.length=seq=0;last=notice=decisive=null;lastCheer=changed=-Infinity;
@@ -72,18 +72,18 @@ matchEvents = (() => {
   function record(type,options={}){
     if(!once(options.side?"runner-result":"result"))return;
     const team=battingTeam;
-    if(options.side && flags.has("result")) great=null;
+    if(options.side && flags.has("result")) credit=great=null;
     const r=runs; runs=0;
     // 先のフォースアウトで攻撃が終わっていた場合、後続の本塁到達は無効。
     if(close?.home&&!close.out&&!r)close=null;
-    if(r&&great)great=null;
+    if(r)credit=great=null;
     const b={...before,scores:{...scores}};b.scores[team]-=r;
     const e={id:ticket,type,team,at:gameNow(),before:b,after:{...scores},runs:r,outs:count.outs,miss,
       atEnd:Object.fromEntries(baseNames.map(k=>[k,bases[k]?.name||null])),
       position:impact?{x:impact.x,y:impact.y}:null,
       batter:activeBatter?.name,pitcher:activePitcher?.name,runner:options.runner?.name,scorers:scorers.slice(),
       fielder:assist||(great||defenseState.catchVisual?.caughtInAir&&type==="out"?defenseState.chosenFielder?.name:null),
-      close,great,dp:!!options.doublePlay||count.outs-b.outs>=2&&!options.side,
+      close,great,credit,dp:!!options.doublePlay||count.outs-b.outs>=2&&!options.side,
       distance:type==="homer"?getBattedBallMetricText(defenseState.battedBall):""};
     Object.assign(e,intensity(e));
     e.title=title(e);
@@ -107,11 +107,15 @@ matchEvents = (() => {
       }
     }
     if(e.level>=2){
-      notice={text:e.title,at:gameNow(),level:e.level,defense:e.dp||great||type==="strikeout"||type==="caught"};
+      const announced=great && !assist && flags.has("catch-highlight");
+      if(!announced || e.dp || e.escape || e.close?.home) {
+        notice={text:announced?title({...e,great:null}):e.title,at:gameNow(),level:e.level,
+          defense:e.dp||great||type==="strikeout"||type==="caught"};
+      }
       if(type==="strikeout")call("strike");
       else if(e.dp||e.great||type==="caught"||close?.out||type==="out"&&!r)call("out");
       else if(close)call("safe");
-      if(e.level>=3&&gameNow()-lastCheer>530){
+      if(e.level>=3&&(!announced||e.dp||e.escape)&&gameNow()-lastCheer>530){
         play("cheer",{vol:e.level===3?.43:.69,length:e.level===3?1.37:2.3,fade:.48});
         lastCheer=gameNow();
       }
@@ -141,6 +145,11 @@ matchEvents = (() => {
     if(type==="bunt")return "bunt";
     const sweet=c.sweetSpotScore, timing=c.timingScore, barrel=c.barrelScore;
     const quality=c.quality*.32+timing*.18+sweet*.22+barrel*.16+c.zoneScore*.12;
+    if(c.impact){
+      if(sweet<.65)return c.impact.region==="root"?"jam":"tip";
+      if(timing>.78&&quality>=.837&&sweet>.92&&barrel>.69&&type==="strong"&&c.battedProfile?.exitVelocity>=1.05)return "perfect";
+      return quality>=.60&&type!=="weak"?"hard":"normal";
+    }
     if(c.contactRescueUse>.26||barrel<.18||timing<.16)return "nick";
     if(sweet<.42||batT<.38)return batT>.81?"tip":"jam";
     if(timing>.78&&quality>=.837&&sweet>.82&&barrel>.69&&type==="strong")return "perfect";
@@ -150,7 +159,15 @@ matchEvents = (() => {
   function contact(c,best,direction){
     if(!once("contact"))return;
     const id=classify(c,getCurrentSwingType(),best.batContact?.t);
-    cue(id,{pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)});
+    const opts={pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)};
+    if(c.impact){
+      const strength=clamp((c.battedProfile?.exitVelocity??c.quality)/1.4,0,1);
+      const loss=1-c.impact.score, jam=c.impact.region==="root"?loss:0;
+      opts.rate*=1+.22*loss-.60*jam;
+      opts.vol=(.68+.32*strength)*(1-.38*loss);
+      opts.filter=15500*Math.exp(-3.4*jam-.6*loss);
+    }
+    cue(id,opts);
     impact={x:best.x,y:best.y,at:gameNow(),id,direction};
     // 最初の数フレームに限り実際の打席を背景に残す。判定や守備入力は進める。
     if(typeof document!=="undefined"&&canvas.width&&gameShow){
@@ -159,13 +176,14 @@ matchEvents = (() => {
       savedFrame.getContext("2d").drawImage(canvas,0,0);
     }
   }
+  // Keep the historical scoring decision on its original event boundary.
+  // It must never trigger a motion, a banner or a crowd sample.
   function catchBall(){
     const d=defenseState,h=d.battedBall;
     if(!h||h.fenceOver||d.errorRecovery||d.outcome?.fieldingError||flags.has("error")||!once("caught-ball"))return;
     const v=d.catchVisual;
     const style=v&&fieldScene?.catchType?.(v,h);
     const inAir=v?.caughtInAir??(d.outcome?.caught&&!h.isGrounder);
-    cue(inAir?(h.isLiner||style==="linerCatch"?"liner":"fly"):"ground");
     const origin=defensiveLineups[fieldingTeam()]?.find(f=>f.role===v?.fielderRole);
     const run=v&&origin?Math.hypot(v.point.x-origin.x,v.point.y-origin.y):0;
     const effort=run/Math.max(.15,v?.startTime||.15);
@@ -174,11 +192,30 @@ matchEvents = (() => {
       run>310&&effort>167||h.exitSpeedKmh>=156&&v.startTime<1.12||
       run>170&&v.point.y<origin?.y-135));
     if(style==="diveCatch"||style==="jumpCatch"||difficult){
-      great=style==="jumpCatch"?"ジャンピングキャッチ":style==="diveCatch"?"ダイビングキャッチ":"ファインプレー";
-      cue("clap");cue("cheer",{length:1.19,vol:.38,fade:.38});lastCheer=gameNow();
-      if(style==="diveCatch")cue("dive");
-    }else if(flight>.53)cue("sigh",{vol:.6});
+      credit=style==="jumpCatch"?"ジャンピングキャッチ":style==="diveCatch"?"ダイビングキャッチ":"ファインプレー";
+    }
     flight=0;
+  }
+  function catchFeedback(){
+    const d=defenseState;
+    if(!d.catchVisual || !d.unifiedCircleCatchComplete || !d.outcome?.caught ||
+      d.errorRecovery || d.outcome.fieldingError || d.outcome.errorRecovered || flags.has("error") ||
+      !once("glove-contact"))return;
+    const p=fieldScene?.presentation?.(d);
+    const level=p?.level||0;
+    const air=d.catchVisual.caughtInAir;
+    cue(!air?"ground":p?.liner?"liner":"fly",{vol:[.93,1,1.07,1.13][level]});
+    if(level===1)cue("clap",{vol:.26,length:.59,fade:.23});
+    if(level<2 || !p.text || !once("catch-highlight"))return;
+    if(air)great=p.text;
+    const major=level===3;
+    const tight=Math.abs(before.scores.away-before.scores.home)<=1;
+    const critical=tight && (before.inning>=before.maxInnings || before.bases.second || before.bases.third);
+    notice={text:p.text,at:gameNow(),level:major?4:3,defense:true,duration:major?930:760};
+    if(p.action==="diveCatch")cue("dive",{vol:.63});
+    cue("clap",{vol:major?.80:.58,length:major?1.28:.94,fade:.29});
+    cue("cheer",{vol:(major?.54:.35)+(critical?.06:0),length:major?1.49:1.19,fade:.38});
+    lastCheer=gameNow();
   }
   function throwing(s,t){
     if(!s||s.dropped||s.visualOnly||!s.active||throws.has(s))return;
@@ -193,7 +230,7 @@ matchEvents = (() => {
     if(before.outs+defenseState.completedThrowOuts.length>=3)return;
     const length=s.from&&s.to?Math.hypot(s.to.x-s.from.x,s.to.y-s.from.y):0;
     if(out&&length>970){
-      great=s.targetBase==="home"?"好返球！":"ロングスロー！";
+      credit=great=s.targetBase==="home"?"好返球！":"ロングスロー！";
       assist=defenseState.chosenFielder?.name;
     }
     const rr=out||[defenseState.runner,...defenseState.baseRunners].find(r=>r&&!r.isOut&&r.targetBase===s.targetBase);
@@ -264,14 +301,14 @@ matchEvents = (() => {
     changed=gameNow();flight=0;
   }
   function banner(t){
-    if(notice&&t-notice.at<1080&&t-notice.at>=0&&!ball.inPitch&&!pendingPitch)return notice;
+    if(notice&&t-notice.at<(notice.duration??1080)&&t-notice.at>=0&&!ball.inPitch&&!pendingPitch)return notice;
     return null;
   }
   function changeText(){
     return (inning>=maxInnings?"最終盤　":"チェンジ　")+inning+"回"+(half==="top"?"表":"裏")+"　"+
       teamLabel(battingTeam)+"の攻撃　次打者 "+activeBatter.name+"　"+scores.away+" − "+scores.home;
   }
-  return {reset,begin,source,finalize,record,scoring,pitch,release,swing,contact,classify,call,cue,catchBall,throwing,receive,cross,runner,
+  return {reset,begin,source,finalize,record,scoring,pitch,release,swing,contact,classify,call,cue,catchBall,catchFeedback,throwing,receive,cross,runner,
     defense,tension,tick,change,banner,changeText,intensity,title,book,history,get last(){return last},get impact(){return impact},get savedFrame(){return savedFrame},
     get flight(){return flight},get changed(){return changed},clearCue(){notice=impact=null}};
 })();

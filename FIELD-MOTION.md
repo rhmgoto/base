@@ -18,6 +18,74 @@ powershell -ExecutionPolicy Bypass -File tools/open-game.ps1 -NoOpen
 - 1 倍・0.5 倍・0.25 倍速、繰り返し、停止、コマ送り、シークに対応します。スペースキーで再生と停止を切り替えます。
 - 確認画面は 2 秒を 120 コマで表示します。試合では、各選手の実際の移動距離とプレーの時刻からポーズを求めます。両画面とも `FieldMotion.render` と同じ画像を使います。
 
+## 捕球と好守備の演出
+
+高いフライが下降して捕球可能な高さに入ると、落下地点で待っていた野手でも旧分類の `jump` になりました。旧分類は高さが上限の 80% 以上ならジャンプを選び、モーション名から歓声や見出しまで決めていました。
+
+現在は選手が実際に動いた経路から姿勢を選び、難易度に応じて音と表示を決めます。既存の 2 頭身の画像を引き続き使います。CPU が走塁判断に使う `getDefenseCatchStyle` と `fieldScene.catchType`、および成績用の `credit` は従来の基準を維持します。過去のセーブと同じ定義で集計するため、成績上の好守備・ジャンプ・ダイブの件数と今回の映像の回数は一致しないことがあります。
+
+### 調整箇所
+
+- `field-scene.js` の `observe` は、守備移動後、捕球判定前に全野手の実座標を記録します。直近 0.14 秒の速度と方向、累積移動距離、最後の移動からの経過を使います。毎秒 26 ワールド単位を超える移動、または静止位置から 6 単位を超える移動で待ち時間をリセットします。待ち時間は実際の捕球時点までの静止時間の推定です。打球が地面に着く予定時刻は使いません。初期位置のまま反応した短時間のライナーは別扱いです。
+- 同ファイルの `tune`、`assess`、`classify` で閾値を調整できます。待機 0.30 秒以上は特別演出なし。前進・背走は直近の移動方向と本塁からの方向の内積で判別します。高さは最大到達高で、横と前後の距離は捕球半径で割ります。ボール半径も判定に含むため、使用率が 100% を超える場合があります。
+- 立位の目安は高さ 84%、ジャンプ候補は 90% 以上。待ち時間 0.105 秒未満で、速いライナーが頭上を通る場合や、背走して背後・フェンス際の高い打球に追いつく場合に絞ります。横方向のリーチ候補は半径の 80% 以上。低い打球への飛び込みは半径の 92% 以上で、高さ 43% 未満の空中球かゴロが対象です。全力に近い追走、前進距離、横方向のずれ、打球の速さを併用します。強いゴロは初速 143 km/h 以上かつ打球から 1.28 秒未満が条件です。
+- `anticipate` が相対速度と高さの変化から接触を予測します。`pocket` と `prepare` で両カメラの捕球点を同じ関節座標に変換します。接触後はグラブと素手から表示位置を求めます。`field-motion.js` の `cue` と `catchPose` で足・影、上体、衝撃、跳躍、着地、滑り、胸元への引き寄せを調整します。送球を急ぐ場合は捕球から放球までの最大 52% を回復動作に使い、残りを送球に充てます。即時放球では放球姿勢を優先します。
+- `match-events.js` の `catchFeedback` が成功確定後に一度だけ音と見出しを発行します。Lv.0 はゴロ・フライ・ライナーの捕球音、Lv.1 は控えめな拍手を追加。Lv.2 は拍手・歓声と 760 ms の見出し、Lv.3 は強めの歓声と 930 ms の「スーパーキャッチ！」です。接戦の終盤や得点圏では歓声の音量だけを少し上げます。併殺、本塁判定、試合終了は独立した結果演出です。表示で時計を止めません。
+- 起動確認後の [捕球診断](http://127.0.0.1:8766/?catchDebug=1) では捕球後、左上に担当、軌道、初速、高さと上限、半径使用率、移動距離、直前速度、待機、動作、難易度、特別表示、選択理由を表示します。通常起動時は非表示です。打撃解析の設定には依存しません。
+
+### 同一条件での比較
+
+変更前の `80010e0` のスクリプトを保存し、打球 1,400 試行と 3 回制の CPU 戦 20 試合を同じ乱数と 1/60 秒刻みで再生しました。打球テストには極端な条件も含むため、通常の対戦での確率とは異なります。旧分類にない動作は「未分類」としています。
+
+| 項目 | 変更前 | 変更後 |
+|---|---:|---:|
+| 捕球成功 | 1,585 | 1,585 |
+| 空中捕球 | 533 | 533 |
+| 通常フライ | 8 | 8 |
+| 頭上 | 未分類 | 289 |
+| ランニング | 未分類 | 58 |
+| 背走 | 未分類 | 47 |
+| 伸び上がり | 未分類 | 19 |
+| ライナー | 38 | 67 |
+| リーチ | 515 | 16 |
+| ゴロ | 583 | 454 |
+| すくい上げ | 未分類 | 578 |
+| ジャンプ | 421 | 5 |
+| ダイビング | 20 | 44 |
+| 捕球の特別テロップ全体 | 458 | 56 |
+| うち Lv.3 | 未分類 | 8 |
+| 捕球による特別歓声 | 529 | 56 |
+
+空中捕球のジャンプ率は 79.0% から 0.94% に、全捕球に対する特別テロップの割合は 28.9% から 3.5% になりました。待機 0.4 秒以上の空中捕球 244 件は通常フライ 7 件と頭上 237 件で、特別演出は 0 件です。リーチには従来、横に手を伸ばして拾ったゴロも含まれていました。新しいダイビング 44 件の内訳は空中 24 件、強いゴロ 20 件です。発生回数や乱数による制限はありません。
+
+野手ごとの各時点の位置・速度設定・捕球範囲、担当、捕球時刻、走者、送球先と時刻、得点、投球履歴、選手成績、PP の対象と丸め前後の値、MVP、次の乱数をまとめた照合値は一致しました。PP の説明文や見出しは比較から除いています。送球 1,913 件、うち本塁 422 件、落球 32 件、ファンブル 19 件、後逸 26 件が両方に含まれます。さらに手動送球 3 場面で通常・クイックの計 6 条件を別途比較し、放球と到達時刻、位置、経過フレーム、乱数の一致を確認しました。
+
+### 再検証
+
+`tests/catch-scenarios.js` は指定 01〜33 を条件別に、34〜40 と 50 を実際の守備・手動入力で検査します。41〜42 は最終回の第 3 アウトから試合終了まで、43〜45 は得点差や走者を設定した通知テスト、46 は実際のファウルフライです。47〜49 は Chrome で捕球の前後 1 コマに描画縮尺を切り替える試験と中断・再開です。全 50 条件を自然発生させて撮影したものではありません。
+
+```powershell
+node tests/catch-scenarios.js
+node tests/catch-series.js 1400 20 backups/catch-after.json backups/catch-before.json
+node tests/visual-catches.js
+node tests/visual-field-motion.js
+powershell -ExecutionPolicy Bypass -File tests/run-smoke.ps1
+```
+
+比較元がない環境では `catch-series.js` の最後の引数を省略できます。旧スクリプトのフォルダーを環境変数 `AUDIT_ROOT` に指定して同じ件数で実行すれば、比較元 JSON を再生成できます。ブラウザー試験は Playwright と Chrome を使用し、指定の起動チェックに成功した場合だけ独立したブラウザーを開きます。スクリーンショットはローカルの `backups/catch-frames` に出力します。
+
+- [内野](backups/catch-frames/infield-strip.png)・[外野の頭上](backups/catch-frames/outfield-strip.png)・[通常フライ](backups/catch-frames/fly-strip.png)・[走りながら](backups/catch-frames/running-strip.png)・[リーチ](backups/catch-frames/reach-strip.png)・[背走](backups/catch-frames/back-strip.png)
+- [ジャンプ](backups/catch-frames/jump-strip.png)・[ダイビング](backups/catch-frames/dive-strip.png)・[直後の送球](backups/catch-frames/throw-strip.png)・[好守備の表示](backups/catch-frames/jump.png)
+- [通常速度の打撃直後](backups/catch-frames/live-transition.png)・[追従](backups/catch-frames/live-tracking.png)・[捕球](backups/catch-frames/live-caught.png)
+
+Chrome では 11 種類の捕球を確認しました。別の 23 プレーは描画の有無で結果と時刻が一致しました。Web Audio の再生履歴で通常のフライ、ジャンプ、ダイビング、落球の発音を検査しました。実機スピーカーの聴感と全組み合わせの目視確認は行っていません。
+
+### 今回の守備改修の範囲
+
+- 動作と表示は `field-motion.js`、`field-scene.js`、`match-events.js`、`match-view.js`、`game-records.js`、`script.js` を変更しました。調整画面は `tools/effects-lab.js`、`tools/fielder-motion-preview.html`、説明は本書です。
+- 検証は `tests/catch-series.js`、`tests/catch-scenarios.js`、`tests/visual-catches.js`、`tests/visual-field-motion.js`、`tests/static-checks.js`、`tests/run-smoke.ps1` に反映しました。`tests/tactics-combo.js` は改修前から所定のスクイズ失敗例が1,600試行内に出なかったため、シードと検査条件を維持して3,200試行に拡張しました。CPU戦術は変更していません。
+- 上記の一致確認は守備改修だけを適用した時点のものです。その後に適用した[打撃第2段階](SWEET-SPOT-REDESIGN.md)で打球や試合結果は変わります。守備だけの検証を再現する場合は `AUDIT_ROOT` をローカルの `backups/sweet-before` に設定してから `tests/catch-series.js` を実行してください。
+
 ## 素材とファイル
 
 | 区分 | ファイル | 内容 |
@@ -55,6 +123,11 @@ powershell -ExecutionPolicy Bypass -File tools/open-game.ps1 -NoOpen
 | 方向転換 `turn` | 関節 | 約 0.19 秒で左右の傾きと腰の移動を戻す |
 | ゴロ `groundCatch` | 関節 | 打球に合わせて開脚、低いグラブに素手を添えて胸元へ。回復は最大約 0.38 秒 |
 | フライ `flyCatch` | 関節 | 高さに合わせて腕を上下し、頭をずらして捕球。約 0.38 秒で戻す |
+| 頭上 `overheadCatch` | 関節 | 両足を接地して、帽子の脇にグラブを上げる |
+| 伸び上がり `stretchCatch` | 関節 | かかとを上げて腰と腕を伸ばす |
+| ランニング `runningCatch` | 関節 | 走行の歩幅を引き継ぎ、捕球後に歩幅を縮める |
+| 背走 `backCatch` | 関節 | 肩越しに確認し、本塁側へ身体を戻す |
+| すくい上げ `scoopCatch` | 関節 | 横に踏み込んで低くグラブを出す |
 | ライナー `linerCatch` | 関節 | 衝撃で上体が引け、約 0.24 秒で戻る |
 | 横への捕球 `reachCatch` | 関節 | 捕球点の側へ体重を移し、左手を伸ばす。回復約 0.38 秒 |
 | ジャンプ `jumpCatch` | 専用姿勢と関節 | 屈伸、跳躍、捕球、着地を補間。地面に影を残し、頂点から約 0.21 秒で降りる |
@@ -84,10 +157,10 @@ powershell -ExecutionPolicy Bypass -File tools/open-game.ps1 -NoOpen
 - 各選手の前回の位置、向き、歩幅、動作の開始時刻を描画側で保持します。前の方向から 30 度以内では向きを保ち、微小な揺れを無視します。プレーの切り替えや時間の巻き戻しで履歴をリセットします。描画のために試合の乱数を消費しません。
 - 既存の高い捕球ではボールの画面上の高さを手元に合わせます。送球の始点と終点では最大 0.12 秒ずつ、ボールの表示位置を投げ手と受け手に合わせます。判定に使うボール座標と軌道は変えません。持球中は手元のボールだけを描きます。
 - 手動送球の入力前は送球先を決め打ちしません。入力後すぐ放球する状況では準備を短縮・省略します。新しい待ち時間はありません。
-- 横っ飛びは既存の空中捕球で横に伸ばす場合のうち、捕球半径の 88 % 以上で、横成分が半径の 67 % 以上の場面に使います。ジャンプは既存のジャンプ判定に合わせます。新しいアウトや捕球の条件は追加していません。
+- 旧分類のジャンプと横っ飛びは CPU と成績のために維持しています。描画は上の「捕球と好守備の演出」に従います。新しいアウトや捕球の条件は追加していません。
 - 滑り込みは盗塁、帰塁、送球との競り合い、本塁突入などで使います。通常の打者走者の一塁駆け抜け、場外本塁打、エンタイトルツーベースは除きます。土の球場や塁・走路・マウンド付近に限って砂煙を描きます。
 
-## 検証結果
+## 初回導入時の検証結果
 
 Windows の Chrome 159.0.8154.113 で確認しました。ブラウザーテストは独立したページで時計と乱数を制御し、実際の試合コードで再現した場面です。
 
@@ -120,7 +193,7 @@ Chrome の `requestAnimationFrame` を使った上記の計測では、22 ms を
 - [7 場面の映像](backups/field-motion/field-highlights.mp4) は 27 秒、30 fps、音声なし。実際のゲーム描画を 1/60 秒単位で進めて収録し、通常速度と 0.5 倍速で構成しました。
 - [遊撃から一塁](backups/field-motion/short-frames.png)・[二塁から一塁](backups/field-motion/second-frames.png)・[トス](backups/field-motion/toss-frames.png)・[外野から本塁](backups/field-motion/home-frames.png)
 - 22 プレーとは別に、満塁で遊撃から三塁への手動送球も確認しました。[三塁への送球中](backups/field-motion/throwThird.png)・[三塁での捕球](backups/field-motion/catchThird.png)
-- [正面のゴロ](backups/field-motion/direct-frames.png)・[高いフライ](backups/field-motion/high-frames.png)・[横っ飛び](backups/field-motion/dive-frames.png)・[ジャンプ](backups/field-motion/jump-frames.png)
+- [正面のゴロ](backups/catch-frames/ground-strip.png)・[高いフライ](backups/catch-frames/outfield-strip.png)・[横っ飛び](backups/catch-frames/dive-strip.png)・[ジャンプ](backups/catch-frames/jump-strip.png)
 - [落球](backups/field-motion/drop-frames.png)・[後逸](backups/field-motion/misplay-frames.png)・[飛び込み失敗](backups/field-motion/miss-frames.png)・[盗塁タッチ](backups/field-motion/steal-out.png)
 - [走者の 8 方向](backups/field-motion/preview-run.png)・[滑り込みの拡大](backups/field-motion/preview-slide.png)・[試合終了](backups/field-motion/game-over.png)
 - [プレー別の結果と描画時間](backups/field-motion/report.json)・[フレーム間隔の計測](backups/field-motion/rAF.json)

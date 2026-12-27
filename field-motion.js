@@ -86,11 +86,14 @@ const FieldMotion = (() => {
     return { sample,commit,reset:()=>players.clear() };
   }
 
-  const catches = ["groundCatch","flyCatch","linerCatch","reachCatch","jumpCatch","diveCatch"];
+  const catches = ["groundCatch","scoopCatch","flyCatch","overheadCatch","stretchCatch",
+    "runningCatch","backCatch","linerCatch","reachCatch","jumpCatch","diveCatch"];
   const throws = ["throw","longThrow","toss"];
   const motions = {
     ready:"守備待機",alert:"打球警戒",run:"走行",sprint:"全力で追う",brake:"急停止",turn:"方向転換",
     groundCatch:"ゴロ捕球",flyCatch:"フライ捕球",linerCatch:"ライナー捕球",
+    scoopCatch:"すくい上げ",overheadCatch:"頭上捕球",stretchCatch:"伸び上がり",
+    runningCatch:"ランニング捕球",backCatch:"背走捕球",
     reachCatch:"横への捕球",jumpCatch:"ジャンプ捕球",diveCatch:"横っ飛び・起き上がり",
     holdBall:"持ち替え・保持",throw:"内野送球",longThrow:"遠投",toss:"下手トス",
     receive:"伸びて送球を受ける",tag:"タッチ",carry:"持球で追う",
@@ -105,7 +108,10 @@ const FieldMotion = (() => {
     m.age=age;
     if(catches.includes(action)) {
       const recovery=action==="diveCatch"?.54:action==="linerCatch"?.24:.38;
-      m.level=smooth(-.21*span,0,age)*(1-smooth(.045,recovery*span,age));
+      // Scale the landing and the gather as well as the arm. Even a quick
+      // exchange has to finish with both shoes down before the throw begins.
+      m.age=age<0?age:age/Math.max(.001,span);
+      m.level=smooth(-.21,0,m.age)*(1-smooth(action==="diveCatch"?.16:.045,recovery,m.age));
     } else if(throws.includes(action)) {
       m.phase=age<0 ? -unit(-age/Math.max(.001,span)) : unit(age/(action==="longThrow"?.46:.31));
     } else if(action==="receive") {
@@ -315,31 +321,38 @@ const FieldMotion = (() => {
   function catchPose(s,m,v,side) {
     const k=m.action,age=m.age;
     const miss=k==="missDive",dive=miss||k==="diveCatch",jump=k==="jumpCatch";
-    const ground=k==="groundCatch",liner=k==="linerCatch";
+    const scoop=k==="scoopCatch",ground=k==="groundCatch"||scoop,liner=k==="linerCatch";
+    const stretch=k==="stretchCatch",running=k==="runningCatch"||k==="backCatch";
+    const high=jump||stretch||k==="overheadCatch"||running;
+    const reach=k==="reachCatch"||scoop;
     const a=miss?smooth(-.2,0,age)*(1-smooth(.14,.64,age)):m.level;
     const f=v.x,z=v.y;
     const aim=m.target || (dive ? pt(side*248,-126)
-      : ground?pt(f*138+z*19,-40)
-      : jump?pt(f*81+z*92,-496)
+      : scoop?pt(side*234,-47):ground?pt(f*138+z*19,-40)
+      : jump?pt(side*114,-536):stretch?pt(side*123,-465)
+      : high?pt(side*155,-408)
       : liner?pt(f*143+z*76,-202)
       : k==="reachCatch"?pt(side*220,-178):pt(side*147,-395));
-    const shock=pulse(0,.061,.18,age);
+    const shock=pulse(0,.061,.18,age)*(liner?1:.28);
     const tuck=1-smooth(-.045,.21,age);
     const spring=jump ? pulse(-.22,-.115,-.033,age)+pulse(.1,.22,.34,age):0;
     s.frontGlove=true;
     s.open=ground && age<.085;
-    s.hip.y=mix(s.hip.y,ground?-101:liner?-139:-163,a)+spring*31;
-    s.tilt=mix(s.tilt,(ground?.33:.18)*f+side*(k==="reachCatch"?.32:.05),a)-side*shock*.1;
-    s.headTilt=-s.tilt*.31-(jump||k==="flyCatch"?f*.34*a:0);
-    s.hip.x+=side*(ground?24:34)*a;
-    s.air=jump?85*pulse(-.116,0,.21,age):0;
+    s.hip.y=mix(s.hip.y,ground?-101:liner?-139:stretch?-189:-163,running?.42*a:a)+spring*31+shock*12;
+    s.tilt=mix(s.tilt,(ground?.33:running?.26:.11)*f+side*(reach?.39:.055),a)-side*shock*.15;
+    s.headTilt=-s.tilt*.38-(high||k==="flyCatch"?f*.28*a:0);
+    s.hip.x+=side*((reach?62:ground?24:running?13:28)*a-shock*16);
+    s.air=jump?(m.jumpHeight??85)*pulse(-.116,0,.21,age):0;
     s.hip.y-=s.air;
     for(let i=0;i<2;i++) {
       const sign=i?1:-1;
-      s.feet[i]=between(s.feet[i],pt(sign*(Math.abs(z)<.1?f*65:z*(ground?137:103)),-35),a);
-      s.knees[i]=between(s.knees[i],pt(sign*z*98+f*(53+sign*31),s.hip.y+41),a);
+      const plant=running?smooth(.015,.23,age):a;
+      const step=sign*(Math.abs(z)<.1?f*65:z*(ground?137:103));
+      s.feet[i]=between(s.feet[i],pt(step+(reach&&step*side>0?side*57:0),-35),plant);
+      s.knees[i]=between(s.knees[i],pt(sign*z*98+f*(53+sign*31)+side*(reach?40:0),s.hip.y+41),plant);
       s.feet[i].y-=s.air*(1+i*.34);
-      s.angles[i]*=1-a;
+      s.angles[i]*=1-plant;
+      if(stretch)s.angles[i]+=f*.18*a;
     }
     if(dive) {
       // Hips, trailing legs and brace arm have separate arcs. The head stays
@@ -361,30 +374,32 @@ const FieldMotion = (() => {
       }
       s.sweat=roll;
     }
-    // When the original catch circle is larger than the sprite, follow the
-    // contact with the body instead of drawing a thin, metre-long forearm.
+    // Shift weight toward the pocket without dragging the shoes or shadow
+    // into the air. Depth is handled by the screen projection in field-scene.
     const neck=shoulder(s,1);
     const distance=Math.hypot(aim.x-neck.x,aim.y-neck.y);
     if(distance>211) {
       const t=a*(1-211/distance);
-      const dx=(aim.x-neck.x)*t,dy=(aim.y-neck.y)*t;
+      const dx=(aim.x-neck.x)*t,dy=Math.max(-17,Math.min(24,(aim.y-neck.y)*t));
       s.hip.x+=dx;s.hip.y+=dy;
       for(let i=0;i<2;i++) {
         s.knees[i].x+=dx*.85;s.knees[i].y+=dy*.94;
-        s.feet[i].x+=dx*.67;s.feet[i].y+=dy*.98;
+        s.feet[i].x+=dx*.42;
       }
       s.shadowX=(s.shadowX||0)+dx*.75;
-      s.shadowY=dy*.98;
     }
     const pocket=pt(s.hip.x+f*84+z*37,s.hip.y-40);
     const hand=pt(s.hip.x+f*76-z*24,s.hip.y-45);
     const closing=age>=0 ? 1-tuck : 0;
-    s.hands[1]=between(between(s.hands[1],pocket,closing),aim,a);
+    const gather=dive?smooth(.14,.39,age):liner?.52*shock:smooth(.03,.26,age)*.38;
+    const glove=between(aim,pocket,gather);
+    s.hands[1]=between(between(s.hands[1],pocket,closing),glove,a);
     const bare=dive?pt(-side*50,-42-s.air):ground?
       pt(s.hands[1].x-56*z-f*32,s.hands[1].y-47):pt(s.hip.x-z*131-f*81,s.hip.y+38);
-    s.hands[0]=between(between(s.hands[0],hand,closing),bare,a);
-    s.frontHand=ground;
-    if(jump||k==="flyCatch") s.headShift-=side*46*a;
+    const support=between(bare,pt(glove.x-side*52,glove.y+32),dive?0:closing);
+    s.hands[0]=between(between(s.hands[0],hand,closing),support,a);
+    s.frontHand=ground||closing>.35;
+    if(high||k==="flyCatch") s.headShift-=side*46*a;
     s.gloveAngle=a*(ground?side*.31:dive?side*1.1:-side*.24);
     s.elbows=[];
   }

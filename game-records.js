@@ -163,7 +163,8 @@ const GameRecords = (() => {
       before,after,runs,rbi:0,count:ballsAndStrikes(),pitchIds:[],involved:[],tags:[],
       title:ev?.title||names[result]||"",code:names[result]||"",contact:null,text:""};
     if(ev)play.highlightId=ev.id;
-    if(ev?.great)play.great=ev.great;
+    const credit=ev && ("credit" in ev?ev.credit:ev.great);
+    if(credit)play.great=credit;
     if(ev?.distance)play.distance=ev.distance;
     if(ev?.close)play.close={...ev.close};
     return play;
@@ -245,7 +246,12 @@ const GameRecords = (() => {
       const dive=style==="diveCatch"||play.great==="ダイビングキャッチ";
       const jump=style==="jumpCatch"||play.great==="ジャンピングキャッチ";
       const great=dive||jump||play.great==="ファインプレー";
-      field(id,"putouts",dive?"ダイビングキャッチ":jump?"ジャンピングキャッチ":great?"ファインプレー":"捕球アウト");
+      // The player's history describes what was shown. The counters below
+      // retain the same statistical definition as earlier saves.
+      const visual=fieldScene?.presentation?.(d);
+      const description=visual?.action==="jumpCatch"?"ジャンピングキャッチ":
+        visual?.action==="diveCatch"?"ダイビングキャッチ":visual?.level>=2?"ファインプレー":"捕球アウト";
+      field(id,"putouts",description);
       if(great){field(id,"great");play.tags.push("好守備");}
       if(dive)field(id,"dives");
       if(jump)field(id,"jumps");

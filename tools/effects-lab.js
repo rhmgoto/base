@@ -20,7 +20,7 @@
   const once=(at,key,fn)=>{if(age>=at&&!seen.has(key)){seen.add(key);fn()}};
   const hitIds={10:"bunt",11:"jam",12:"normal",13:"perfect",14:"hard",45:"nick",46:"tip"};
   const trial={15:[41096,139],16:[41093,140],17:[41041,191],18:[41001,186],19:[41072,277],
-    20:[41099,17],21:[41090,106],22:[41003,139],25:[41396,235]};
+    20:[3159681,176],21:[2153968,18],22:[41003,139],25:[41396,235]};
   let step=0;
   const fieldCues={23:"slide",24:"tag"};
   function reset(){

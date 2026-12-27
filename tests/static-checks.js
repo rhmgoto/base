@@ -147,8 +147,9 @@ assertIncludesAll(
   [
     "function drawDefenseCatchEffect()",
     "outcome?.caught || outcome.fieldingError",
-    "const edgeCatch = (catchVisual?.edgeCatchRatio ?? 0) >= 0.78",
-    "const particleCount = edgeCatch ? 12 : 9",
+    "const rank = fieldScene?.presentation?.(defenseState)?.level ?? 0",
+    "const highlight = rank >= 2",
+    "const particleCount = highlight ? 12 : 9",
     "ctx.createRadialGradient(",
     "function isNoBounceDefenseCatch",
     "battedBall.isGrounder || outcome.postLandingPickup",

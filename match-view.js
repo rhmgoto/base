@@ -382,7 +382,9 @@ matchView = (() => {
     if(!isAnyPracticeMode())ctx.globalAlpha=clamp((duration-age)/310,0,1);
     card(x,y,w,h,"#112d55f5");
     const diff=f.timeDiff||0;
-    const line=f.bunt?f.lines[0]:diff< -35?"少し早い":diff>35?"少し遅い":f.sweet<.45?"芯を外した":"タイミング良好";
+    const timing=diff< -35?"少し早い":diff>35?"少し遅い":"タイミング良好";
+    const line=f.bunt?f.lines[0]:f.batLabel?f.batLabel+" "+Math.round(f.sweet*100)+"%　"+timing
+      :f.sweet<.45&&Math.abs(diff)<=35?"芯を外した":timing;
     text(detail?"打撃チェック":line,x+15,y+20,19,yellow,"left",w-26);
     if(detail)f.lines.forEach((s,i)=>text(s,x+15,y+48+i*24,16,white,"left",w-30));
     if(!f.bunt) {
@@ -425,7 +427,7 @@ matchView = (() => {
     }
     const cue=matchEvents?.banner(stamp());
     if(cue && (stamp()-changeAt>1370 || stamp()-changeAt<320)){
-      return banner(cue.text,stamp()-cue.at,1080,cue.defense?red:cue.level>=3?yellow:blue,true);
+      return banner(cue.text,stamp()-cue.at,cue.duration??1080,cue.defense?red:cue.level>=3?yellow:blue,true);
     }
     if(!hitEffect.active || !matchInProgress() || stamp()-changeAt>=320&&stamp()-changeAt<=1370)return;
     const s=hitEffect.text||"",major=/三振|四球|ホームラン|ヒット|塁打|併殺|ダブル|サヨナラ|チェンジ/.test(s);
