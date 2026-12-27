@@ -20,16 +20,35 @@ function replay([name,seed]) {
   g.fillStyle="#0c2442";g.fillRect(0,0,film.width,film.height);
   const render=FieldMotion.render,history=[],views=new Set();
   let actors=[],at,announcement,role,contact,pose,delta,paused=false;
+  const runners=new Map(),errors=[],samples=[];
+  // Measure the actual icon in field coordinates, including any canvas
+  // translation added by the ball layer. Keep the camera transform out.
+  const drawLayer=drawDefenseBall;
+  let displayed,i;
+  drawDefenseBall=()=>{
+    const icon=drawBaseballIcon,inverse=ctx.getTransform().inverse();
+    drawBaseballIcon=(x,y,...args)=>{
+      displayed=inverse.transformPoint(ctx.getTransform().transformPoint({x,y}));
+      return icon(x,y,...args);
+    };
+    try{return drawLayer()}finally{drawBaseballIcon=icon}
+  };
   FieldMotion.render=(c,m)=>{
     const p=render(c,m);
     if(m.key?.startsWith("defense:"))actors.push({...m,pose:p});
+    if(m.runner){
+      const last=runners.get(m.key),dir=FieldMotion.vector(m.dir);
+      if(last&&last.frame===i-1&&m.moving&&["runnerRun","runnerTurn","runnerStart","runnerReturn"].includes(m.action)){
+        if((m.x-last.x)*dir.x+(m.y-last.y)*dir.y<-.2)errors.push("runner facing backwards "+m.key+" at "+i);
+      }
+      runners.set(m.key,{x:m.x,y:m.y,frame:i});
+    }
     return p;
   };
-  const errors=[],samples=[];
   const near=[-11,-5,-1,0,5,11,20];
   const shot=()=>canvas.toDataURL().split(",")[1];
   let picture=null;
-  for(let i=1;i<750&&d.active&&gamePhase==="defense";i++){
+  for(i=1;i<750&&d.active&&gamePhase==="defense";i++){
     gameClock.sampled=clock+=tickMs;
     update(tickMs);
     if(!d.active||gamePhase!=="defense")break;
@@ -38,7 +57,19 @@ function replay([name,seed]) {
     const overview=isInfieldOverviewActive;
     if(name.startsWith("cut"))isInfieldOverviewActive=()=>i<(name==="cutBefore"?17:19);
     actors=[];
-    try{draw();views.add(isInfieldOverviewActive()?"infield":"field")}
+    displayed=null;
+    try{
+      draw();
+      const infield=isInfieldOverviewActive();
+      views.add(infield?"infield":"field");
+      if(!at&&!d.errorRecovery){
+        const v=d.catchVisual;
+        const h=v?.heightAtContact??getDefenseBallHeightAtPoint(0,(clock-d.startTime)/1000);
+        const offset=infield?getInfieldBallDisplayHeight(h):getDefenseBallVisualHeightOffset(h,d.battedBall);
+        const x=v?.fromX??ball.x,y=(v?.shadowY??ball.y)-offset;
+        if(!displayed||Math.hypot(displayed.x-x,displayed.y-y)>.01)errors.push("ball left trajectory at "+i);
+      }
+    }
     finally{isInfieldOverviewActive=overview}
     const cam=matchView.frame;
     if(at && i-at<=1){
@@ -98,6 +129,7 @@ function replay([name,seed]) {
     if(i-at>=near.at(-1))break;
   }
   FieldMotion.render=render;
+  drawDefenseBall=drawLayer;
   if(!at)errors.push("no catch");
   if(name.startsWith("cut")&&(at!==18||views.size!==2))errors.push("missed camera cut");
   return {name,contact,role,views:[...views],delta,announcement,paused,errors,samples,frame:picture,strip:film.toDataURL().split(",")[1]};
@@ -115,6 +147,26 @@ async function verify(browser){
     await page.addScriptTag({path:path.join(root,"tools","effects-trials.js")});
     await page.evaluate(()=>{modeSelect.value="watch";startGame("watch");gameShow.reset();draw()});
     await page.screenshot({path:path.join(out,"match.png")});
+    // First visible frame on each leg, with no measured velocity yet.
+    await page.evaluate(()=>{
+      const {home,first,second,third}=defenseField.bases;
+      const route=[home,first,second,third,home],startTime=gameNow();
+      const render=FieldMotion.render,previous=gameClock.sampled;
+      let actor;
+      FieldMotion.render=(_,m)=>{actor=m};
+      try{
+        for(let i=0;i<4;i++){
+          const a=route[i],b=route[i+1],x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+          gameClock.sampled=startTime+(i+.5)*1000;
+          fieldScene.begin({startTime},{x:350-x,y:350-y,scale:1});
+          actor=null;
+          fieldScene.runner({x,y,route,arrivalTime:4,targetBase:"home"},"rounding");
+          fieldScene.flush();
+          const v=FieldMotion.vector(actor.dir);
+          if((b.x-a.x)*v.x+(b.y-a.y)*v.y<=0)throw Error("wrong direction on leg "+i);
+        }
+      }finally{FieldMotion.render=render;gameClock.sampled=previous}
+    });
     const seen=new Set();
     for(const t of trials){
       const {strip,frame,...s}=await page.evaluate(replay,t);

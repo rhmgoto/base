@@ -24701,8 +24701,7 @@ function drawBallTrail() {
       : 0;
     ctx.fillStyle = `rgba(255, 245, 204, ${alpha * 0.42})`;
     ctx.beginPath();
-    const lift = gamePhase === "defense" ? fieldScene?.lift() || 0 : 0;
-    ctx.arc(p.x, p.y - heightOffset - lift, 3 + alpha * 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - heightOffset, 3 + alpha * 4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -24847,7 +24846,7 @@ function drawDefenseBall() {
     const held = hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed);
     const throwing = defenseState.throw && elapsed >= defenseState.throw.startTime;
     const height = getDefenseBallHeightAtPoint(0, elapsed);
-    const visualHeight = throwing ? height * 0.35 : getInfieldBallDisplayHeight(height) + (fieldScene?.lift() || 0);
+    const visualHeight = throwing ? height * 0.35 : getInfieldBallDisplayHeight(height);
     const projected = { x: point.x, y: point.y - visualHeight };
     const { x, y } = fieldScene?.flight(projected) || projected;
     ctx.save();
@@ -24869,7 +24868,7 @@ function drawDefenseBall() {
       if (!throwing) {
         const trail = ball.trail.slice(-9);
         trail.forEach((p, index) => {
-          const h = getInfieldBallDisplayHeight(p.heightOffset ?? 0) + (fieldScene?.lift() || 0);
+          const h = getInfieldBallDisplayHeight(p.heightOffset ?? 0);
           ctx.fillStyle = defenseState.battedBall?.isGrounder
             ? `rgba(184,118,49,${index / Math.max(1, trail.length) * 0.4})`
             : `rgba(210,245,255,${index / Math.max(1, trail.length) * 0.5})`;
@@ -24890,7 +24889,7 @@ function drawDefenseBall() {
   const heightOffset = getDefenseBallHeightAtPoint(progress, elapsedSeconds);
   const battedBall = defenseState.battedBall;
   const highFlyAmount = getHighFlyVisualAmount(battedBall, heightOffset);
-  const visualHeightOffset = getDefenseBallVisualHeightOffset(heightOffset, battedBall) + (fieldScene?.lift() || 0);
+  const visualHeightOffset = getDefenseBallVisualHeightOffset(heightOffset, battedBall);
   const normalRadius = battedBall?.trajectory === "fly" ? ball.radius + 2 - highFlyAmount * 1.8 : ball.radius;
   const radius = isInfieldOverviewActive() ? Math.max(normalRadius, 6 / (matchView?.frame?.scale ?? getInfieldOverviewCamera().scale)) : normalRadius;
   drawWallImpactEffect(elapsedSeconds, visualHeightOffset);
