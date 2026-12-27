@@ -1,0 +1,65 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打撃の新旧比較 ｜ SIMPLEST BASEBALL</title>
+<style>/*STYLE*/
+main{width:min(94%,1320px);margin:auto;padding:20px 0}header a{color:#95f9e3}nav,.filters{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+#stage{border-radius:14px;background:white;padding:18px;box-shadow:0 4px 16px #17334a12}
+select{background:#f4f9fd;color:#123f60;padding:7px;border:1px solid #93aec5;border-radius:6px}
+#field{overflow:hidden;background:#0d393b;border-radius:9px;max-height:490px}#values{font-variant-numeric:tabular-nums;font-size:14px;padding:6px 0}
+#grid article{min-width:0}details{overflow:auto}.legend{flex-wrap:wrap}
+</style><header><div><small>SIMPLEST BASEBALL　/　4-D.3.5</small><h1>外角への一振りを比べる</h1></div><a href="../../BATTING-STAGE4D35.md">検証報告 ↗</a></header>
+<main><nav><a href="#stage">判定を重ねる</a><a href="#f13">判断時間</a><a href="#f20">仮想プレイヤー</a><a href="#f23">CPU戦</a><a href="#f28">反復と総括</a></nav>
+<section id="stage"><h2>図 1　黄色ゾーンと本塁　／　図 2　ミート別の形状</h2>
+<div id="filters" class="filters"></div><svg id="field" viewBox="420 544 440 310" aria-label="本塁と投球軌道、バット判定の比較"></svg>
+<div id="values"></div><p>白は本塁、橙の破線は旧版、黄色は新版。水色の軌道は本塁基準線で同じ外角 X になるよう照準を調整。太い白線は判定線分、細い線は補正前の軸。半透明の帯は外角52・本塁線上の球に対する通常距離の目安で、他の点に同じ距離を適用することはできません。スイングは本塁通過時に最も近い進行率2%刻み。投球を打たずに通過させた軌跡です。</p></section>
+<section id="case" style="padding:18px;background:white;margin-top:14px;border-radius:14px"><h2>取りこぼしが起きた1フレーム</h2>
+<p>旧版のミート3、右打ち、本塁寄り、外角クロス160 km/h、＋25 ms。点は同じ更新内の判定候補です。最も近い右端では本塁から外れて許容距離が急減しました。青が橙より下にある間はバットが届きます。新版は同じ入力でファウルになります。</p>
+<div class="legend"><span style="border-color:#075497">バットとの距離</span><span style="border-color:#c34424">許容距離</span></div><svg id="sample" viewBox="0 0 550 150" style="max-height:245px"></svg></section>
+<div id="grid" class="grid"></div><nav><a href="#stage">上に戻る</a><a href="geometry.csv">形状 CSV</a><a href="human.csv">仮想打撃 CSV</a><a href="league.csv">試合 CSV</a><a href="cross.csv">外角 CSV</a></nav></main>
+<script>const data=/*DATA*/;
+/*JS*/
+const pick=(id,label,items,initial)=>{
+ const row=el($('filters'),'label',label),s=el(row,'select');s.id=id;
+ for(const a of items){const [v,k]=Array.isArray(a)?a:[a,a];s.add(new Option(k,v))}
+ s.value=initial;s.onchange=paint
+};
+const sides=[['R','右'],['L','左']];
+pick('version','表示',[['both','重ね合わせ'],['F0','旧版'],['live','新版']],'both');
+pick('meet','ミート',[1,2,3,4,5,6,7,8,9,10],5);
+pick('position','立ち位置',[['near','本塁寄り'],['initial','初期'],['away','本塁から離れる']],'near');
+pick('side','打席',sides,'R');pick('arm','投手',sides,'R');
+pick('route','外角への軌道',[['cross','クロス'],['usual','中央から'],['square','正面'],['inside','内寄り'],['return','外から'],['away','逃げる'],['bend','入る'],['special','決め球']],'cross');
+pick('velocity','表示 km/h',[120,140,150,160,266],160);
+pick('delay','時間差 ms',[-50,-30,-25,0,10,20,25,30,35,40,50,60,70,80],25);
+function paint(){
+ const v=k=>$(k).value,poly=p=>p.map(t=>t.x+','+t.y).join(' ');
+ let s='<polygon fill="#e3edea" points="'+poly(data.plate)+'"/><path d="M430 746H850" stroke="#ffffff66" stroke-dasharray="4 4"/>',desc=[];
+ for(const key of ['F0','live']){
+  if(![key,'both'].includes(v('version')))continue;
+  const [pts,c,bats]=data.geo[[key,v('meet'),v('side'),v('position')].join('/')];
+  const path=data.paths[[key,v('route'),v('arm'),v('side'),v('velocity')].join('/')];
+  const old=key==='F0',color=old?'#ff9268':'#ffe445',dash=old?'stroke-dasharray="4 3"':'';
+  const b=bats[Math.min(bats.length-1,Math.round((157.5-v('delay'))/281.25*50))];
+  const seg=(j,w,col,opacity)=>'<line x1="'+b[j]+'" y1="'+b[j+1]+'" x2="'+b[j+2]+'" y2="'+b[j+3]+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round" opacity="'+opacity+'"/>';
+  s+=seg(1,b[9]*2,color,.10)+seg(5,1.4,'#bcf4fa',1)+seg(1,5,'#fff',1);
+  s+='<polygon points="'+poly(pts)+'" fill="'+color+'" fill-opacity=".18" stroke="'+color+'" stroke-width="2" '+dash+'/><circle cx="'+c.x+'" cy="'+c.y+'" r="3" fill="#673689"/>';
+  s+='<polyline points="'+path.join(' ')+'" stroke="'+(old?'#ff9676':'#63f4ff')+'" stroke-width="1.8" fill="none" '+dash+'/>';
+  const x=640+(v('side')==='R'?1:-1)*51.889;
+  s+='<circle cx="'+x+'" cy="746" r="'+(v('route')==='special'?8:9)+'" fill="white" stroke="#cc394c"/>';
+  desc.push((old?'旧':'新')+'　前端 Y '+pts[0].y.toFixed(2)+'　幅 '+(pts[1].x-pts[0].x).toFixed(2)+'　進行 '+b[0]+'%　通常距離 '+b[9].toFixed(1))
+ }
+ $('field').innerHTML=s;$('values').textContent=desc.join('　／　')
+}
+const group=data.example;let svgContent='';
+for(let j=0;j<=120;j+=30)svgContent+=txt(18,128-j,j)+line(40,124-j,530,124-j);
+for(const [i,r]of group.entries()){
+ const x=52+i*57;
+ svgContent+=txt(x,146,(r[0]-group[0][0]).toFixed(1)+'ms','font-size="10"');
+ for(const d of [4,6]){
+  const color=palette[d-4===0?0:1];
+  if(i)svgContent+=line(x-57,124-group[i-1][d],x,124-r[d],color);
+  svgContent+='<circle cx="'+x+'" cy="'+(124-r[d])+'" r="3.2" fill="'+color+'"><title>'+f(r[d])+'</title></circle>';
+ }
+}
+$('sample').innerHTML=svgContent;
+paint();n=2;for(const a of data.charts)graph(...a);
+</script></html>

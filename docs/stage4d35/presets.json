@@ -1,0 +1,230 @@
+{
+  "current": [
+    {
+      "key": "edge150",
+      "side": "R",
+      "cx": 691.8893133876968,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge160",
+      "side": "R",
+      "cx": 691.8893133876956,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "cross",
+      "side": "R",
+      "cx": 691.8893133876966,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "inner",
+      "side": "R",
+      "cx": 596.9999999999995,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "middle",
+      "side": "R",
+      "cx": 640,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "away",
+      "side": "R",
+      "cx": 682.3457355568297,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "slow",
+      "side": "R",
+      "cx": 617.4225170206894,
+      "display": 105,
+      "call": "strike"
+    },
+    {
+      "key": "random",
+      "side": "R",
+      "cx": 682.3457355568297,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge150",
+      "side": "L",
+      "cx": 588.1106866123032,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge160",
+      "side": "L",
+      "cx": 588.1106866123044,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "cross",
+      "side": "L",
+      "cx": 588.1106866123034,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "inner",
+      "side": "L",
+      "cx": 683.0000000000005,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "middle",
+      "side": "L",
+      "cx": 640,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "away",
+      "side": "L",
+      "cx": 597.6542644431703,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "slow",
+      "side": "L",
+      "cx": 662.5774829793106,
+      "display": 105,
+      "call": "strike"
+    },
+    {
+      "key": "random",
+      "side": "L",
+      "cx": 597.6542644431703,
+      "display": 150,
+      "call": "strike"
+    }
+  ],
+  "previous": [
+    {
+      "key": "edge150",
+      "side": "R",
+      "cx": 691.8893133876962,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge160",
+      "side": "R",
+      "cx": 691.8893133876967,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "cross",
+      "side": "R",
+      "cx": 691.8893133876978,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "inner",
+      "side": "R",
+      "cx": 596.999999999998,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "middle",
+      "side": "R",
+      "cx": 640,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "away",
+      "side": "R",
+      "cx": 683.2726542353327,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "slow",
+      "side": "R",
+      "cx": 617.7736898637115,
+      "display": 105,
+      "call": "strike"
+    },
+    {
+      "key": "random",
+      "side": "R",
+      "cx": 683.2726542353327,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge150",
+      "side": "L",
+      "cx": 588.1106866123038,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "edge160",
+      "side": "L",
+      "cx": 588.1106866123033,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "cross",
+      "side": "L",
+      "cx": 588.1106866123022,
+      "display": 160,
+      "call": "strike"
+    },
+    {
+      "key": "inner",
+      "side": "L",
+      "cx": 683.000000000002,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "middle",
+      "side": "L",
+      "cx": 640,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "away",
+      "side": "L",
+      "cx": 596.7273457646673,
+      "display": 150,
+      "call": "strike"
+    },
+    {
+      "key": "slow",
+      "side": "L",
+      "cx": 662.2263101362885,
+      "display": 105,
+      "call": "strike"
+    },
+    {
+      "key": "random",
+      "side": "L",
+      "cx": 596.7273457646673,
+      "display": 150,
+      "call": "strike"
+    }
+  ]
+}

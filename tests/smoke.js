@@ -3489,7 +3489,7 @@ const battingTighteningState = JSON.parse(runInGame(
     const topY = Math.min(...zonePoints.map((point) => point.y));
     const bottomY = Math.max(...zonePoints.map((point) => point.y));
     const topWidth = Math.abs(zonePoints[1].x - zonePoints[0].x);
-    const zoneCenter = getPolygonCenter(zonePoints);
+    const zoneCenter = getBattingZoneCenter(zonePoints);
     const markerRadius = getGoodContactZoneCenterMarkerRadius();
     const centerRate = getGoodContactZoneDistanceRate(zoneCenter.x, zoneCenter.y, 0);
     const markerEdgeRate = getGoodContactZoneDistanceRate(zoneCenter.x + markerRadius, zoneCenter.y, 0);
@@ -3591,7 +3591,7 @@ const battingTighteningState = JSON.parse(runInGame(
       quality: 0.24
     }, { kind: "hit", label: hitLabels.single });
     return JSON.stringify({
-      topExtension: plateTop - topY,
+      scale: field.plateScale, topExtension: plateTop - topY,
       catcherExtension: bottomY - catcherSideBase,
       zoneCenterOffsetX: zoneCenter.x - field.plateX,
       zoneCenterOffsetY: zoneCenter.y - (field.plateY - 2 * field.plateScale / 3),
@@ -3637,7 +3637,7 @@ const battingTighteningState = JSON.parse(runInGame(
 
 assert(battingTighteningState.topExtension <= 20, "good-contact yellow zone should stay controlled after the extra pitcher-side extension");
 assert(battingTighteningState.topExtension >= 10, "good-contact yellow zone should extend farther toward the pitcher");
-assert(Math.abs(battingTighteningState.catcherExtension - battingTighteningState.topExtension) < 0.001, "good-contact yellow zone should extend equally toward the pitcher and catcher");
+assert(Math.abs(battingTighteningState.catcherExtension + 4 * battingTighteningState.scale - battingTighteningState.topExtension) < 0.001, "good-contact yellow zone should extend four scaled units farther toward the pitcher");
 assert(Math.abs(battingTighteningState.zoneCenterOffsetX) < 0.001 && Math.abs(battingTighteningState.zoneCenterOffsetY) < 0.001, "good-contact yellow zone center should stay fixed as meet changes its reach");
 assert(battingTighteningState.centerRate === 0 && battingTighteningState.markerEdgeRate === 0, "the full visible center marker should receive the best zone score");
 assert(battingTighteningState.outsideMarkerRate > 0, "zone score should begin falling outside the visible center marker");
@@ -4939,7 +4939,7 @@ const pitchSpeedChangeState = JSON.parse(runInGame(
 ));
 
 assert(Math.abs(pitchSpeedChangeState.actualSpeedReductionScale - 0.8 * 0.9) < 0.000001, "release speed should be 90% of the previous scale");
-assert(Math.abs(pitchSpeedChangeState.actualSpeedBoost - (1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * pitchSpeedChangeState.actualSpeedReductionScale)) < 0.000001, "actual pitch speed should be reduced without changing displayed speed");
+assert(Math.abs(pitchSpeedChangeState.actualSpeedBoost - (1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * pitchSpeedChangeState.actualSpeedReductionScale * 0.95)) < 0.000001, "actual pitch speed should be reduced without changing displayed speed");
 assert(Math.abs(pitchSpeedChangeState.bendEffect - 1.15) < 0.000001, "pitch bend effect should be boosted by fifteen percent");
 assert(Math.abs(pitchSpeedChangeState.effect - (1.05 * 1.15)) < 0.000001, "pitch speed-change effect should be boosted another fifteen percent");
 assert(Math.abs(pitchSpeedChangeState.amount - ((0.0018 + 10 * 0.00072) * 9 * 1.05 * 1.15)) < 0.000001, "pitch speed-change amount should use the boosted effect");

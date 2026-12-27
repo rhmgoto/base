@@ -130,7 +130,7 @@ window.battingAnalyzer = (() => {
       ball:{x:ball.x,y:ball.y,radius:ball.radius,active:ball.active},
       box, hitter:{x:batter.x,y:batter.y,side:activeBatterSide}, pitcher:{x:pitcher.x,y:pitcher.y},
       zone, continuousZone:usesMeasuredSwingTiming(pitch?.mode??ui.mode?.value??"stage4")&&!isBuntStanceActive(),
-      center:getPolygonCenter(zone), marker:getGoodContactZoneCenterMarkerRadius(),
+      center:typeof getBattingZoneCenter==="function"?getBattingZoneCenter(zone):getPolygonCenter(zone), marker:getGoodContactZoneCenterMarkerRadius(),
       plate:getHomePlatePoints(), body:getHbpHitPolygon(), pose:getFallbackBatterPose(),
       visualWidth:getSweetSpotHalfWidth("visual"), scoreWidth:getSweetSpotHalfWidth("score")*1.5,
       initial:{x:(box.left+box.right)/2,y:clamp(738,box.top,box.bottom)},
@@ -149,8 +149,9 @@ window.battingAnalyzer = (() => {
   function begin(delivery, intendedX) {
     if (!recording()) return;
     alternate=null;
+    comparisonRow=null;
     frames = []; raster = []; closest = null; stopAt = -1; breakdown = null; currentCandidate=null;
-    pitch = { mode:pendingTest?.mode ?? ui.mode?.value ?? "stage4",
+    pitch = { ease:pendingTest?.difficulty==="previous"?"previous":"current", mode:pendingTest?.mode ?? ui.mode?.value ?? "stage4",
       delivery:{...delivery,intendedX}, start:gameNow(), plateTime:ball.plateTime, events:[],
       batter:{ id:activeBatter.id, name:activeBatter.name, side:activeBatterSide, meet:activeBatter.meet,
         effectiveMeet:getEffectiveBatterMeet(activeBatter), power:activeBatter.power,
@@ -256,6 +257,7 @@ window.battingAnalyzer = (() => {
     pitch.plateTime = ball.plateTime;
     pitch.end = gameNow();
     pitch.result = copy(result);
+    recordComparison();
     pitch.feedback = battingFeedback.active ? copy(battingFeedback.lines) : null;
     if (pitch.contact && battingFeedback.active) {
       const m = pitch.contact;
@@ -276,6 +278,11 @@ window.battingAnalyzer = (() => {
     if (!recording() || !pitch?.result) return;
     pitch.fieldFoul=fieldFoul;
     pitch.flight=flightValues(data);
+    if(comparisonRow){
+      comparisonRow.foul=fieldFoul||pitch.result.kind==="foul";
+      comparisonRow.velocity=comparisonRow.foul?null:pitch.flight.exitSpeedKmh;
+      drawComparisons();
+    }
     if (pitch.display) pitch.display.direction=feedbackDirection(data.direction,pitch.contact.directionSide);
   }
 
@@ -284,6 +291,7 @@ window.battingAnalyzer = (() => {
     if (pitch?.flight && !pitch.final && gamePhase==="playing" && !isPitching && !ball.active) {
       pitch.final={message,phase:gamePhase,outs:count.outs};
     }
+    if(pitch?.test?.comparePractice)stopRequest=false;
     if (stopRequest) {
       stopRequest=false; stopped=true; cursor=stopAt; speed=0;
       return;
@@ -297,16 +305,18 @@ window.battingAnalyzer = (() => {
     if (!savedPractice) return;
     ({practiceActiveBatter,practiceActivePitcher,practicePitcherControl,activeBatter,activePitcher,activeBatterSide,
       defenseControlMode} = savedPractice);
+    pitcher.x=savedPractice.pitcherX;
     savedPractice=null;
   }
 
   function close() {
     if (enabled) battingFeedback.active=false;
     if (savedPractice) restorePractice();
+    if (typeof usePreviousBatting !== "undefined" && !isPitching && !pendingPitch && !ball.inPitch) usePreviousBatting=false;
     enabled=false; stopped=false; stopRequest=false; cursor=-1; speed=0; stopAt=-1;
     pitch=null; closest=null; frames=[]; raster=[]; history=[]; results=[];
     cachedHeat=null; pendingTest=null; alternate=null;
-    if (mounted) resetPanel();
+    if (mounted) {resetPanel();resetComparisons();}
   }
 
   // Privileged input is scoped to one explicit practice delivery.
@@ -363,6 +373,7 @@ window.battingAnalyzer = (() => {
     }
     pendingTest=settings;
     try {
+      if(settings.comparePractice)pitcher.x=clamp(settings.pitcherX,pitcher.minX,pitcher.maxX);
       startPitch(settings.pitchType,{ targetX, targetSpread:settings.exact?0:undefined, lockTarget:settings.exact, analyzerInput:settings });
     } finally { pendingTest=null; }
   }
@@ -446,6 +457,68 @@ window.battingAnalyzer = (() => {
   const stops={contact:"バット接触",body:"身体接触",hbp:"死球",miss:"空振り",strike:"ストライク",ball:"ボール",plate:"本塁基準線",batted:"打球発生"};
   const chartNames=["タイミングと打球品質","タイミングと芯","球速と入力時間幅","接触進行度","判定線上の芯評価","内角位置と死球率","タイミングと打球方向","ゾーン距離率と品質","スイング中のバット速度",
     "旧・新の評価曲線","ミート別の芯の幅","接触位置と端点集中","丸める前の投影位置","最終打球品質の分布","コース別の芯の割合","入力時刻と芯の評価","部位別の速度と角度","入力時刻と接触時刻","入力のずれとタイミング評価"];
+  // Store a compact snapshot per pitch. Update a pending field foul in place.
+  const comparisons = { current:[], previous:[] };
+  let comparisonRow=null;
+  function resetComparisons(){
+    comparisons.current.length=comparisons.previous.length=0;
+    comparisonRow=null;
+    if(ui.easeMode)ui.easeMode.value="current";
+    if(ui.easeMessage)ui.easeMessage.textContent="「投球の再現・自動計測」の選手と左右設定を使用。初期位置から操作してください。";
+    drawComparisons();
+  }
+
+  function drawComparisons(){
+    if(!ui.easeReport)return;
+    const values=rows=>{
+      const swings=rows.filter(r=>r.swung),contacts=rows.filter(r=>r.hit);
+      const count=key=>rows.filter(r=>r[key]).length;
+      const rate=(n,total)=>total?(100*n/total).toFixed(1)+"%":"—";
+      const average=(key,places,unit="")=>{
+        const a=rows.map(r=>r[key]).filter(Number.isFinite);
+        return a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(places)+unit:"—";
+      };
+      return [rows.length,swings.length,swings.length-contacts.length,rate(contacts.length,swings.length),
+        rate(count("normal"),swings.length),count("foul"),contacts.length-count("foul"),
+        rows.filter(r=>!r.foul&&r.q>=.70).length,average("error",2," ms"),
+        rate(count("late"),rows.filter(r=>Number.isFinite(r.error)).length),
+        rate(count("core"),contacts.length),average("q",3),average("velocity",1," km/h")];
+    };
+    const now=values(comparisons.current),before=values(comparisons.previous);
+    const labels=["投球","スイング","空振り","接触率","通常接触率","ファウル","フェア","強打","平均時間差","振り遅れ","芯の割合","平均Q","フェア初速"];
+    ui.easeReport.innerHTML='<thead><tr><th>集計</th><th>新版</th><th>旧版</th></tr></thead><tbody>'+
+      labels.map((label,i)=>'<tr><th>'+label+'</th><td>'+now[i]+'</td><td>'+before[i]+'</td></tr>').join("")+'</tbody>';
+  }
+
+  function recordComparison(){
+    if(trial || !pitch || pitch.mode!=="stage4"||!pitch.test?.comparePractice)return;
+    const c=pitch.contact,error=c?.swingTiming?.error;
+    comparisonRow={swung:!!c||swingState.didSwingThisPitch,hit:!!c,
+      normal:!!c&&!(c.contactRescueUse>0||c.edgeExtendedUse>0),
+      foul:pitch.result.kind==="foul",q:pitch.unified?.quality,error,late:error>12,
+      core:c?.evaluation?.region==="core"};
+    comparisons[pitch.ease].push(comparisonRow);
+    drawComparisons();
+  }
+
+  function comparisonDelivery(settings){
+    const side=settings.side||activeBatterSide, sign=side==="R"?1:-1;
+    let key=ui.easeCourse.value;
+    if(key==="random"){
+      const sequence=seedRandom(settings.seed+comparisons[ui.easeMode.value].length);
+      key=["edge150","edge160","cross","inner","middle","away","slow"][Math.floor(sequence()*7)];
+    }
+    const slow=key==="slow";
+    const curve=key==="away"?sign:slow?-sign:0;
+    // Aim the two breaking pitches before the break. The slow pitch
+    // sweeps back across the plate. Straight pitches target the edge.
+    const x=slow?99:key==="inner"?-43:key==="middle"||curve?0:51.889313387696;
+    return {...settings,mode:"stage4",comparePractice:true,difficulty:ui.easeMode.value,exact:true,position:"initial",
+      course:"x",targetX:field.plateX+sign*x,pitcherX:field.plateX+(key==="cross"?-86*sign:0),
+      pitchType:slow?"slow":"normal",speed:slow?105:key==="edge160"||key==="cross"?160:150,
+      curve,breakRating:curve?4:settings.breakRating};
+  }
+
   function mount() {
     if (!mounted || worker) return;
     ui.open=byId("battingAnalyzerToggle");
@@ -455,6 +528,14 @@ window.battingAnalyzer = (() => {
       '<header><div><small>BATTING ANALYZER</small><h2>打撃解析</h2></div><button data-action="close">閉じる</button></header>'+
       '<div class="ba-tools"><label>表示 <select data-ui="preset">'+setOptions(presets.map(p=>p[0]),presets.map((_,i)=>i))+'</select></label>'+
       '<label>配置 <select data-ui="dock"><option value="side">サイドバー</option><option value="below">画面下</option></select></label></div>'+
+      '<details data-ui="ease"><summary>打ち比べ　新版・旧版</summary>'+
+      '<div class="ba-tools"><label>次の1球 <select data-ui="easeMode"><option value="current">新版 4-D.3.5</option><option value="previous">旧版 4-D.3</option></select></label>'+
+      '<select aria-label="比較用コース" data-ui="easeCourse">'+
+      setOptions(["外角端 150 km/h","外角端 160 km/h","外角クロスファイアー 160","内角直球","ど真ん中","外角変化球","遅い変化球","ランダム"],["edge150","edge160","cross","inner","middle","away","slow","random"])+'</select>'+
+      '<button data-action="comparePitch">比較球を投げる</button><button data-action="clearScores">集計リセット</button></div>'+
+      '<p data-ui="easeMessage">「投球の再現・自動計測」の選手と左右設定を使用。初期位置から操作してください。</p>'+
+      '<table class="ba-comparison" data-ui="easeReport"></table>'+
+      '<p>比較球のみ集計。接触率は振数比。時間差と芯は判定値のある接触のみ。＋12ms超は振り遅れ、フェアでQ≧0.70は強打。</p></details>'+
       '<div class="ba-sweet"><div class="ba-tools"><label>判定 <select data-ui="mode" data-setting="mode">'+
       setOptions(["第4-B段階 打球弾道","弾道比較（第4-A／第4-B）","第4-A段階 際どいコース","第3段階／第4-A段階 比較","第3段階 ゾーン・タイミング","第2段階 3領域","旧方式","同一入力比較（旧・第2段階）"],["stage4","compareArc","classic4","compare4","zoneTiming","threeRegion","legacy","compare"])+'</select></label>'+
       '<label>表示線 <select data-ui="lines">'+setOptions(["重ね合わせ","新のみ","旧のみ"],["both","threeRegion","legacy"])+'</select></label></div>'+
@@ -560,6 +641,7 @@ window.battingAnalyzer = (() => {
     enabled=true;
     ui.panel.hidden=false;
     ui.open.setAttribute("aria-expanded","true");
+    drawComparisons();
     playerOptions("pitcherId",getPracticePitchers(),activePitcher.id);
     playerOptions("batterId",getAllHitters(),activeBatter.id);
   }
@@ -586,19 +668,29 @@ window.battingAnalyzer = (() => {
   function act(action) {
     if (action==="close") {close();ui.open.focus();return;}
     if (action==="live") {resume();return;}
-    if (action==="deliver") {
+    if (action==="clearScores") {
+      if(isPitching||pendingPitch||ball.active)return;
+      const selected=ui.easeMode.value;
+      resetComparisons();
+      ui.easeMode.value=selected;
+      ui.easeMessage.textContent="両方式の集計をリセットしました。";
+      return;
+    }
+    const comparing=action==="comparePitch";
+    if (action==="deliver" || comparing) {
       if(gamePhase!=="playing"||isPitching||pendingPitch||ball.active||isInputLocked()||pauseMenuState.active){
-        ui.testStatus.textContent="投球と打球処理が終わってから操作してください。"; return;
+        (comparing?ui.easeMessage:ui.testStatus).textContent="投球と打球処理が終わってから操作してください。"; return;
       }
       resume();
-      const settings=settingsFromPanel(), original=Math.random;
-      if (!savedPractice) savedPractice={practiceActiveBatter,practiceActivePitcher,practicePitcherControl,activeBatter,activePitcher,
+      const settings=comparing?comparisonDelivery(settingsFromPanel()):settingsFromPanel(), original=Math.random;
+      if (!savedPractice) savedPractice={pitcherX:pitcher.x,practiceActiveBatter,practiceActivePitcher,practicePitcherControl,activeBatter,activePitcher,
         activeBatterSide,defenseControlMode};
       Math.random=seedRandom(settings.seed);
       try {setupDelivery(settings);}
       finally {Math.random=original;}
       document.activeElement?.blur();
-      ui.testStatus.textContent="固定条件の投球を開始しました。";
+      if(comparing)ui.easeMessage.textContent=(ui.easeMode.value==="previous"?"旧版":"新版")+"で投球。もう一度押すと同じ設定で投げます。";
+      else ui.testStatus.textContent="固定条件の投球を開始しました。";
       return;
     }
     if (["zones","paired","sweep","speeds","meet","hbp","curve"].includes(action)) { startTest(action);return;}

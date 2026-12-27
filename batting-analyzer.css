@@ -43,3 +43,9 @@ main > #battingAnalyzerPanel {max-height:none}
 .ba-pair td:nth-child(3) {color:#72ffbe}
 .ba-pair tr:nth-child(n+15) {background:#152543;color:#b3c5db}
 
+.ba-comparison{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ba-comparison th,.ba-comparison td{padding:3px 6px;text-align:right;border-bottom:1px solid #7294b455}
+.ba-comparison th:first-child{text-align:left}
+.ba-comparison thead{background:#163a69;color:white}
+.ba-comparison tbody{background:#f6faff;color:#173256}
+.ba-comparison tbody td:nth-child(2){background:#dcf5f2;color:#005e5a;font-weight:bold}

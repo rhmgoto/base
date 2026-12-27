@@ -418,8 +418,18 @@ const pitchTypes = {
 };
 
 // 表示球速はそのままに、実際の到達時間だけを調整する係数。
+// 4-D.3.5. The previous rules are latched only for one F8 practice pitch.
+const battingEase = Object.freeze({
+  front: 4, width: 1.05, speed: 0.95,
+  outsideReach: 0.10, reachLimit: 12, outsideReference: 1.08
+});
+let usePreviousBatting = false;
+function battingSpeedRatio() {
+  return usePreviousBatting ? 1 : battingEase.speed;
+}
 const actualPitchSpeedReductionScale = 0.72;
-const actualPitchSpeedBoost = 1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * actualPitchSpeedReductionScale;
+const pitchSpeedBase = 1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2;
+const actualPitchSpeedBoost = pitchSpeedBase * (actualPitchSpeedReductionScale * battingEase.speed);
 const computerPitchShapeRateScale = 0.9;
 const computerPitchStrikeZoneRateScale = 1.42;
 const pitcherAbilityTuning = {
@@ -4678,6 +4688,7 @@ function updateMenuModeView(mode = selectedMenuMode) {
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
 function startGame(modeOverride = null) {
+  usePreviousBatting = false;
   window.battingAnalyzer?.close();
   readMenu();
   if (modeOverride) gameMode = modeOverride;
@@ -4756,6 +4767,7 @@ function startGame(modeOverride = null) {
 }
 
 function showMenu() {
+  usePreviousBatting = false;
   battingFeedback.active = false;
   window.battingAnalyzer?.close();
   gameShow?.reset();
@@ -5368,6 +5380,8 @@ function startPitch(typeKey, options = {}) {
     message = "球種は 5/8/2/0 から選んでください";
     return;
   }
+  usePreviousBatting = isBattingPracticeMode() && options.analyzerInput?.comparePractice === true
+    && options.analyzerInput.difficulty === "previous";
   cpuAI?.confirmMatchup();
   cpuAI?.startDelivery?.(options.decision);
   if (Number.isFinite(options.pitcherX)) {
@@ -5467,7 +5481,8 @@ function getPitchVerticalTarget() {
 
 function pitchTravelFrames(pitch, startY, speedKmh) {
   const speedRatio = speedKmh / (150 * pitch.baseKmhFactor);
-  return (field.plateY - startY) / (8.05 * pitch.speedFactor * speedRatio * actualPitchSpeedBoost);
+  const boost = usePreviousBatting ? pitchSpeedBase * actualPitchSpeedReductionScale : actualPitchSpeedBoost;
+  return (field.plateY - startY) / (8.05 * pitch.speedFactor * speedRatio * boost);
 }
 
 function getPitchControlProfile(control = 5, staminaFatigue = 0, options = {}) {
@@ -8525,9 +8540,11 @@ function stepPitchBend(motion, player, direction, frameScale, progress) {
   const rating = direction > 0 ? player.rightBreak : player.leftBreak;
   const staminaMultiplier = getStaminaChangeMultiplier(player, staminaTuning.bendExhaustedMultiplier);
   const ability = (0.55 + rating * 0.09) * (motion.pitchAbilityMultiplier ?? 1) * pitcherAbilityTuning.globalMultiplier * staminaMultiplier;
-  const bendStrength = (0.11 + Math.sin(progress * Math.PI) * 0.07) * ability;
-  motion.curvePower = clamp(motion.curvePower + direction * bendStrength * pitchBendEffect * frameScale, -4.25 * ability * pitchBendEffect, 4.25 * ability * pitchBendEffect);
-  motion.vx = clamp(motion.vx + direction * bendStrength * 0.55 * pitchBendEffect * frameScale, -6.1 * pitchBendEffect, 6.1 * pitchBendEffect);
+  // Longer flight: scale acceleration twice and lateral velocity once.
+  const speedFactor = battingSpeedRatio();
+  const bendStrength = (0.11 + Math.sin(progress * Math.PI) * 0.07) * ability * speedFactor ** 2;
+  motion.curvePower = clamp(motion.curvePower + direction * bendStrength * pitchBendEffect * frameScale, -4.25 * ability * pitchBendEffect * speedFactor, 4.25 * ability * pitchBendEffect * speedFactor);
+  motion.vx = clamp(motion.vx + direction * bendStrength * 0.55 * pitchBendEffect * frameScale, -6.1 * pitchBendEffect * speedFactor, 6.1 * pitchBendEffect * speedFactor);
 }
 
 function applyPitchBend(direction, frameScale = 1, progress = getPitchProgress()) {
@@ -8545,7 +8562,7 @@ function nextPitchSpeedScale(player, scale, rating, direction, frameScale) {
   const ratingEffect = Math.pow(Math.max(1, rating) / 10, 2);
   const staminaMultiplier = getStaminaChangeMultiplier(player, staminaTuning.speedChangeExhaustedMultiplier);
   const accelerateScale = direction > 0 ? pitcherAbilityTuning.accelerateSpeedChangeScale : 1;
-  const changeAmount = maxPitchSpeedChangeAmount * ratingEffect * staminaMultiplier * frameScale * accelerateScale;
+  const changeAmount = maxPitchSpeedChangeAmount * ratingEffect * staminaMultiplier * frameScale * accelerateScale * battingSpeedRatio();
   return clamp(scale + direction * changeAmount, 1 - pitchSpeedChangeLimit, 1 + pitchSpeedChangeLimit);
 }
 
@@ -9072,6 +9089,27 @@ function unlockBgmAfterUserGesture() {
   updateCurrentBgm(true);
 }
 
+// The nearest sample can be outside the plate while another in the same
+// frame is reachable. Retry misses only. Never rank by batted-ball quality.
+function findReachableSwingSample(previous, sweep, samples) {
+  let best = null;
+  for (let j = 0; j <= samples; j++) {
+    const sampleRatio = j / samples;
+    const swingProgress = previous + sweep * sampleRatio;
+    if (swingProgress > maxRegularSwingContactProgress) break;
+    const x = lerp(ball.prevX, ball.x, sampleRatio);
+    const y = lerp(ball.prevY, ball.y, sampleRatio);
+    const bat = getBatSegment(swingProgress);
+    const batContact = closestPointOnSegment(x, y, bat.x1, bat.y1, bat.x2, bat.y2);
+    if (best && batContact.distance >= best.distanceToBat) continue;
+    const hit = { x, y, swingProgress, batContact, distanceToBat: batContact.distance };
+    if (!getSwingReach(hit).isContact) continue;
+    best = hit;
+    if (window.battingAnalyzer?.recording()) best.analysis = { sampleRatio, samples, bat };
+  }
+  return best;
+}
+
 function findBestSwingContact() {
   const swingProgress = getBatSwingProgress();
   const previousProgress = Math.min(swingState.lastCheckProgress, swingProgress);
@@ -9092,6 +9130,10 @@ function findBestSwingContact() {
     }
   }
   swingState.lastCheckProgress = swingProgress;
+  if (!usePreviousBatting && bestHit && !isBuntStanceActive() && Math.abs(ball.y - field.plateY) < 230
+      && !getSwingReach(bestHit).isContact) {
+    bestHit = findReachableSwingSample(previousProgress, sweep, samples * 2) ?? bestHit;
+  }
   return bestHit;
 }
 
@@ -9166,7 +9208,7 @@ function getSwingReach(bestHit) {
   // 際どいストライクで「広げた帯」に頼って当てた度合い。
   // ここに頼った打球は quality を落として、ヒットではなくファウルや凡打に寄せる。
   const edgeStrikeReferenceBonus = edgeStrikeOutsideAssist
-    ? edgeStrikeContactTuning.outsideReferenceReachBonus
+    ? edgeStrikeContactTuning.outsideReferenceReachBonus * (usePreviousBatting ? 1 : battingEase.outsideReference)
     : edgeStrikeContactTuning.referenceReachBonus;
   const edgeStrikeReferenceRange = isEdgeStrikeContact
     ? (ball.radius + edgeStrikeReferenceBonus + edgeStrikeMeetBonus)
@@ -9183,9 +9225,13 @@ function getSwingReach(bestHit) {
   const contactSweetSpotForRange = isBuntStanceActive() ? 1 : getContactSweetSpotScore(bestHit);
   const plateDistance = distanceToGoodContactZone(bestHit.x, bestHit.y, ball.radius);
   const zoneMissUnits = getGoodContactZoneMissUnits(plateDistance, ball.radius);
-  const naturalContactRange = baseContactRange
+  const originalRange = baseContactRange
     * getInsideMishitContactMultiplier(bestHit, contactSweetSpotForRange, outsideStrikeZone)
     * getGoodContactZoneMissContactMultiplier(zoneMissUnits, outsideStrikeZone);
+  const extraReach = !usePreviousBatting && outsideContactPoint && !outsideStrikeZone && !isBuntStanceActive()
+    ? Math.min(battingEase.reachLimit, originalRange * battingEase.outsideReach * clamp(getOutsideContactDepth(bestHit.x) / 40, 0, 1))
+    : 0;
+  const naturalContactRange = originalRange + extraReach;
   const contactRescueExtension = ball.radius * 2;
   const contactRange = naturalContactRange + contactRescueExtension;
   const isContact = nearPlate && distanceToBat <= contactRange;
@@ -19240,13 +19286,15 @@ function getGoodContactZonePoints() {
   const pitcherDirectionShrink = 18 * scale;
   const baseExtension = Math.max(0, (42 + meetDelta * 3.5) * scale * zoneScale - pitcherDirectionShrink);
   const extension = baseExtension * 1.44;
+  const front = extension + (usePreviousBatting ? 0 : battingEase.front * scale);
+  const width = usePreviousBatting ? 1 : battingEase.width;
   const sidePad = meetDelta * 1.7 * scale;
-  const halfTop = clamp(((36 * scale) + sidePad) * zoneScale, 14 * scale, 50 * scale);
-  const halfShoulder = clamp(((26 * scale) + sidePad * 0.85) * zoneScale, 10 * scale, 40 * scale);
+  const halfTop = clamp(((36 * scale) + sidePad) * zoneScale, 14 * scale, 50 * scale) * width;
+  const halfShoulder = clamp(((26 * scale) + sidePad * 0.85) * zoneScale, 10 * scale, 40 * scale) * width;
   const catcherSideY = field.plateY + 22 * scale + extension;
   return [
-    { x: field.plateX - halfTop, y: plateTop - extension },
-    { x: field.plateX + halfTop, y: plateTop - extension },
+    { x: field.plateX - halfTop, y: plateTop - front },
+    { x: field.plateX + halfTop, y: plateTop - front },
     { x: field.plateX + halfTop, y: plateTop },
     { x: field.plateX + halfShoulder, y: catcherSideY },
     { x: field.plateX - halfShoulder, y: catcherSideY },
@@ -19327,7 +19375,7 @@ function getGoodContactZoneCenterMarkerRadius() {
 
 function getGoodContactZoneDistanceRate(x = ball.x, y = ball.y, radius = ball.radius, continuous = true) {
   const points = getGoodContactZonePoints();
-  return zoneDistanceRateForPoints(x,y,radius,points,getPolygonCenter(points),getGoodContactZoneCenterMarkerRadius(),continuous);
+  return zoneDistanceRateForPoints(x,y,radius,points,getBattingZoneCenter(points),getGoodContactZoneCenterMarkerRadius(),continuous);
 }
 
 function zoneDistanceRateForPoints(x,y,radius,points,center,markerRadius,continuous = true) {
@@ -19349,6 +19397,13 @@ function zoneDistanceRateForPoints(x,y,radius,points,center,markerRadius,continu
   const adjustedDistance = Math.max(0, distance - (isPointInPolygon(x, y, points) ? 0 : radius));
   const scoredDistance = Math.max(0, adjustedDistance - markerRadius);
   return Math.max(0, scoredDistance / Math.max(1, boundaryDistance - markerRadius) * 100);
+}
+
+function getBattingZoneCenter(points) {
+  // Keep the original target: only two of the six vertices moved forward.
+  const center = getPolygonCenter(points);
+  if (!usePreviousBatting) center.y += battingEase.front * field.plateScale / 3;
+  return center;
 }
 
 function getPolygonCenter(points = []) {
@@ -24250,7 +24305,7 @@ function drawSpaceHomePlate() {
 
 function drawGoodContactZone() {
   const points = getGoodContactZonePoints();
-  const center = getPolygonCenter(points);
+  const center = getBattingZoneCenter(points);
   const markerRadius = getGoodContactZoneCenterMarkerRadius();
   ctx.save();
   ctx.fillStyle = "rgba(255, 219, 56, 0.16)";
