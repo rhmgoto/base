@@ -1,0 +1,38 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>打撃検証ノート　SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#122e47;font:15px/1.65 "Yu Gothic UI",sans-serif}header{background:#082843;color:white;border-top:5px solid #46d6ae}header div,main{max-width:1230px;margin:auto;padding:22px 4%}small{font:700 12px monospace;letter-spacing:.13em;color:#6ee8c7}h1{font-size:clamp(24px,4vw,34px);margin:4px 0}header p{margin:0;color:#c5d9eb}main{display:grid;grid-template-columns:256px 1fr;gap:24px}button,select{font:inherit;cursor:pointer;border:0;border-radius:6px;color:#244762;background:transparent;padding:7px;text-align:left}nav button{display:block;width:100%;font-weight:600;font-size:14px}button span{font:13px monospace;margin-right:9px}button:hover,select{background:#dce6ef}button[aria-current=true]{background:#103f66;color:white}article{background:white;border-radius:14px;padding:24px;box-shadow:0 4px 16px #1339550d;min-width:0}b{color:#00735d}h2{margin:0;font-size:23px}p{margin:6px 0 12px}#legend{display:flex;gap:12px;flex-wrap:wrap}i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}svg{display:block;width:100%}text{fill:#365369;font-size:14px}.overflow{overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font:14px monospace}td,th{padding:7px;border-bottom:1px solid #dce6ef}th{background:#f0f6fa}.heat td{text-align:center;border:2px solid white;font-weight:700}summary{cursor:pointer;color:#08548f}footer{font-size:13px;color:#41596f;border-top:1px solid #cddbe7;margin-top:16px;padding-top:12px}#menu{display:none}@media(max-width:900px){nav{display:none}main{display:block}#menu{display:block;margin-bottom:14px;width:100%}article{padding:14px}svg{min-width:590px}}
+</style>
+<header><div><small>SIMPLEST BASEBALL　/　STAGE 3.5</small><h1>打撃検証ノート</h1><p>現行の第3段階を基準に、入力走査・仮想操作・CPU戦を比較</p></div></header>
+<main><nav id="nav"></nav><div style="min-width:0"><select id="menu" aria-label="図を選択"></select><article id="panel"></article></div></main>
+<script>
+const plots=/*DATA*/,colors=['#007968','#ce4c29','#295bc1','#934195','#976606'];
+const $=id=>document.getElementById(id),no=n=>String(n+1).padStart(2,'0');
+$('nav').innerHTML=plots.map((p,i)=>'<button onclick="show('+i+')"><span>'+no(i)+'</span>'+p.title+'</button>').join('');
+$('menu').innerHTML=plots.map((p,i)=>'<option>'+no(i)+' '+p.title+'</option>').join('');
+$('menu').onchange=()=>show($('menu').selectedIndex);
+function show(n){
+ const p=plots[n]; $('menu').selectedIndex=n;[...$('nav').children].forEach((b,i)=>b.setAttribute('aria-current',i===n));
+ $('panel').innerHTML='<b>図 '+no(n)+'　/　15</b><h2>'+p.title+'</h2><p>'+p.note+'</p><section id="chart"></section><footer>数値はシミュレーション結果です。入力走査の安打率は人間の打率を表しません。空欄は該当データなし。詳しい条件・分母は BATTING-STAGE3-AUDIT.md を参照してください。</footer>';
+ if(p.kind==='heat'){
+   $('chart').innerHTML='<select aria-label="ヒートマップの指標" id="metric">'+p.data.map(d=>'<option>'+d.name+'</option>').join('')+'</select><p>縦　ミート　／　横　パワー　　薄色＝低い　濃色＝高い</p><div id="result" class="overflow"></div>';
+   const paint=()=>{const z=p.data[$('metric').selectedIndex].values,lo=Math.min(...z.flat()),hi=Math.max(...z.flat());
+    $('result').innerHTML='<table class="heat"><tr><th>M/P</th>'+z.map((_,i)=>'<th>'+(i+1)+'</th>').join('')+'</tr>'+z.map((r,i)=>'<tr><th>'+(i+1)+'</th>'+r.map(v=>{const t=(v-lo)/(hi-lo||1);return '<td style="background:hsl(174 55% '+(96-70*t)+'%);color:'+(t>.56?'white':'#0a2e37')+'">'+(v??'—')+'</td>'}).join('')+'</tr>').join('')+'</table>'};
+   $('metric').onchange=paint;paint();return;
+ }
+ const scatter=p.kind==='dots',vs=p.series.flatMap(s=>s.values).filter(v=>v!=null),hi=Math.max(...vs,0.01),lo=Math.min(0,...vs),N=p.labels.length;
+ const x=i=>scatter?76+648*p.labels[i]/100:76+648*(i+.5)/N,y=v=>327-280*(v-lo)/(hi-lo);
+ const txt=(a,b,v,align='middle')=>'<text x="'+a+'" y="'+b+'" text-anchor="'+align+'">'+v+'</text>';
+ let s=txt(16,22,p.y,'start')+txt(400,395,p.x);
+ for(let j=0;j<=5;j++){const v=lo+(hi-lo)*j/5;s+='<path d="M76 '+y(v)+'h648" stroke="#d3e0e8"/>'+txt(67,y(v)+5,+v.toFixed(2),'end');if(scatter)s+=txt(76+648*j/5,352,20*j)}
+ if(!scatter)p.labels.forEach((v,i)=>{if(i%Math.ceil(N/11)===0)s+=txt(x(i),352,v)});
+ if(lo<0)s+='<path stroke="#486076" d="M76 '+y(0)+'h648"/>';
+ p.series.forEach(({name,values},j)=>{
+   let path='';values.forEach((v,i)=>{if(v==null)return;const col=colors[j],title='<title>'+name+'　'+(+p.labels[i]||p.labels[i])+' → '+v+'</title>';
+     if(p.kind==='bar'){let w=460/N/p.series.length;s+='<rect x="'+(x(i)+(j-p.series.length/2)*w)+'" y="'+y(v)+'" width="'+(w-2)+'" height="'+(327-y(v))+'" fill="'+col+'">'+title+'</rect>'}
+     else {if(!scatter)path+=(path?'L':'M')+x(i)+' '+y(v);s+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(scatter?2.6:3)+'" fill="'+col+'" opacity="'+(scatter?.4:1)+'">'+title+'</circle>'}
+   });if(path)s+='<path d="'+path+'" fill="none" stroke="'+colors[j]+'" stroke-width="2.5"/>';
+ });
+ $('chart').innerHTML='<div id="legend">'+p.series.map((o,i)=>'<span><i style="background:'+colors[i]+'"></i>'+o.name+'</span>').join('')+'</div><div class="overflow"><svg role="img" aria-label="'+p.title+'" viewBox="0 0 760 415">'+s+'</svg></div><details><summary>数値表を開く</summary><div class="overflow"><table><tr><th>'+p.x+'</th>'+p.series.map(o=>'<th>'+o.name+'</th>').join('')+'</tr>'+p.labels.map((v,i)=>'<tr><td>'+v+'</td>'+p.series.map(o=>'<td>'+(o.values[i]??'—')+'</td>').join('')+'</tr>').join('')+'</table></div></details>';
+}
+show(0)
+</script></html>
