@@ -1,0 +1,67 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>打ち分けとタイミング｜第4-D・図表集</title>
+<style>/*STYLE*/
+svg{font:12px sans-serif;overflow:visible}article{display:flex;flex-direction:column}details{margin-top:auto}
+.flow{display:grid;gap:8px;text-align:center;margin:15px 0}.flow div,.flow b{background:#e8f2fb;padding:10px;border-radius:7px;color:#083e68}.flow b{background:#e0f4ec;color:#005847}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin:7px 0}.legend span{border-bottom:3px solid}td{font-variant-numeric:tabular-nums}
+</style><header><div><small>SIMPLEST BASEBALL　 /　4-D　事前検証</small><h1>打ち分けとタイミング</h1></div><a href="direction.html">球場で見る →</a></header>
+<main><nav><b>30の図表</b><a href="#f1">現行評価</a><a href="#f9">方向と乱数</a><a href="#f16">コース</a><a href="#f18">候補比較</a><a href="#f23">入力誤差</a><a href="#f26">CPUと表示</a><a href="#f29">組み合わせ</a><a href="../../BATTING-STAGE4D-AUDIT.md">報告書</a></nav>
+<p>横軸の時間差は早い側がマイナス、遅い側がプラス。割合は 1 = 100%。空欄は分母なし。図の下で数値を展開できます。選手能力・球速係数・通常画面は変更していません。</p><div class="grid" id="grid"></div></main>
+<script>
+const data=/*DATA*/;
+const palette=['#075497','#c34424','#008166','#8347a3','#aa6714','#52606d'];
+const methods=['A','B3','C','D3','E2b'], variants=[...methods,'R5','R6','E2b_R5','E2b_R6'];
+const $=id=>document.getElementById(id),el=(p,k,t='')=>{let a=document.createElement(k);p.append(a);a.textContent=t;return a};
+let n=0;
+function chart(title,note){let a=el($('grid'),'article');a.id='f'+(++n);el(a,'h2').innerHTML='<span class="badge">図 '+n+'</span>'+title;el(a,'p',note);return a}
+const f=x=>x==null?'—':typeof x==='number'?Number(x.toFixed(4)):x;
+function table(a,head,rows){const d=el(a,'details');el(d,'summary','集計値を表示');let t=el(d,'table');for(let r of [head,...rows]){let tr=el(t,'tr');for(let y of r)el(tr,r===head?'th':'td',f(y))}}
+function legend(a,text){let b=el(a,'div');b.className='legend';text.forEach((k,i)=>el(b,'span',k).style.borderColor=palette[i])}
+function svg(a,b,h=251){a.insertAdjacentHTML('beforeend','<svg role="img" aria-label="'+a.firstChild.textContent+'" viewBox="0 0 540 '+h+'">'+b+'</svg>')}
+function txt(x,y,k,css=''){return '<text text-anchor="middle" x="'+x+'" y="'+y+'" '+css+'>'+k+'</text>'}
+function line(x,y,X,Y,c='#d4e1ed'){return '<path d="M'+x+' '+y+'L'+X+' '+Y+'" stroke="'+c+'" />'}
+function graph(title,note,head,rows,bars=false){
+ const a=chart(title,note);legend(a,head.slice(1));let values=rows.flatMap(r=>r.slice(1)).filter(Number.isFinite);
+ let low=Math.min(...values,0),high=Math.max(...values,.0001),Y=k=>212-190*(k-low)/(high-low),step=472/rows.length,X=j=>52+(j+.5)*step,s='';
+ for(let j=0;j<=4;j++){let v=low+j*(high-low)/4;s+=line(47,Y(v),530,Y(v))+txt(23,Y(v)+4,+v.toFixed(3))}
+ rows.forEach(([k],j)=>{if(j%Math.ceil(rows.length/11)===0)s+=txt(X(j),234,k,'font-size="'+(rows.length>7?10:12)+'"')});
+ head.slice(1).forEach((k,i)=>{let last=null,clr=palette[i];rows.forEach((r,j)=>{
+ const v=r[i+1];if(v==null){last=null;return}
+ let x=X(j),y=Y(v),w=step*.79/(head.length-1);
+ if(bars)s+='<rect fill="'+clr+'" x="'+(x-step*.395+i*w)+'" width="'+w+'" y="'+Math.min(Y(0),y)+'" height="'+Math.abs(Y(0)-y)+'"><title>'+k+' '+f(v)+'</title></rect>';
+ else {if(last)s+=line(...last,x,y,clr).replace('path','path stroke-width="2"');s+='<circle cx="'+x+'" cy="'+y+'" fill="'+clr+'" r="2.5"><title>'+r[0]+' / '+k+' '+f(v)+'</title></circle>';last=[x,y]}
+ })});svg(a,s);table(a,head,rows)
+}
+const series=(a,keys)=>a.map(r=>keys.split(' ').map(k=>r[k]));
+const flow=chart('現行の計算経路','時間差は入力開始を基準に測定。実際の接触位置から芯・深さ・ゾーンも取得。');
+flow.innerHTML+='<div class="flow"><div>開始 ＋ 157.5 ms − 通過時刻 → e</div>↓<b>符号付き e / 260 → 方向 ＋ 乱数</b><div>|e| → T → 初期品質・Z補正・内部評価</div>↓<div>Q・持ち上げ・D16 → 弾道 → 守備結果</div><b>表示のみ　100 √(T × S) ＋ 丸め</b></div>';
+for(const [k,t] of Object.entries({t:'タイミング評価 T',point:'ミート評価（点）',boost:'黄色ゾーン補正発動率',q:'打球品質 Q',v:'打球速度（km/h）',HSw:'安打 / 振',tbSw:'塁打 / 振'}))graph('時間差と'+t,'直球145・10能力組・左右・17コース。接触時の値、Qは算出時、速度はフェアのみ。',['ms',t],series(data.time,'e '+k));
+const repeat='右・5/5・中央。各時刻1,000振。';
+for(const [k,t] of [['degree','平均方向角'],['sd','方向角の標準偏差']])graph('時間差と'+t,repeat+'フェアのみ、単位は度。',['ms',t],series(data.flight,'e '+k));
+graph('方向別割合',repeat+'全振を分母とする。',['ms','引っ張り','中央','流し','ファウル'],series(data.flight,'e pullSw middleSw pushSw'),true);
+graph('同一入力の方向分布',repeat+'左から引っ張り側ファウル、7角度帯、流し側ファウル。',['帯','−30ms','0ms','＋30ms'],['F−','強引','引','弱引','中','弱流','流','強流','F＋'].map((s,i)=>[s,...[-30,0,30].map(e=>data.flight.find(r=>r.e===e)['bin'+(i-4)]||0)]),true);
+graph('方向乱数を一つずつ外した影響','R0と同じ入力での最終方向の絶対変化。ファウルを含む。',['除去','平均変化 °'],data.rand.slice(1,5).map((r,i)=>[['空き方向','中央振れ','回転','低角度'][i],r.change]),true);
+graph('横方向乱数の強さと方向一致率','中央、左右各時刻100振。フェア分母。0%は診断用。',['残量','−30ms','0ms','＋30ms'],['R8','R7','R6','R5','R0'].map((v,i)=>[i*25+'%',...[-30,0,30].map(e=>data.scatter.find(r=>r.variant===v&&r.e===e).correctFair)]),true);
+let park=chart('コースによる打球分布','内外90%・中央、現行の右打者6タイプ。実測方向と飛距離を極座標に描画。');let sh='';
+data.parcels.forEach((g,i)=>{let x=90+i*180;sh+=line(x,173,x-85,113)+line(x,173,x+85,113)+txt(x,201,['内角','中央','外角'][i]+'　'+g.length+'球');for(let [d,r] of g)sh+='<circle cx="'+(x+Math.sin(d*Math.PI/180)*r*.6)+'" cy="'+(173-Math.cos(d*Math.PI/180)*r*.6)+'" r="2.4" fill="'+palette[i]+'" opacity=".5"/>'});svg(park,sh,220);
+for(const key of ['q','correctSw']){
+ let a=chart('コース × 時間差　'+(key==='q'?'平均Q':'方向一致 / 振'),'内側が負。列はms。濃い色ほど高い。±20ms以内は中央狙い、外側は時間差の向きに分類。');
+ let x=[-40,-30,-25,-20,0,20,25,30,40],z='',rows=[];
+ [-9975,-90,-75,-50,-25,0,25,50,75,90,9975].forEach((i,j)=>{let y=43+j*23,label=Math.abs(i)>100?(i<0?'内端':'外端'):i;z+=txt(24,y,label);let row=[label];x.forEach((e,l)=>{let p=76+l*51;if(!j)z+=txt(p,17,e);let v=data.courses.find(r=>r.e===e&&r.i===i)[key];row.push(v);z+='<rect x="'+(p-25)+'" y="'+(y-15)+'" width="49" height="22" fill="#075497" opacity="'+(v?Math.min(1,v*1.3):.04)+'"/>'+txt(p,y,v==null?'—':v.toFixed(2),'fill="'+(v>.4?'white':'#133348')+'"')});rows.push(row)});
+ svg(a,z,295);table(a,['位置',...x],rows)
+}
+const T=(e,w=12)=>1/(1+(Math.max(0,Math.abs(e)-w)/52)**2),range=Array.from({length:31},(_,i)=>5*(i-15)),gate=v=>{let u=Math.min(1,Math.max(0,(v-.915)/.08));return u*u*(3-2*u)};
+graph('5方式の評価曲線','理論上の外角端。Eは品質用。重複区間あり。',['ms',...methods],range.map(e=>[e,T(e),T(e,30),T(e-25),T(e,e>0?30:12),.5*(T(e)+T(e,e>0?30:12))]));
+graph('E2の用途別タイミング','外角端。方法2のゾーンは発動率。表示とコースは一致。',['ms','基本','コース','品質','ゾーン','表示'],range.map(e=>{let b=T(e),c=T(e,e>0?30:12);return[e,b,c,(b+c)/2,.35*gate(b)+.65*gate(c),c]}));
+graph('α・βの組み合わせ','一次試験。a はT補間、b は発動率補間。E1～5の係数は報告書22章参照。',['案','Q','安打/振'],data.alpha.filter(r=>/^E[1-5][ab]$/.test(r.variant)).map(r=>[r.variant,r.q,r.HSw]),true);
+for(const sign of [-1,1])graph(sign<0?'内角を引っ張る入力':'外角を流す入力','75・90%・端。Q算出時。',['ms',...methods],[20,25,30].map(k=>[sign*k,...methods.map(v=>data.edge.find(r=>r.variant===v&&r.e===sign*k).q)]),true);
+graph('入力誤差と方向再現性','17コースの探索済み入力。標準偏差ms、全振分母。',['σ','A','E2b','E2b＋75%'],[0,5,10,15,20,30,45,60].map(s=>[s,...['A','E2b','E2b_R5'].map(v=>data.error.find(r=>r.sigma===s&&r.variant===v).correctSw)]));
+graph('能力別の方向再現性','現行、誤差15ms、全17コース。',['M/P','引','中','流'],[...new Set(data.skills.map(r=>r.M+'/'+r.P))].map(k=>[k,...data.skills.filter(r=>r.variant==='A'&&r.M+'/'+r.P===k).map(r=>r.correctSw)]),true);
+graph('球速と緩急','予想→実投。振れなかった球を含む全投球分母。',['読み','接触','強打'],['fast fast','slow slow','slow fast','fast slow','normal special','special normal'].map((k,i)=>{const r=data.speed.find(r=>r.variant==='A'&&r.pair===k);return[['速→速','遅→遅','速→遅','遅→速','決→直','直→決'][i],r.contact/r.N,r.hard/r.N]}),true);
+let cpu=methods.map(v=>data.cpu.find(r=>r.v===v));
+graph('CPU 320試合・5方式','各案同一の分割条件。',['案','打率','長打率'],series(cpu,'v bat slg'),true);
+graph('CPUのミート評価','バント等を除く評価対象接触が分母。',['案','PERFECT','GREAT','GOOD','FAIR','MISS'],series(cpu,'v PERFECT GREAT GOOD FAIR MISS'),true);
+const panel=chart('打撃チェックの表示案','同じ入力の文例。実際の方向は別の行で表示。');
+panel.innerHTML+='<div class="flow"><div>現行　少し早い（22ms）</div><b>内角　前で捉えた（−22ms）</b><div>現行　少し遅い（22ms）</div><b>外角　引きつけた（＋22ms）</b><div>ジャスト（3ms早い） ／ 早すぎる（−65ms） ／ 振り遅れ（＋65ms）</div></div>';
+table(panel,['端・芯100%','現行点','E2表示点','E2品質T','E2ゾーン時間項'],[0,22,25,30,35,45,65].map(e=>[e+' ms',Math.round(100*Math.sqrt(T(e))),Math.round(100*Math.sqrt(T(e,30))),.5*(T(e)+T(e,30)),.35*gate(T(e))+.65*gate(T(e,30))]));
+graph('方向とタイミングの組み合わせ','仮想モデルB、方向一致と安打は全振分母。75・50は方向倍率。',['案','方向一致','安打/振'],['A','R5','R6','E2b','E2b_R5','E2b_R6'].map((v,i)=>{let r=data.human.find(r=>r.model==='B'&&r.variant===v);return[['A','A75','A50','E','E75','E50'][i],r.correctSw,r.HSw]}),true);
+graph('現行と次の試作候補','CPU主系列。方向は仮想モデルBの全振分母。採用は未決定。',['案','打率','長打率','外野ライナー安打率','方向一致'],['A','E2b','R5','E2b_R5'].map(v=>{let r=data.cpu.find(r=>r.v===v);return[v,r.bat,r.slg,r.ofRate,data.human.find(r=>r.model==='B'&&r.variant===v).correctSw]}),true);
+</script></html>

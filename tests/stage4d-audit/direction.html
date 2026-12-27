@@ -1,0 +1,81 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>打球方向の実測図｜第4-D</title><style>/*STYLE*/
+#nine{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}#nine button{border-radius:10px;color:#08365b;font-weight:bold;padding:6px}#nine button[aria-pressed=true]{outline:3px solid #00846f}#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin-top:14px}#stats div{background:#edf5fa;padding:6px 10px;border-radius:8px;font-size:12px}b{display:block;font-size:20px;color:#123867}#slider{width:min(420px,65vw)}#plot{background:#0c3341;border-radius:9px}#key{font-weight:700}#key span{margin-right:12px}#empty{color:#ae321f;font-weight:bold}</style>
+<header><div><small>SIMPLEST BASEBALL　 /　4-D　実測データ</small><h1>打球はどこへ飛んだか</h1></div><a href="index.html">30の図表へ →</a></header><main>
+<section><div class="row" id="filters"></div>
+<div class="row" style="margin-top:12px"><strong>入力誤差</strong><button id="prev">−</button><input type="range" aria-label="スイング時間差" id="slider"><button id="next">＋</button><b id="time"></b></div>
+<p id="note"></p><div id="stats"></div></section>
+<div class="grid"><article><h2>大花火スタジアム　<span id="amount"></span></h2><p id="empty"></p>
+<canvas id="plot" width="1340" height="710"></canvas><p id="key"></p>
+<div class="row" id="flags"></div><p>薄い破線は初期方向。実線の先の○は守備がない場合の計算上の目標、×は捕球動作の開始地点、□はフェンスとの交点です。目標がないファウルなどは角度のみを描きます。図の上下左右は球場の座標に合わせ、左打者の引っ張りは右側に表示します。</p></article>
+<article><h2>9つの時刻を比較</h2><p>各図を選ぶと左の詳細と集計が切り替わります。</p><div id="nine"></div><p>角度は打者基準で負が引っ張り、正が流し打ち。3方向はゲーム表示の分類を使用。割合と塁打の分母は絞り込み後の全スイング、速度と角度はフェアのみです。0件は未測定と区別します。</p></article></div>
+<p>球場の原点・ベース・フェンス・野手6人は実測したゲーム座標です。画面では視認性のため線の太さ、マーカーの大きさと透明度を調整しています。方向の縮小率は対象の横成分に対する倍率。0%は診断専用です。</p>
+</main><script>
+const {db,park}=/*DATA*/;
+const $=id=>document.getElementById(id),box=$('filters'),el=(tag,p)=>p.appendChild(document.createElement(tag));
+let selectors={},toggles={};
+function select(name,title,opts){let l=el('label',box);l.textContent=title;let s=selectors[name]=el('select',l);s.id=name;fill(s,opts);s.onchange=()=>{configure(name);render()}}
+function fill(s,opts){let old=s.value;s.replaceChildren();for(let o of opts){const [k,t]=Array.isArray(o)?o:[o,o];s.add(new Option(t,k))}if([...s.options].some(o=>o.value===old))s.value=old}
+select('job','試験',[['flight','同一入力 1,000回'],['scatter','方向乱数の比較'],['main','5方式・コース比較'],['speed','球種比較']]);
+for(let [id,t] of Object.entries({method:'方式',noise:'横方向乱数',hand:'打席',type:'ミート / パワー',lane:'コース',pitch:'球種・表示km/h'}))select(id,t,[]);
+select('shape','打球種類',[['all','すべて'],[0,'ゴロ'],[1,'ライナー'],[2,'フライ']]);
+select('outcome','結果',[['all','すべて'],['fair','フェア'],['hit','全安打'],[0,'空振り'],[1,'ファウル'],[2,'アウト'],[3,'単打'],[4,'二塁打'],[5,'三塁打'],[6,'本塁打'],[7,'その他']]);
+const colors=['','#ef9ab8','#b6d3eb','#45f5ad','#54ddff','#e3aafe','#ffd45a','#d5c9bd'];
+$('key').innerHTML=['ファウル','アウト','単打','二塁打','三塁打','本塁打','その他'].map((s,i)=>'<span style="border-bottom:4px solid '+colors[i+1]+'">'+s+'</span>').join('');
+for(let k of ['初期方向','目標','捕球','フェンス']){let l=el('label',$('flags'));l.style.display='flex';let i=toggles[k]=el('input',l);i.type='checkbox';i.checked=k!=='初期方向';i.oninput=render;l.append(k)}
+const keys=Object.keys(db).map(k=>k.split('|')),val=k=>selectors[k].value;
+const names={A:'現行 A',B3:'B3 一律',C:'C 理想移動',D3:'D3 片側',E2b:'E2 発動率',L:'左',R:'右'};
+function lane(k){let v=Math.abs(k);return !v?'中央':(k<0?'内':'外')+(v>=10000?(v-10000)/1000+'球外':v===9975?'ぎりぎり':v+'%')}
+const fmt=k=>k>0?'+'+k+' ms':k+' ms';
+const ids=['job','method','noise','hand','type','lane','pitch'];let times=[],when=0;
+function configure(k){
+ let pool=keys.filter(x=>x[0]===val('job'));
+ for(let i=1;i<ids.length;i++){
+  const name=ids[i],s=selectors[name],opts=[...new Set(pool.map(x=>x[i]))];
+  if(i===2)opts.sort((a,b)=>b-a);
+  if(i===5)opts.sort((a,b)=>Math.abs(a)-Math.abs(b));
+  fill(s,opts.map(v=>[v,names[v]||(i===5?lane(v):i===2?v+'%':v.replace('normal','直球 ').replace('fast','速球 ').replace('slow','遅球 ').replace('special','決め球 ').replace('弯-1',' 左変化').replace('弯1',' 右変化'))]));
+  s.disabled=opts.length===1;pool=pool.filter(x=>x[i]===s.value)
+ }
+ times=pool.map(k=>+k[7]).sort((a,b)=>a-b);if(!times.includes(when))when=times[0];$('slider').max=times.length-1;
+ $('note').textContent={flight:'右打者・標準・中央・初期位置で打球生成から着地方向までの乱数を変更。',scatter:'左右別に時刻ごと100回。0%は方向を固定した理論比較。',main:'1条件につき2〜6回の対応比較。中央は初期位置、内角は離れ、外角は寄り。方式・倍率は測定した組だけ選べます。',speed:'基準145の投手。予測的中・投球後の加減速なし。変化球のコースは曲げる前の狙い。時刻は予定誤差。'}[val('job')]+' グレーは固定条件。未測定の組は補間しません。'
+}
+function get(e){
+ let items=db[[...ids.map(val),e].join('|')];return items?.filter(([r,s])=>(val('shape')==='all'||s===+val('shape'))&&({all:true,fair:r>=2,hit:r>=3&&r<=6}[val('outcome')]??r===+val('outcome')))
+}
+function field(c,items,mini=false){
+ const g=c.getContext('2d'),w=c.width,h=c.height;
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='#0c3341';g.fillRect(0,0,w,h);
+ let scale=w/5350;g.setTransform(scale,0,0,scale,w/2-640*scale,h-990*scale);
+ const xy=p=>[p.x,p.y],o=xy(park.origin),line=(ps,col,b=6,fill=false)=>{g.beginPath();ps.forEach(p=>g.lineTo(...p));g.strokeStyle=g.fillStyle=col;g.lineWidth=b;fill?g.fill():g.stroke()};
+ const dot=(p,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(...p,r,0,7);g.fill()};
+ const bases=Object.values(park.bases).map(xy),edge=[bases[0],...park.fence.map(xy),bases[0]];
+ line(edge,'#165848',1,true);line(edge,'#c1dbb4',10);line([...bases,bases[0]],'#b59259',53);
+ for(const [x,y] of bases)g.fillStyle='#fff',g.fillRect(x-18,y-18,36,36);
+ const ray=(d,r)=>[o[0]+Math.sin(d*Math.PI/180)*r,o[1]-Math.cos(d*Math.PI/180)*r];
+ for(const [status,shape,deg,v,land,caught,wall,initial] of items||[]){
+  if(!status)continue;
+  const d=deg*(val('hand')==='L'?-1:1),clr=colors[status],dense=items.length>100;
+  g.globalAlpha=dense?.075:.48;if(toggles['初期方向'].checked&&initial!=null){g.setLineDash([35,30]);line([o,ray(initial,1040)],'#fff',6);g.setLineDash([])}
+  const target=land.length?land:ray(d,1630);line([o,target],clr,mini?15:6);
+  g.globalAlpha=dense?.32:.92;
+  if(land.length&&toggles['目標'].checked)dot(target,mini?23:13,clr);
+  if(caught.length&&toggles['捕球'].checked){let[x,y]=caught;for(let a of [-20,20])line([[x-a,y-20],[x+a,y+20]],'#fff',8)}
+  if(wall.length&&toggles['フェンス'].checked){g.strokeStyle='#ffca48';g.lineWidth=10;g.strokeRect(wall[0]-24,wall[1]-24,48,48)}
+ }
+ g.globalAlpha=1;
+ for(const [id,x,y] of park.fielders){dot([x,y],mini?56:47,'#071e38');dot([x,y],mini?34:26,'#ffbc71');if(!mini){g.fillStyle='#fff';g.font='bold 66px sans-serif';g.textAlign='center';g.fillText(id,x,y-66)}}
+ if(!items?.length){g.fillStyle='white';g.textAlign='center';g.font='bold 230px sans-serif';g.fillText(items?'該当なし':'未測定',640,-270)}
+}
+function render(){
+ $('slider').value=times.indexOf(when);$('time').textContent=fmt(when);let a=get(when)||[],n=a.length,f=a.filter(r=>r[0]>=2);
+ $('amount').textContent=n+' 振';$('empty').textContent=!n?'該当するスイングはありません':'';
+ const pct=x=>n?(100*x/n).toFixed(1)+'%':'—',count=r=>a.filter(x=>x[0]===r).length,avg=k=>f.length?(f.reduce((s,x)=>s+x[k],0)/f.length).toFixed(1):'—';
+ let values=[...[-1,0,1].map(d=>pct(f.filter(x=>x[8]===d).length)),pct(count(0)),pct(count(1)),avg(2),avg(3),pct(f.filter(x=>x[0]>=3&&x[0]<=6).length),n?(f.reduce((t,x)=>t+(x[0]<7?x[0]-2:0),0)/n).toFixed(3):'—'];
+ $('stats').innerHTML=['引っ張り','中央','流し打ち','空振り','ファウル','平均角度 °','平均 km/h','安打/振','塁打/振'].map((t,i)=>'<div>'+t+'<b>'+values[i]+'</b></div>').join('');
+ field($('plot'),a);$('nine').replaceChildren();
+ for(let e=-40;e<=40;e+=10){let b=el('button',$('nine'));b.textContent=fmt(e);b.disabled=!times.includes(e);b.setAttribute('aria-pressed',e===when);let c=el('canvas',b);c.width=420;c.height=222;field(c,get(e),true);b.onclick=()=>{when=e;render()}}
+}
+$('slider').oninput=e=>{when=times[+e.target.value];render()};
+for(let k of ['next','prev'])$(k).onclick=()=>{when=times[times.indexOf(when)+(k==='next'?1:-1)]??when;render()};
+configure();render();
+</script></html>
