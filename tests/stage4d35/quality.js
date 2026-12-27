@@ -27,7 +27,9 @@ function test({observe}){
    assert(Math.abs(a.poly[0].y-b.poly[0].y-4*field.plateScale)<1e-8);
    assert.equal(a.poly[3].y,b.poly[3].y);
    for(const j of [0,3])assert(Math.abs((b.poly[j].x-640)/(a.poly[j].x-640)-1.05)<1e-10);
-   assert.deepEqual(take(true,'take',false),b);
+   const standard=take(true,'take',false);
+   assert.deepEqual(standard.poly,b.poly);
+   assert(Math.abs(b.frames/standard.frames-.95)<1e-12);
    list.push(take(true,'strong').trace,take(false,'strong').trace);
  }
  return list;

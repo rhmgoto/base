@@ -171,6 +171,7 @@ matchEvents = (() => {
     impact={x:best.x,y:best.y,at:gameNow(),id,direction};
     // 最初の数フレームに限り実際の打席を背景に残す。判定や守備入力は進める。
     if(typeof document!=="undefined"&&canvas.width&&gameShow){
+      duelMotion?.captureContact?.(best);
       savedFrame??=document.createElement("canvas");
       savedFrame.width=canvas.width;savedFrame.height=canvas.height;
       savedFrame.getContext("2d").drawImage(canvas,0,0);

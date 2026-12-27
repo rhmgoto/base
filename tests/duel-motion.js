@@ -148,7 +148,7 @@ async function main() {
         resetSwing();
         startSwing(performance.now(),type);
         for (const progress of [.42,.53,.62,.71,.82]) {
-          advanceTo(swingState.startTime + progress * swingState.duration / batJudgmentSpeedMultiplier);
+          advanceTo(swingState.startTime + swingTimeAtProgress(progress));
           const actual = getBatSegment(progress);
           tip = null;
           drawBatter();

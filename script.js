@@ -163,8 +163,6 @@ const field = {
 const homePlateGeometry = {
   topHalfWidth: 36,
   topOffsetY: -12,
-  shoulderInset: 10,
-  sideToTopRatio: 0.55,
   sizeScale: 0.9
 };
 
@@ -423,13 +421,29 @@ const battingEase = Object.freeze({
   front: 4, width: 1.05, speed: 0.95,
   outsideReach: 0.10, reachLimit: 12, outsideReference: 1.08
 });
+// 4-D.3.6. All ratios are relative to F7. Latch one profile per delivery.
+const battingProfiles = Object.freeze({
+  current:  { speed: 1, swing: 1, zone: "old" },
+  A:        { speed: .92, swing: 1, zone: "old" },
+  B:        { speed: 1, swing: 1.15, zone: "old" },
+  C:        { speed: 1, swing: 1, zone: "normal" },
+  D:        { speed: .95, swing: 1.10, zone: "normal" },
+  E:        { speed: .92, swing: 1.15, zone: "strong" },
+  previous: { speed: 1 / battingEase.speed, swing: 1, zone: "old" }
+});
+const defaultBattingTuning = "D";
+let activeBatting = battingProfiles[defaultBattingTuning];
 let usePreviousBatting = false;
+function selectBattingProfile(key) {
+  activeBatting = Object.hasOwn(battingProfiles, key) ? battingProfiles[key] : battingProfiles[defaultBattingTuning];
+  usePreviousBatting = activeBatting === battingProfiles.previous;
+}
 function battingSpeedRatio() {
-  return usePreviousBatting ? 1 : battingEase.speed;
+  return usePreviousBatting ? 1 : battingEase.speed * activeBatting.speed;
 }
 const actualPitchSpeedReductionScale = 0.72;
 const pitchSpeedBase = 1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2;
-const actualPitchSpeedBoost = pitchSpeedBase * (actualPitchSpeedReductionScale * battingEase.speed);
+const actualPitchSpeedBoost = pitchSpeedBase * (actualPitchSpeedReductionScale * battingSpeedRatio());
 const computerPitchShapeRateScale = 0.9;
 const computerPitchStrikeZoneRateScale = 1.42;
 const pitcherAbilityTuning = {
@@ -4688,7 +4702,7 @@ function updateMenuModeView(mode = selectedMenuMode) {
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
 function startGame(modeOverride = null) {
-  usePreviousBatting = false;
+  selectBattingProfile(defaultBattingTuning);
   window.battingAnalyzer?.close();
   readMenu();
   if (modeOverride) gameMode = modeOverride;
@@ -4767,7 +4781,7 @@ function startGame(modeOverride = null) {
 }
 
 function showMenu() {
-  usePreviousBatting = false;
+  selectBattingProfile(defaultBattingTuning);
   battingFeedback.active = false;
   window.battingAnalyzer?.close();
   gameShow?.reset();
@@ -5380,8 +5394,8 @@ function startPitch(typeKey, options = {}) {
     message = "球種は 5/8/2/0 から選んでください";
     return;
   }
-  usePreviousBatting = isBattingPracticeMode() && options.analyzerInput?.comparePractice === true
-    && options.analyzerInput.difficulty === "previous";
+  selectBattingProfile(isBattingPracticeMode() && options.analyzerInput?.comparePractice === true
+    ? options.analyzerInput.difficulty : defaultBattingTuning);
   cpuAI?.confirmMatchup();
   cpuAI?.startDelivery?.(options.decision);
   if (Number.isFinite(options.pitcherX)) {
@@ -5481,7 +5495,7 @@ function getPitchVerticalTarget() {
 
 function pitchTravelFrames(pitch, startY, speedKmh) {
   const speedRatio = speedKmh / (150 * pitch.baseKmhFactor);
-  const boost = usePreviousBatting ? pitchSpeedBase * actualPitchSpeedReductionScale : actualPitchSpeedBoost;
+  const boost = activeBatting === battingProfiles[defaultBattingTuning] ? actualPitchSpeedBoost : pitchSpeedBase * (actualPitchSpeedReductionScale * battingSpeedRatio());
   return (field.plateY - startY) / (8.05 * pitch.speedFactor * speedRatio * boost);
 }
 
@@ -8623,9 +8637,26 @@ function getPitchCrossingTime() {
     ? gameNow() + (field.plateY - ball.y) * tickMs / ball.vy : ball.plateTime);
 }
 
+// SW-B: remove time smoothly during the load, with unchanged speed from .42 onward.
+// The positive root below inverts the same quadratic without cancellation near zero.
+const swingRampEnd = .42;
+function swingTimeAtProgress(p, duration = swingState.duration, profile = activeBatting) {
+  const x = Math.min(1, Math.max(0, p) / swingRampEnd);
+  const advance = .56 * (1 - 1 / profile.swing);
+  return duration / batJudgmentSpeedMultiplier * (p - advance * x * (2 - x));
+}
+
+function swingProgressAtTime(ms, duration = swingState.duration, profile = activeBatting) {
+  const t = Math.max(0, ms) / (duration / batJudgmentSpeedMultiplier);
+  const advance = .56 * (1 - 1 / profile.swing);
+  if (t >= swingRampEnd - advance) return t + advance;
+  const b = 1 - 2 * advance / swingRampEnd;
+  return 2 * t / (b + Math.sqrt(b * b + 4 * advance * t / swingRampEnd ** 2));
+}
+
 function getSwingTiming() {
   const crossing = getPitchCrossingTime();
-  const idealLead = swingState.duration / batJudgmentSpeedMultiplier * .56;
+  const idealLead = swingTimeAtProgress(.56);
   // 描画周期で異なる浮動小数の端数が打球方向に残らないよう、μsに揃える。
   const error = Math.round((swingState.startTime + idealLead - crossing) * 1000) / 1000;
   const deviation = Math.max(0, Math.abs(error) - 12);
@@ -8644,7 +8675,7 @@ function canWaitForImpact(best, timing, delta) {
   const steps = isOutsideContactPoint(best.x) && best.y < field.plateY - 12 * field.plateScale
     ? Math.min(Math.ceil(2 * tickMs / delta), Math.ceil((targetY - ball.y) / dy) + 1) : 1;
   for (let step = 1; step <= steps; step++) {
-    const progress = getBatSwingProgress() + step * delta * batJudgmentSpeedMultiplier / swingState.duration;
+    const progress = swingProgressAtTime(gameNow() - swingState.startTime + step * delta);
     if (progress > maxRegularSwingContactProgress) break;
     const x = ball.x + step * (ball.x - ball.prevX), y = ball.y + step * dy;
     if (isBallHittingBatter(x, y)) break;
@@ -19257,13 +19288,10 @@ function getHomePlatePoints() {
   const scale = field.plateScale * homePlateGeometry.sizeScale;
   const halfTop = homePlateGeometry.topHalfWidth * scale;
   const topY = field.plateY + homePlateGeometry.topOffsetY * scale;
-  const shoulderInset = homePlateGeometry.shoulderInset * scale;
-  const sideLength = halfTop * 2 * homePlateGeometry.sideToTopRatio;
-  const shoulderHalfWidth = halfTop - shoulderInset;
-  const shoulderDrop = Math.sqrt(sideLength ** 2 - shoulderInset ** 2);
-  const pointDrop = Math.sqrt(sideLength ** 2 - shoulderHalfWidth ** 2);
-  const shoulderY = topY + shoulderDrop;
-  const pointY = shoulderY + pointDrop;
+  // 17 : 8.5 : 8.5. The strike reference remains field.plateY.
+  const shoulderHalfWidth = halfTop;
+  const shoulderY = topY + halfTop;
+  const pointY = shoulderY + halfTop;
   return [
     { x: field.plateX - halfTop, y: topY },
     { x: field.plateX + halfTop, y: topY },
@@ -19346,25 +19374,19 @@ function isBallInGoodContactZone(x = ball.x, y = ball.y, radius = ball.radius) {
 }
 
 
+const zoneScoreRates = [0, 20, 50, 80, 100, 130, 170, 190];
+const zoneScoreCurves = {
+  old:    [1, .98, .85, .65, .50, .30, .10, 0],
+  normal: [1, 1,   .90, .73, .58, .30, .10, 0],
+  strong: [1, 1,   .92, .77, .62, .33, .10, 0]
+};
 function getZoneScoreFromDistanceRate(rate = 100) {
   const zoneDistanceRate = Math.max(0, rate);
-  const scoreCurve = [
-    { rate: 0, score: 1 },
-    { rate: 20, score: 0.98 },
-    { rate: 50, score: 0.85 },
-    { rate: 80, score: 0.65 },
-    { rate: 100, score: 0.5 },
-    { rate: 130, score: 0.3 },
-    { rate: 170, score: 0.1 },
-    { rate: 190, score: 0 }
-  ];
-  if (zoneDistanceRate >= scoreCurve[scoreCurve.length - 1].rate) return 0;
-  for (let index = 1; index < scoreCurve.length; index += 1) {
-    const next = scoreCurve[index];
-    if (zoneDistanceRate > next.rate) continue;
-    const previous = scoreCurve[index - 1];
-    const progress = (zoneDistanceRate - previous.rate) / (next.rate - previous.rate);
-    return previous.score + (next.score - previous.score) * progress;
+  const scoreCurve = zoneScoreCurves[activeBatting.zone];
+  for (let i = 1; i < zoneScoreRates.length; i++) {
+    if (zoneDistanceRate > zoneScoreRates[i]) continue;
+    const u = (zoneDistanceRate - zoneScoreRates[i-1]) / (zoneScoreRates[i] - zoneScoreRates[i-1]);
+    return scoreCurve[i-1] + (scoreCurve[i] - scoreCurve[i-1]) * u;
   }
   return 0;
 }
@@ -19543,7 +19565,7 @@ function getSwingProgress() {
 function getBatSwingProgress() {
   if (!swingState.isSwinging) return 0;
   if (isBuntStanceActive()) return 1;
-  return clamp((gameNow() - swingState.startTime) / (swingState.duration / batJudgmentSpeedMultiplier), 0, 1);
+  return clamp(swingProgressAtTime(gameNow() - swingState.startTime), 0, 1);
 }
 
 function getBatSwingArc(progress) {
@@ -19621,6 +19643,15 @@ function draw() {
     if (ppDetailState.active) drawPpDetailPanel();
     return;
   }
+  drawPlateScene();
+  drawBattingFeedback();
+  drawHitEffect();
+  if (pauseMenuState.active) drawPauseMenu();
+  if (isSwitchBatterChoicePending()) drawSwitchBatterChoice();
+  if (ppDetailState.active) drawPpDetailPanel();
+}
+
+function drawPlateScene(impact = null) {
   drawField();
   drawPlateAndZone();
   drawGoodContactZone();
@@ -19639,17 +19670,13 @@ function draw() {
   drawHbpHitBox();
   if (ball.active) {
     drawBallTrail();
-    drawBall();
+    if (impact) drawBaseballIcon(impact.x, impact.y, ball.radius, "#ffffff", ball.spin);
+    else drawBall();
   }
   drawSwingEffect();
   drawPitchSpeedDisplay();
   drawHud();
   drawPitcherGameRecordsBoard();
-  drawBattingFeedback();
-  drawHitEffect();
-  if (pauseMenuState.active) drawPauseMenu();
-  if (isSwitchBatterChoicePending()) drawSwitchBatterChoice();
-  if (ppDetailState.active) drawPpDetailPanel();
 }
 
 function drawSwitchBatterChoice() {

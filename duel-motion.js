@@ -501,13 +501,35 @@ duelMotion = (() => {
       y: segment.y2 - batter.y - dy * end };
   }
 
+  // The camera briefly holds the confirmed contact. The old capture used
+  // the preceding RAF, which could still be showing the load on a fast pitch.
+  let impactPoint = null;
+  function captureContact(best) {
+    if (!hasBat() || !swingState.madeContact || !Number.isFinite(best?.swingProgress)) return;
+    impactPoint = best;
+    try { drawPlateScene(best); }
+    finally { impactPoint = null; }
+  }
+
   function turnBat(frames, team, age, progress, flip, pace = 1) {
     const cfg = batting;
     const s = cfg.scale;
     const [, , , contact, high, finish] = frames;
-    const forward = smooth(cfg.turn * pace, cfg.extend * pace, progress);
+    const forward = impactPoint ? 1 : smooth(cfg.turn * pace, cfg.extend * pace, progress);
     const strike = path(progress, flip);
-    const lift = smooth(maxRegularSwingContactProgress * swingState.duration / batJudgmentSpeedMultiplier, cfg.rise, age);
+    // Pose only the held PNG on a confirmed hit. Keep the bat length fixed
+    // and limit the reach of the arms, including on assisted contacts.
+    if (impactPoint) {
+      const dx = (impactPoint.x - batter.x) * flip - strike.x;
+      const dy = impactPoint.y - batter.y - strike.y;
+      const angle = Math.atan2(dy, dx);
+      const target = clamp(angle, getBatSwingArc(maxRegularSwingContactProgress).angle, getBatSwingArc(.42).angle);
+      strike.angle = Math.min(strike.angle, target);
+      const reach = clamp(Math.hypot(dx, dy) - strike.length + 5, 0, 36);
+      strike.x += reach * Math.cos(strike.angle);
+      strike.y += reach * Math.sin(strike.angle);
+    }
+    const lift = smooth(swingTimeAtProgress(maxRegularSwingContactProgress), cfg.rise, age);
     const wrap = smooth(cfg.rise, cfg.wrap, age);
     const settle = smooth(cfg.wrap, cfg.settle, age);
     const px = cfg.anchor[0], py = cfg.anchor[1] - cfg.restY / s;
@@ -573,9 +595,8 @@ duelMotion = (() => {
     const s = cfg.scale;
     const flip = activeBatterSide === "L" ? -1 : 1;
     const swing = swingState.isSwinging && state.input?.at === swingState.startTime;
-    const age = swing ? now - swingState.startTime : 0;
-    const sweep = swingState.duration / batJudgmentSpeedMultiplier;
-    const progress = clamp(age / sweep, 0, 1);
+    const age = impactPoint ? swingTimeAtProgress(impactPoint.swingProgress) : swing ? now - swingState.startTime : 0;
+    const progress = impactPoint?.swingProgress ?? clamp(swingProgressAtTime(age), 0, 1);
     const end = swingState.duration + swingState.followHoldDuration;
     const reset = smooth(end - cfg.returnLead, end, age);
     const pace = swing ? state.input.pace : 1;
@@ -589,14 +610,14 @@ duelMotion = (() => {
     drawFireworksContactShadow(-8 + 22 * step, 51, 68 + 18 * step, .85);
     drawFireworksContactShadow(-30, 56, 26, 1 - step * .3);
     drawFireworksContactShadow(22 + 52 * step, 47, 28, 1 - up * (1 - step));
-    if (swing) dust(74, 47, age - cfg.plant * pace * sweep, .94);
+    if (swing) dust(74, 47, age - swingTimeAtProgress(cfg.plant * pace), .94);
     ctx.translate(-cfg.anchor[0] * s, cfg.restY - cfg.anchor[1] * s);
     ctx.scale(s, s);
     if (boost) {
       ctx.shadowColor = "#ff4630";
       ctx.shadowBlur = 16;
     }
-    if (progress < cfg.turn * pace || reset > .48) loadBat(frames, up, step, breath);
+    if (!impactPoint && (progress < cfg.turn * pace || reset > .48)) loadBat(frames, up, step, breath);
     else turnBat(frames, team, age, progress, flip, pace);
     ctx.restore();
     if (boost) drawTemporaryBoostFloatingLabel(batter.x, batter.y - 90, getPinchHitBoostLabel(activeBatter, "power"));
@@ -620,8 +641,8 @@ duelMotion = (() => {
     const flip = hit.side === "L" ? -1 : 1;
     const height = isInfieldOverviewActive() ? .235 : .16;
     const first = Math.max(batting.impact, hit.progress);
-    const age = mix(first * swingState.duration / batJudgmentSpeedMultiplier, batting.wrap, t);
-    const p = Math.min(1, age * batJudgmentSpeedMultiplier / swingState.duration);
+    const age = mix(swingTimeAtProgress(first), batting.wrap, t);
+    const p = Math.min(1, swingProgressAtTime(age));
     ctx.save();
     ctx.translate(r.x - flip * (1 - t) * 14, r.y + height * 214);
     ctx.scale(flip * height, height);
@@ -649,5 +670,5 @@ duelMotion = (() => {
     }
     ctx.restore();
   }
-  return { ready, pitch, bat, reset, release, contact, runner, impact, finish, swing, hasBat, resume };
+  return { ready, pitch, bat, reset, release, contact, captureContact, runner, impact, finish, swing, hasBat, resume };
 })();

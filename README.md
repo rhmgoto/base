@@ -14,6 +14,15 @@ powershell -ExecutionPolicy Bypass -File tools/open-game.ps1 -NoOpen
 
 フォルダーの `index.html` を直接開いた場合にも音が鳴るよう、`audio/local-effects.js` を同梱しています。ブラウザーが自動再生を保留した場合は、タイトル画面の「BGM開始」を押してください。[音の仕組みと確認方法](AUDIO-SYSTEM.md)
 
+## 第4-D.3.6から開発を再開する
+
+別PCの作業ツリーに未保存の変更がないことを `git status` で確認してから、`git switch main` と `git pull --ff-only origin main` を実行します。新規に取得する場合は `git clone https://github.com/rhmgoto/base.git` で履歴も取得してください。
+
+打撃の標準設定はD案です。起動後に「打撃練習」→ F8 →「打ち比べ 4-D.3.6」で、F7とA〜Eの6方式を比較できます。次回は青空グラウンドでの本塁打増加と、ライン際のライナーが安打になりやすい点を優先して確認します。
+
+- [変更内容・計測結果・再現手順](BATTING-STAGE4D36.md) ／ [比較ページ](docs/stage4d36/index.html)
+- 基本動作の確認は `node tests/stage4d36/quality.js`、全体の確認は `powershell -ExecutionPolicy Bypass -File tests/run-smoke.ps1` を実行します。
+
 ## 試合記録と成績
 
 試合中は Esc または「ポーズ・設定」から「試合成績」「PPランキング」を開けます。終了後は打撃表の打席結果を選ぶと一球ごとの記録が、PPを選ぶと採点内訳が開きます。メイン画面の「記録・成績」で保存済みの試合と通算成績を確認できます。

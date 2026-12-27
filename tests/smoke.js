@@ -4939,7 +4939,7 @@ const pitchSpeedChangeState = JSON.parse(runInGame(
 ));
 
 assert(Math.abs(pitchSpeedChangeState.actualSpeedReductionScale - 0.8 * 0.9) < 0.000001, "release speed should be 90% of the previous scale");
-assert(Math.abs(pitchSpeedChangeState.actualSpeedBoost - (1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * pitchSpeedChangeState.actualSpeedReductionScale * 0.95)) < 0.000001, "actual pitch speed should be reduced without changing displayed speed");
+assert(Math.abs(pitchSpeedChangeState.actualSpeedBoost - (1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * pitchSpeedChangeState.actualSpeedReductionScale * 0.95 * 0.95)) < 0.000001, "actual pitch speed should be reduced without changing displayed speed");
 assert(Math.abs(pitchSpeedChangeState.bendEffect - 1.15) < 0.000001, "pitch bend effect should be boosted by fifteen percent");
 assert(Math.abs(pitchSpeedChangeState.effect - (1.05 * 1.15)) < 0.000001, "pitch speed-change effect should be boosted another fifteen percent");
 assert(Math.abs(pitchSpeedChangeState.amount - ((0.0018 + 10 * 0.00072) * 9 * 1.05 * 1.15)) < 0.000001, "pitch speed-change amount should use the boosted effect");
@@ -10705,8 +10705,8 @@ const computerPitchAndSwingState = JSON.parse(runInGame(
     ball.crossedPlate = false;
     ball.staminaMistake = false;
     ball.pitchAbilityMultiplier = 1;
-    ball.pitchStartTime = performance.now() - 420;
-    ball.plateTime = performance.now() + 420;
+    ball.pitchStartTime = gameNow() - 420;
+    ball.plateTime = gameNow() + 420;
     ball.curvePower = 0;
     ball.speedScale = 1;
     ball.vx = 0;
@@ -10845,8 +10845,9 @@ assert(computerPitchAndSwingState.threeBallBackdoorIntent === "backdoor" && comp
 assert(computerPitchAndSwingState.threeBallFastIsStrike === true && computerPitchAndSwingState.threeBallSlowIsStrike === true, "computer pitchers should not intentionally waste pitches in any three-ball count");
 assert(computerPitchAndSwingState.plainFastBendSegments === 0 && computerPitchAndSwingState.plainFastSpeedSegments === 0 && computerPitchAndSwingState.plainNormalBendSegments === 0 && computerPitchAndSwingState.plainNormalSpeedSegments === 0, "plain edge fastballs and straight pitches should stay unshaped");
 assert(computerPitchAndSwingState.shapedTargetNearBatter === false, "computer pitchers should rarely choose targets near the batter body");
-assert(computerPitchAndSwingState.shapedCurvePower > 0.25, "computer pitch shaping should visibly bend the live pitch");
-assert(computerPitchAndSwingState.shapedSpeedScale > 1.008, "computer pitch shaping should visibly change live pitch speed");
+// Compare a single tick at the same distance travelled as the F7 test.
+assert(computerPitchAndSwingState.shapedCurvePower > 0.25 * 0.95 ** 2, "computer pitch shaping should visibly bend the live pitch");
+assert(computerPitchAndSwingState.shapedSpeedScale > 1 + 0.008 * 0.95, "computer pitch shaping should visibly change live pitch speed");
 assert(computerPitchAndSwingState.strikeConfidence > computerPitchAndSwingState.ballConfidence + 0.45, "computer batting should strongly prefer pitches projected near the plate");
 assert(computerPitchAndSwingState.swungAtObviousBall === false, "computer batting should usually take obvious balls");
 assert(computerPitchAndSwingState.cpuSwing0Strike === "strong", "computer batters should use strong swings with no strikes");

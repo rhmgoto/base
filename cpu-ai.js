@@ -282,7 +282,10 @@ cpuAI = (() => {
     const samples=sw.samples;
     samples.push({ms:now-sw.start,x:ball.x,y:ball.y});
     if(samples.length>4)samples.shift();
-    const z=AI.observe(sw.a,sw.s,sw.d,samples,{x:field.plateX,y:field.plateY,half:field.strikeZoneWidth/2+12});
+    // Preserve the strategy's timing bias relative to the new ideal input.
+    const leadShift = typeof swingTimeAtProgress === "function"
+      ? swingTimeAtProgress(.56) - swingTimeAtProgress(.56, swingState.duration, battingProfiles.current) : 0;
+    const z=AI.observe(sw.a,sw.s,sw.d,samples,{leadShift,x:field.plateX,y:field.plateY,half:field.strikeZoneWidth/2+12});
     if(!z)return;
     sw.decision=z;
     if(z.action==="wait")return;
@@ -319,7 +322,7 @@ cpuAI = (() => {
       dir:contact&&dir?Math.sign(dir.x):0,kind,bunt:swung&&swingState.type==="bunt",
       full:swung&&swingState.type==="strong",pace:pitchPace(currentPitchType,ball.speedScale),
       breaking:Math.abs(ball.curvePower)>.24||ball.speedScale<.94,
-      timing:!swung?0:contact?diff:swingState.startTime+145-ball.plateTime};
+      timing:!swung?0:contact?diff:swingState.startTime+145+(swing?.decision?.leadShift||0)-ball.plateTime};
     rec.method=!swung?"take":swing?.a.method??({weak:"half",strong:"full",grounder:"ground",bunt:"bunt"})[swingState.type];
     rec.order=s.order?.kind??"normal";
     const logbook=history[battingTeam];

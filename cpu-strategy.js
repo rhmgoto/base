@@ -348,7 +348,8 @@ const BaseballStrategy = (() => {
     const focus=clip((d.eye-.64)/.33,-1,1);
     const precision=Math.max(0,focus),impatience=Math.max(0,-focus);
     const inputLead=8*clip((56-d.timing)/42);
-    const threshold=contactWindow-error-steer+inputLead;
+    const leadShift=a.swing==="bunt"?0:(plate.leadShift||0);
+    const threshold=contactWindow-error-steer+inputLead+leadShift;
     const aim=dx*(a.fly?.66:a.method==="full"?.58:.48)+a.aim+expected*(2+6*a.strength);
     // Protect with two strikes. Otherwise be selective near the corners,
     // especially if the count permits waiting for a better pitch.
@@ -379,7 +380,7 @@ const BaseballStrategy = (() => {
     const commit=remaining<=Math.max(a.swing==="bunt"?115:48,threshold);
     const compact=a.method==="normal"&&(confidence<.67||(!guessed&&quick&&s.b.meet<=6));
     const action=commit?(a.roll<swingChance?(compact?"weak":a.swing):"take"):"wait";
-    return {ms:p.ms,x:projected,remaining,pace,aim,confidence,threshold,swingChance,guessed,
+    return {ms:p.ms,x:projected,remaining,pace,aim,confidence,threshold,leadShift,swingChance,guessed,
       action,steer,order:a.order,method:action==="take"?"take":a.method};
   }
 

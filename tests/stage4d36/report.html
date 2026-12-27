@@ -1,0 +1,72 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打撃の比較 ｜ SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3fa;color:#102b47;font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{color:white;background:linear-gradient(115deg,#082345,#11528f);border-bottom:5px solid #ffc62b}
+main,header div,nav div{width:min(1160px,94%);margin:auto}header div{padding:26px 0}small{letter-spacing:2px;color:#ffdb76;font-weight:bold}h1{margin:4px 0;font-size:clamp(23px,4vw,36px)}
+nav{position:sticky;top:0;background:white;box-shadow:0 2px 12px #14305a20;z-index:2}nav div{display:flex;gap:10px;align-items:center;padding:10px 0;flex-wrap:wrap}select{max-width:65vw;padding:7px;border:1px solid #ccd8e5;border-radius:8px;background:white;color:#102b47;font:inherit}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px;padding:18px 0 50px}
+article{background:white;min-width:0;border-radius:14px;padding:16px;box-shadow:0 4px 14px #1731510e}h2{font-size:17px;margin:0 0 9px}h2 b{color:#1472be;font-size:13px;margin-right:10px}p{font-size:13px;color:#486078;margin:6px 0}img,svg{width:100%;display:block;border-radius:7px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:6px}.bar{display:grid;grid-template-columns:78px 1fr;align-items:center;padding:6px 0;border-bottom:1px solid #edf3fa}.line{font-size:12px;line-height:18px;display:flex;align-items:center;gap:5px}.line i{height:9px;border-radius:0 6px 6px 0}
+.full{grid-column:1/-1}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;font-size:12px;white-space:nowrap}td,th{padding:5px;border:2px solid white;background:#edf4fc}td:first-child,th:first-child{font-weight:bold;position:sticky;left:0}a{color:#115aa4}input{width:100%}.key{font-size:12px;font-weight:bold}.tag{border-radius:6px;background:#e4f6ec;color:#12643c;padding:4px 8px}
+</style><header><div><small>SIMPLEST BASEBALL　/　4-D.3.6</small><h1>打撃のタイミングと打球品質</h1>基準は第4-D.3.5のF7。仮想プレイヤーとCPU戦による計測。実際のプレイヤーの成績は含みません。</div></header>
+<nav><div><label>比較先 <select id="pick"></select></label><span class="key" style="color:#75859c">● F7</span><span id="key" class="key" style="color:#0577bb"></span><span class="tag">標準 D</span><a href="human.csv">仮想打撃 CSV</a><a href="league.csv">試合 CSV</a></div></nav>
+<main id="grid"></main>
+<script>
+const data=/*DATA*/;
+const pick=document.getElementById('pick'),grid=document.getElementById('grid');
+const labels={D:'D 総合調整',current:'新本塁のみ（練習のF7）',A:'A 球速重視',B:'B スイング重視',C:'C 好打重視',E:'E さらに易しい',T2:'速度のみ',T3:'SW-Aのみ',T4:'SW-Bのみ',T5:'Zのみ',T6:'速度＋SW-B',T7:'速度＋Z',T8:'SW-B＋Z'};
+for(const [k,t] of Object.entries(labels))pick.add(new Option(t,k));
+const colors=['#8292aa','#0577bb'];
+const img=k=>'<a href="'+k+'.jpg"><img loading="lazy" alt="'+k+'" src="'+k+'.jpg"></a>';
+const duo=(a,b)=>'<div class="duo">'+img(a)+img(b)+'</div>';
+function view(){
+ grid.innerHTML='';const v=pick.value,vs=['F7',v];document.getElementById('key').textContent='● '+labels[v];
+ const panel=(name,body,note='',full=false)=>grid.insertAdjacentHTML('beforeend','<article class="'+(full?'full':'')+'"><h2><b>'+String(grid.children.length+1).padStart(2,'0')+'</b>'+name+'</h2>'+body+'<p>'+note+'</p></article>');
+ const rows=(k,id=v)=>data[k].filter(r=>(r.v||r.variant)===id);
+ const human=(k,id=v,m='H34')=>+rows('human',id).find(r=>r.model===m)[k];
+ const bars=(groups,rate=true)=>{
+  const max=Math.max(.001,...groups.flatMap(g=>g.slice(1)));
+  return groups.map(([label,...values])=>'<div class="bar"><span>'+label+'</span><div>'+values.map((x,i)=>'<div class="line"><i style="width:'+Math.max(0,78*x/max)+'%;background:'+colors[i]+'"></i>'+(rate?(100*x).toFixed(2)+'%':(+x).toFixed(2))+'</div>').join('')+'</div></div>').join('');
+ };
+ const graph=(fn,m=1)=>'<svg viewBox="0 0 440 165"><path d="M10 8V152H430 M10 80H430" stroke="#dee7f2" fill="none"/>'+vs.map((id,j)=>'<polyline fill="none" stroke="'+colors[j]+'" stroke-width="3" points="'+Array.from({length:191},(_,i)=>(10+i*420/190)+','+(152-140*fn(id,i)/m)).join(' ')+'"/>').join('')+'</svg>';
+ const p=data.plot;
+ panel('ホームベースの新旧比較',duo('F7-bare','D-bare'),'左はF7、右はD。撮影条件は共通。');
+ panel('黄色ゾーンとの位置関係',duo('F7-zone','D-zone'),'黄色の輪郭と投手側の前縁を固定。');
+ const count=id=>rows('calls',id).reduce((a,r)=>a+Number(r.strike),0);
+ panel('判定範囲と見逃しストライク','<svg viewBox="565 705 150 130" style="height:160px">'+vs.map((id,j)=>'<polygon points="'+p[id].plate.map(q=>q.x+','+q.y).join(' ')+'" fill="'+colors[j]+'22" stroke="'+colors[j]+'"/>').join('')+'</svg>'+bars([['ストライク',...vs.map(id=>count(id)/1200)]]),'際どい球を多く含む1,200球。');
+ const speeds=[120,140,150,160,180,220],fly=(id,s)=>rows('flights',id).find(r=>+r.speed===s);
+ panel('実球速係数',bars([['F7比',1,+fly('F7',150).estimate/+fly(v,150).estimate]]),'表示球速は共通。係数は飛行時間の理論値から逆算。');
+ for(const [key,title] of [['flight','飛行時間'],['ideal','理想入力時刻']])panel(title+'（ms）',bars(speeds.map(s=>[s+' km/h',...vs.map(id=>+fly(id,s)[key])]),false),'リリースから計測。2ms刻みの直球軌道から本塁通過を補間。');
+ const t=(id,x)=>{let f=Math.min(x/.42,1);return id==='T3'?x*281.25/1.1:281.25*x-(157.5-p[id].lead)*f*(2-f)};
+ panel('スイング進行と時間',graph((id,i)=>t(id,i/190),300),'理論値。横は進行度 0〜100%、縦は入力後 0〜300ms。');
+ const w=(id,i,x=0)=>rows('width',id).find(r=>+r.i===i&&+r.releaseOffset===x&&+r.speed===150);
+ panel('SW-A と SW-B',bars([['中央',0],['内角',-9975],['外角',9975]].map(([l,i])=>[l,+w('T3',i).normal,+w('T4',i).normal]),false),'灰は全体高速化、青は前半高速化。150km/hの通常接触幅（ms）。');
+ panel('スイング速度',graph((id,i)=>.28125/(t(id,i/190+.001)-t(id,i/190)),1.7),'理論値。横は進行度、縦はF7に対する速度比（上限1.7）。');
+ panel('インパクト前後の通常接触幅',bars([['中央',0],['内角',-9975],['外角',9975],['外角クロス',9975,-86]].map(([l,i,x])=>[l,...vs.map(id=>+w(id,i,x).normal)]),false),'150km/h、1ms刻みで通常接触した入力数。');
+ panel('スイングの連続比較　F7 ／ D','<div class="duo" id="film"></div><input id="time" type="range" min="0" max="10" value="5" aria-label="コマ選択"><div id="clock"></div>','ブラウザ撮影。下のバーで同じ経過時間の素振りを比較。',true);
+ const range=document.getElementById('time');range.oninput=()=>{const age=[0,40,80,112,128,143.18,157.5,176,214,275,360][range.value];document.getElementById('film').innerHTML=img('F7-swing-'+age)+img('D-swing-'+age);document.getElementById('clock').textContent=age+' ms'};range.oninput();
+ panel('黄色ゾーン評価 Z',graph((id,i)=>p[id].z[i]),'距離率 0〜190%、縦は0〜1。');
+ panel('Z の改善量',graph((id,i)=>p[id].z[i]-p.F7.z[i],.13),'距離率 0〜190%、縦は0〜0.13。');
+ panel('距離率別の平均 Q',bars([20,50,80,100,130,170].map(k=>['〜'+k+'%',...vs.map(id=>+rows('aligned-cuts',id).find(r=>r.group==='zone'&&+r.key===k)?.q||0)]),false),'9コースの接触を区間別に集計。各区間は直前の上限を含みません。');
+ for(const [key,title] of [['q','打球品質 Q'],['miss','空振り率']]){
+ const a=rows('aligned'),times=[...new Set(a.map(r=>r.e))],names=['内ボール','内端','内75','内50','中央','外50','外75','外端','外ボール'];
+ panel('コースとタイミング ／ '+title,'<div class="scroll"><table><tr><th>ms</th>'+times.map(e=>'<th>'+e+'</th>').join('')+'</tr>'+[...new Set(a.map(r=>r.i))].map((i,j)=>'<tr><td>'+names[j]+'</td>'+a.filter(r=>r.i===i).map(r=>'<td style="background:rgba('+(key==='q'?'48,171,136':'245,126,46')+','+(+r[key]*.9+.04)+')">'+(r[key]?Number(r[key]).toFixed(2):'—')+'</td>').join('')+'</tr>').join('')+'</table></div>',labels[v]+'、各入力6球。空欄は評価なし。横スクロール可。',true);
+ }
+ panel('外角クロスファイアー',bars(['fairSw','hs'].map((k,i)=>[['フェア','安打'][i],...vs.map(id=>+rows('cross-cuts',id).find(r=>r.group==='route'&&r.key==='cross')[k])])),'同一通過点にそろえた440球。');
+ for(const [title,...keys]of [['通常接触と救済接触','normal','saved'],['ファウル率','foulSw'],['弱い凡打率','weakSw'],['強打率','hardSw']])panel(title,bars(keys.map((k,i)=>[keys.length===1?'H3＋H4':i?'救済':'通常',...vs.map(id=>human(k,id))])),'仮想打撃、スイング数が分母。');
+ panel('ミート別 安打／振',bars(rows('meet','D').map((r,i)=>['M'+r.M,+rows('meet','F7')[i].hs,+r.hs])),'F7 と D の比較。');
+ panel('仮想プレイヤー別 安打／振',bars(Array.from({length:7},(_,i)=>['H'+i,...vs.map(id=>human('hs',id,'H'+i))])),'各モデル1,200球。');
+ panel('6方式の比較','<div class="scroll"><table><tr><th>方式</th><th>空振※</th><th>通常</th><th>フェア</th><th>安打</th><th>強打</th></tr>'+['F7','current','A','B','C','D','E'].map(id=>'<tr><td>'+id+'</td>'+['strikeMiss','normal','fairSw','hs','hardSw'].map(k=>'<td>'+(100*human(k,id)).toFixed(2)+'%</td>').join('')+'</tr>').join('')+'</table></div>','H3＋H4。※見逃しならストライクになる球へのスイング。current は本塁だけ変更。');
+ panel('方向の再現性',bars([-25,0,25].map(e=>[e+' ms',...vs.map(id=>+rows('aligned-cuts',id).find(r=>r.group==='e'&&+r.key===e).direction)])),'引っ張り・中央・流し打ちが狙いと一致したフェアの割合。');
+ for(const [k,tit]of [['bat','打率'],['slg','長打率'],['hr','本塁打数'],['runs','平均得点'],['ofRate','外野ライナー安打率']]){
+ const vals=['F7','D'].map(id=>+rows('totals',id).find(r=>r.series==='5')[k]);
+ panel('CPU ／ '+tit,bars([['計1,600戦',...vals]],k==='ofRate')+'<strong>'+vals.map(x=>x.toFixed(k==='hr'?0:3)).join(' → ')+'</strong>','大花火スタジアム、3回制、F7 → D。得点は両チーム合計。');
+ }
+ panel('反復操作と安打／振',bars(rows('stress','D').filter(r=>r.parkId==='shiokaze').map(r=>[r.policy,+rows('stress','F7').find(a=>a.parkId===r.parkId&&a.policy===r.policy).hs,+r.hs])),'潮風球場。1条件1,000振、F7 → D。');
+ panel('総合比較 ／ F7 → D',bars(['strikeMiss','fairSw','hs','hardSw'].map((k,i)=>[['空振※','フェア','安打','強打'][i],human(k,'F7'),human(k,'D')])),'H3＋H4。安打と強打は増加。ストライク空振りは微増。');
+ panel('打撃練習 ／ F8',duo('practice','scores'),'実機ブラウザでの操作例。試行数は集計テスト用。');
+ panel('打席での動作',duo('D-right','D-left')+duo('D-pull','D-push')+duo('D-contact-D','D-miss')+duo('D-impact','D-after'),'左右の構え、内角・外角、接触直前と空振り、接触処理とカメラ切り替え直後。');
+}
+pick.onchange=view;view();
+</script></html>
