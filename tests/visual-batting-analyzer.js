@@ -28,7 +28,7 @@ async function run(){
     const field=(n,v)=>page.locator('[data-setting="'+n+'"]').fill(String(v));
     const panel=page.locator("#battingAnalyzerPanel");
     assert(await panel.isVisible());
-    assert.equal(await panel.locator("[data-ui=mode]").inputValue(),"zoneTiming");
+    assert.equal(await panel.locator("[data-ui=mode]").inputValue(),"stage4");
     await shot("01-overview");
     await panel.locator("details").first().locator("summary").click();
     await panel.locator("[data-layer=heat]").check();

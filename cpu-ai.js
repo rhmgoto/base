@@ -772,7 +772,8 @@ cpuAI = (() => {
     const s=situation(),d=levels[t];
     const options=selected[t].pitchers.filter(p=>canUsePitcher(t,p.id)).map(arm);
     const record=ensurePitcherGameRecord(t,activePitcher);
-    const decision=AI.bullpen(s,d,style(t),record,options);
+    const workload=typeof pitcherWorkloadRecord==="function"?pitcherWorkloadRecord(record):record;
+    const decision=AI.bullpen(s,d,style(t),workload,options);
     log("継投",{...decision,stamina:s.stamina});
     return decision.replace&&changePitcher(t,decision.candidates[0].id);
   }

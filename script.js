@@ -8637,9 +8637,9 @@ function canWaitForImpact(best, timing, delta) {
 function checkSwingContact(delta = tickMs) {
   const bestHit = findBestSwingContact();
   if (!bestHit) return;
-  const mode = window.battingAnalyzer?.mode() ?? "zoneTiming";
+  const mode = window.battingAnalyzer?.mode() ?? "stage4";
   const reach = getSwingReach(bestHit);
-  if (mode === "zoneTiming" && reach.isContact && !isBuntStanceActive()) {
+  if (usesMeasuredSwingTiming(mode) && reach.isContact && !isBuntStanceActive()) {
     const timing = getSwingTiming();
     swingState.firstReachMs ??= gameNow() - timing.crossing;
     if (canWaitForImpact(bestHit, timing, delta)) return;
@@ -8651,7 +8651,7 @@ function checkSwingContact(delta = tickMs) {
   swingState.madeContact = true;
   duelMotion?.contact(contact, bestHit.swingProgress);
   if (!matchEvents) playSound("hit");
-  const result = window.battingAnalyzer?.mode() === "compare" && contact.impact
+  const result = (mode === "compare" || mode === "compare4") && contact.impact
     ? window.battingAnalyzer.compare(bestHit, contact, resolveSwingResult)
     : resolveSwingResult(contact);
   showBattingFeedback(contact, result);
@@ -8828,8 +8828,9 @@ function getRawBattingFeedbackScore(scores) {
   const profileScore = Number.isFinite(scores.profileScore) ? clamp(scores.profileScore, 0, 1) : null;
   const hiddenResultScore = profileScore === null ? quality : clamp(quality * 0.58 + profileScore * 0.42, 0, 1);
   if (scores.swingTiming) {
-    const weighted = timing * .25 + sweetSpot * .12 + barrel * .13 + zone * .26 + hiddenResultScore * .24;
-    return clamp(Math.min(weighted, .45 + .55 * timing, .26 + zone), 0, 1);
+    const scoringZone = zone + (scores.swingTiming.relief ?? 0);
+    const weighted = timing * .25 + sweetSpot * .12 + barrel * .13 + scoringZone * .26 + hiddenResultScore * .24;
+    return clamp(Math.min(weighted, .45 + .55 * timing, .26 + scoringZone), 0, 1);
   }
   const weighted = timing * 0.16 + sweetSpot * 0.12 + barrel * 0.11 + zone * 0.32 + hiddenResultScore * 0.29;
   const timingCap = timing < 0.4 ? 0.66 : timing < 0.55 ? 0.78 : timing < 0.72 ? 0.9 : 1;
@@ -9141,12 +9142,35 @@ function getSwingReach(bestHit) {
     edgeExtendedUse, contactSweetSpotForRange, plateDistance, zoneMissUnits, naturalContactRange, contactRescueExtension, contactRange};
 }
 
-function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "zoneTiming", observe = true, reach = getSwingReach(bestHit)) {
+function usesMeasuredSwingTiming(mode) {
+  return mode === "zoneTiming" || mode === "stage4" || mode === "compare4";
+}
+
+// Continue the measured line only. Project the plate polygon onto its normal,
+// expanding by the ball radius. Negative distance is inside, in ball diameters.
+function plateMarginAtContact(hit) {
+  const len = Math.hypot(ball.vx, ball.vy) || 1;
+  const nx = ball.vy / len, ny = -ball.vx / len;
+  const offsets = getHomePlatePoints().map(p => (hit.x - p.x) * nx + (hit.y - p.y) * ny);
+  return (Math.max(Math.min(...offsets), -Math.max(...offsets)) - ball.radius) / (2 * ball.radius);
+}
+
+function contactZoneRelief(t, s, z, edge, rescue) {
+  const smooth = (a, b, x) => {
+    const u = clamp((x - a) / (b - a), 0, 1);
+    return u * u * (3 - 2 * u);
+  };
+  const mastery = smooth(.915, .995, t) * smooth(.88, 1, s);
+  const fade = smooth(-1.55, -.62, edge) * (1 - smooth(-.05, .60, edge)) * (1 - smooth(.71, .90, z));
+  return (1 - z) * mastery * fade * (1 - smooth(.55, 1, rescue)) * .78;
+}
+
+function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "stage4", observe = true, reach = getSwingReach(bestHit)) {
   const {isContact, batterMeet, meetBonus, meetContactScale, nearPlate, inGoodContactZone, outsideStrikeZone,
     outsideContactPoint, preExtensionContactRange, baseContactRange, edgeStrikeReferenceRange, edgeStrikeOutsideAssist,
     edgeExtendedUse, contactSweetSpotForRange, plateDistance, zoneMissUnits, naturalContactRange, contactRescueExtension, contactRange} = reach;
   const distanceToBat = bestHit.distanceToBat;
-  const swingTiming = mode === "zoneTiming" && !isBuntStanceActive() ? getSwingTiming() : null;
+  const swingTiming = usesMeasuredSwingTiming(mode) && !isBuntStanceActive() ? getSwingTiming() : null;
   const timeDiff = swingTiming?.error ?? gameNow() - ball.plateTime;
   const timingScore = swingTiming?.score ?? Math.max(0, 1 - Math.abs(timeDiff) / ((360 + batterMeet * 7) * 0.7));
   const effectiveBatDistance = distanceToBat / batThicknessMultiplier;
@@ -9182,8 +9206,15 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "
   const lowMeetQualityDrag = impact ? 0 : sweetSpotMiss * lowMeetPressure * 0.132;
   const sweetCredit = impact ? threeRegionTuning.initialCredit : sweetSpotScore * 0.16;
   // 第3段階では黄色の中心・端・圏外の重複加減点をひとつの連続した係数に置き換える。
+  // Only relax repeated zone losses on a precise, committed contact.
+  // Keep the physical zone score for feedback, fouls and the depth/lift gate.
+  if (swingTiming && isContact && mode !== "zoneTiming") {
+    swingTiming.edge = plateMarginAtContact(bestHit);
+    swingTiming.relief = contactZoneRelief(timingScore, sweetSpotScore, zoneScore, swingTiming.edge, contactRescueUse);
+  }
+  const scoringZone = zoneScore + (swingTiming?.relief ?? 0);
   const rawQuality = swingTiming
-    ? (.42 * timingScore + .34 * barrelScore + .24 * zoneScore) * (.48 + .52 * zoneScore)
+    ? (.42 * timingScore + .34 * barrelScore + .24 * zoneScore) * (.48 + .52 * scoringZone)
       - chasePenalty - stuffPenalty - sweetSpotPenalty
     : timingScore * 0.34 + barrelScore * 0.2 + sweetCredit + zoneScore * 0.22 + 0.1 + (inGoodContactZone ? 0.02 + Math.pow(zoneScore, 3.35) * 0.16 + zoneCenterBonus : 0) + yellowZoneBoost - chasePenalty - stuffPenalty - edgePenalty - sweetSpotPenalty - lowMeetQualityDrag;
   const hittableShape = clamp(timingScore * 0.26 + barrelScore * 0.22 + sweetSpotScore * 0.2 + zoneScore * 0.32, 0, 1);
@@ -9368,15 +9399,16 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const zoneScore = clamp(contact.zoneScore ?? profile.zoneScore ?? 0, 0, 1);
   const timingScore = clamp(contact.timingScore ?? profile.timingScore ?? 0, 0, 1);
   const sweetSpotScore = clamp(contact.sweetSpotScore ?? profile.sweetSpotScore ?? 0, 0, 1);
+  const scoringZone = zoneScore + (contact.swingTiming?.relief ?? 0);
   const rawQuality = clamp(
     feedbackScore * 0.58
-      + zoneScore * 0.2
+      + scoringZone * 0.2
       + timingScore * 0.12
       + (contact.impact ? threeRegionTuning.finalCredit : sweetSpotScore * 0.1),
     0,
     1
   );
-  const zoneQualityScale = contact.swingTiming ? .32 + .46 * zoneScore : zoneBand === "center"
+  const zoneQualityScale = contact.swingTiming ? .32 + .46 * scoringZone : zoneBand === "center"
     ? 1.08
     : zoneBand === "middle"
       ? 1
@@ -16549,6 +16581,8 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
 
 // エラー後もボールと野手を同じ時間軸で動かし、接近してから回収する。
 function startFieldingErrorRecovery(fielder, point, elapsedSeconds, type) {
+  defenseState.beforeErrorBases = type === "drop" ? 0 :
+    ordinaryHitBases(fielder, point, elapsedSeconds, defenseState.runner);
   gameRecords?.error(fielder);
   matchEvents?.cue("error");
   const initialHeight = getDefenseBallHeightAtPoint(0, elapsedSeconds);
@@ -17487,6 +17521,7 @@ function updateThrowState(elapsedSeconds) {
     addDefenseVisualEvent("捕球！", throwState.to || getDefenseBasePointByName(throwState.targetBase), "#aee7ff", 650);
     refreshDefenseThrowSafety();
     const retiredRunner = defenseState.pickoff ? null : getThrowOutRunner(throwState, true);
+    if (!defenseState.pickoff) defenseState.scoringThrow ??= { targetBase:throwState.targetBase, from:throwState.from };
     gameRecords?.receive(throwState, retiredRunner);
     matchEvents?.receive(throwState, retiredRunner, decisionAt);
     if (defenseState.pickoff) {
@@ -18084,7 +18119,7 @@ function finishDefensePlay() {
         batterOut: caughtBatterOut,
         ...thirdOutScoringOptions
       });
-      const batterResultType = caughtBatterOut
+      const outResult = caughtBatterOut
         ? getCaughtOutBatterResultType(runs)
         : getForcePlayBatterResultType({
             forceOutBases,
@@ -18093,6 +18128,8 @@ function finishDefensePlay() {
             runnerSnapshot,
             runs
           });
+      const batterResultType = caughtBatterOut ? outResult : getBatterPlayCredit(countedThrowOuts, outResult);
+      recordCreditedHit(batterResultType, defendingPitcher);
       const completedOutsOnPlay = count.outs - outsBeforePlay;
       recordMvpFieldingContribution({
         fielder: mvpFielder,
@@ -18108,17 +18145,17 @@ function finishDefensePlay() {
       const outMessage = caughtBatterOut
         ? `${outcome.label || "フライ"}、アウト / ${throwOutMessage}`
         : throwOutMessage;
-      const playLabel = batterResultType === "sacrificeBunt" ? `犠打 / ${outMessage}` : outMessage;
+      const playLabel = scoringHitTypes.has(batterResultType)
+        ? getHitLabelByScoreType(batterResultType) + " / " + outMessage
+        : batterResultType === "sacrificeBunt" ? `犠打 / ${outMessage}` : outMessage;
       const baseMessage = runs > 0 ? `${playLabel} / 進塁 ${runs}点` : playLabel;
       message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
       showEffect(runs > 0 ? `進塁 +${runs}` : outsToAdd >= 2 ? "ゲッツー" : "アウト", "#ffcf70");
     } else {
       const advanceType = getBatterRunnerAdvanceTypeFromThrow(defenseState.throw);
       const hitRecordType = getBatterFinalHitRecordType(advanceType);
-      if (!outcome.fieldingError && outcome.kind === "force") {
-        recordPitcherHitAllowed(fieldingTeam(), defendingPitcher, 1);
-        if (hitRecordType === "homer") recordPitcherStat(fieldingTeam(), defendingPitcher, "homeRunsAllowed", 1);
-      }
+      const credit = getBatterPlayCredit([], hitRecordType);
+      recordCreditedHit(credit, defendingPitcher, !outcome.fieldingError);
       // 送球プレーや手動進塁ではアニメーション上の到達塁が正。
       // それ以外 (送球が発生しなかったヒット) だけ打球結果から機械的に進塁させる。
       const useDefenseAnimation = (outcome.kind === "force" && defenseState.baseRunners?.length)
@@ -18126,7 +18163,7 @@ function finishDefensePlay() {
       const runs = useDefenseAnimation
         ? resolveDefensePlayBaseState({ batterInfo: activeBatter, homer: hitRecordType === "homer" })
         : advanceRunners(advanceType, activeBatter, defenseState.battedBall, outcome);
-      recordBatterPlateAppearance(!outcome.fieldingError && outcome.kind === "force" ? hitRecordType : "fielderChoice", { runs });
+      recordBatterPlateAppearance(credit, { runs });
       const baseLabel = defenseState.throw?.baseLabel || "一塁";
       const baseMessage = withBattedBallHighlight(`${baseLabel}セーフ: ${formatRuns(runs)}`);
       message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
@@ -18160,21 +18197,23 @@ function finishDefensePlay() {
     showEffect(advanceRuns > 0 ? `進塁 +${advanceRuns}` : "アウト", "#ffcf70");
   } else if (outcome.fieldingError) {
     recordMvpFieldingContribution({ fielder: mvpFielder, error: true });
+    const credit = getBatterPlayCredit([], "single");
+    recordCreditedHit(credit, defendingPitcher);
     const runs = advanceRunners("single", activeBatter, defenseState.battedBall, outcome);
-    recordBatterPlateAppearance("error", { runs });
+    recordBatterPlateAppearance(credit, { runs });
     const baseMessage = `${outcome.label}: ${formatRuns(runs)}`;
     message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
     showEffect(runs > 0 ? `エラー +${runs}` : "エラー", "#ff6f61");
   } else {
     const scoreType = getScoringHitType(outcome);
     const hitRecordType = getBatterFinalHitRecordType(scoreType);
-    if (scoringHitTypes.has(hitRecordType)) recordPitcherHitAllowed(fieldingTeam(), defendingPitcher, 1);
-    if (hitRecordType === "homer") recordPitcherStat(fieldingTeam(), defendingPitcher, "homeRunsAllowed", 1);
+    const credit = getBatterPlayCredit([], hitRecordType);
+    recordCreditedHit(credit, defendingPitcher, true);
     const runs = shouldUseAnimatedBatterRunnerBaseState()
       ? resolveDefensePlayBaseState({ batterInfo: activeBatter, homer: hitRecordType === "homer" })
       : advanceRunners(scoreType, activeBatter, defenseState.battedBall, outcome);
-    recordBatterPlateAppearance(hitRecordType, { runs });
-    const label = getHitLabelByScoreType(hitRecordType);
+    recordBatterPlateAppearance(credit, { runs });
+    const label = scoringHitTypes.has(credit) ? getHitLabelByScoreType(credit) : credit === "error" ? "失策" : "野選";
     const baseMessage = withBattedBallHighlight(`${label}: ${formatRuns(runs)}`);
     message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
     const effectText = hitRecordType === "homer" && metricText
@@ -18348,6 +18387,68 @@ function getBatterRunnerAdvanceTypeFromThrow(throwState) {
   if (batterTarget === "third") return "triple";
   if (batterTarget === "second") return "double";
   return "single";
+}
+
+// 記録専用。実際の送球・進塁・アウトは変更しない。通常送球なら
+// 何塁まで取れたかを、最初の処理位置で比較する（後逸後の回収時刻は使わない）。
+function ordinaryHitBases(fielder, point, elapsed, runner) {
+  if (!fielder || !point || !runner || !Number.isFinite(elapsed)) return null;
+  let earned = 0;
+  for (const base of ["first", "second", "third", "home"]) {
+    const p = getDefenseBasePointByName(base);
+    const profile = getThrowProfile(fielder, Math.hypot(p.x - point.x, p.y - point.y), {targetBase:base, from:point});
+    const arrival = estimateRunnerArrivalFromBaseToTarget(runner, "batter", base);
+    if (!Number.isFinite(arrival)) return null;
+    if (elapsed + getAutoThrowSetSeconds(fielder) + profile.throwTime < arrival) break;
+    earned++;
+  }
+  return earned;
+}
+
+function getBatterPlayCredit(outs, fallback) {
+  const d = defenseState, r = d.runner, o = d.outcome;
+  const retired = outs.find(t => t.startBase === "batter");
+  if (retired?.targetBase === "first" || outs.some(t => t.outType === "force")) return fallback;
+  if (d.battedBall?.fenceOver || d.battedBall?.groundRuleDouble) return getBatterFinalHitRecordType(fallback);
+  // A tag on the way to the next base is a running out. The runner animation
+  // may already have reached that destination by the time the play is scored.
+  const hit = getBatterFinalHitRecordType(fallback);
+  const names = ["error", "single", "double", "triple", "homer"];
+  let earned = retired ? getBatterRunnerTargetIndex(retired.targetBase) - 1 : names.indexOf(hit);
+  if (r?.cpuExtraFrom) earned = Math.min(earned, getBatterRunnerTargetIndex(r.cpuExtraFrom));
+  const error = o.fieldingError || d.throw?.dropped;
+  const other = d.scoringThrow ?? d.throw;
+  const choseLead = outs.some(t => t.startBase !== "batter") ||
+    (other && !other.visualOnly && other.targetBase !== "first" &&
+      (d.baseRunners || []).some(b => b.targetBase === other.targetBase || b.manualTargetBase === other.targetBase));
+  if (error || choseLead) {
+    const normal = d.beforeErrorBases ?? ordinaryHitBases(d.chosenFielder, o.fieldingPoint ?? other?.from, o.fieldingTime, r);
+    if (error && (normal == null || normal === 0)) return "error";
+    if (choseLead && normal === 0) return "fielderChoice";
+    if (normal != null) earned = Math.min(earned, normal);
+  }
+  return names[earned] ?? fallback;
+}
+
+// Official scoring also credits a hit on some running outs. Keep the
+// existing bullpen workload signal separate from that scoring correction.
+const hitCreditAdjustments = new WeakMap();
+function pitcherWorkloadRecord(record) {
+  const correction = hitCreditAdjustments.get(record) || 0;
+  return correction ? { ...record, hitsAllowed:record.hitsAllowed - correction } : record;
+}
+
+function recordCreditedHit(type, pitcher, liveHit = false) {
+  // 疲労は従来どおり、エラーや送球アウトを伴わない安打プレーで発生。
+  // 記録の訂正だけで同じ投手の次球の球威・球速を変えない。
+  if (liveHit) applyPitcherEventStaminaPenalty(pitcher, staminaTuning.hitPenalty);
+  if (!isAnyPracticeMode() && liveHit !== scoringHitTypes.has(type)) {
+    const record = ensurePitcherGameRecord(fieldingTeam(), pitcher);
+    if (record) hitCreditAdjustments.set(record, (hitCreditAdjustments.get(record) || 0) + (liveHit ? -1 : 1));
+  }
+  if (!scoringHitTypes.has(type)) return;
+  recordPitcherStat(fieldingTeam(), pitcher, "hitsAllowed", 1);
+  if (type === "homer") recordPitcherStat(fieldingTeam(), pitcher, "homeRunsAllowed", 1);
 }
 
 function getBatterFinalHitRecordType(baseHitType = "single") {

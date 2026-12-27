@@ -10,7 +10,7 @@ function verify(seeds) {
   const base={seed:820001,exact:true,observe:true,side:"R",pitchType:"normal",speed:145,curve:0,
     batterId:"otani",pitcherId:"shohei",meet:5,power:5,position:"initial",method:"strong",
     course:"middle",offset:-.025,delay:-160,dt:5};
-  const run=opts=>a.runTrial({...base,...opts}).pitch;
+  const run=opts=>a.runTrial({...base,mode:"zoneTiming",...opts}).pitch;
   const rows=a.matrix("zones",{...base,reps:1});
   assert.equal(rows.length,1134);
   for(let i=0;i<rows.length;i+=2){

@@ -236,7 +236,7 @@ const GameRecords = (() => {
     const outCount=play.after.outs-play.before.outs;
     const isBall=play.kind==="pa"&&!["walk","strikeout","hbp"].includes(play.result);
     if(play.result==="strikeout")field(defender("CA"),"putouts","三振捕球");
-    if(isBall&&(d.outcome?.fieldingError||play.result==="error"||misplay)){
+    if(isBall&&(d.outcome?.fieldingError||d.throw?.dropped||play.result==="error"||misplay)){
       field(misplay?.id??d.chosenFielder?.id,"errors","失策");
       play.tags.push("失策");
     }
@@ -280,6 +280,7 @@ const GameRecords = (() => {
           runner.run.outs++;
           note(play,play.team,runner.id,bag+"走塁死");
           play.tags.push("走塁死");
+          if(t.startBase==="batter")play.text+="　"+bag+"走塁死";
         }
       }
     }
@@ -293,13 +294,15 @@ const GameRecords = (() => {
     for(const scorer of scored)note(play,play.team,scorer.id,"生還");
     const normal=values[play.result];
     const r=play.kind==="pa"&&play.contact&&defenseState.runner;
-    if(r?.cpuExtraTo){
+    if(r && normal){
       const id=play.batterId,p=lookup(play.team,id);
       const dest=scored.some(a=>a.id===id)?"home":baseNames.find(b=>play.after.bases[b]===id);
-      const reached=dest&&getBatterRunnerTargetIndex(dest)>getBatterRunnerTargetIndex(r.cpuExtraFrom);
-      if(p&&reached){
+      if(p&&dest&&getBatterRunnerTargetIndex(dest)>normal){
+        const cause=defenseState.outcome?.fieldingError||defenseState.throw?.dropped||misplay?"失策":"送球間";
+        const detail=cause+"の追加進塁　"+bags[baseNames[normal-1]]+"→"+bags[dest];
         p.run.extra++;
-        note(play,play.team,id,"追加進塁　"+bags[r.cpuExtraFrom]+"→"+bags[dest]);
+        play.text+="　"+detail;
+        note(play,play.team,id,detail);
       }
     }
     for(const base of baseNames){

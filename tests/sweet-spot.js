@@ -46,7 +46,7 @@ function check(n){
     const modern=run("threeRegion"),pair=run("compare"),old=run("legacy");
     assert.equal(pair.live,modern.live,"live result "+i);
     assert.deepEqual(pair.events,modern.events);
-    assert.equal(a.mode(),"zoneTiming");
+    assert.equal(a.mode(),"stage4");
     const m=pair.p.contact,o=old.p.contact;
     assert.equal(!!m,!!o);
     if(!m){stats.miss++;continue;}
@@ -75,7 +75,7 @@ function check(n){
   assert.equal(seen.size,3);assert(stats.branches&&stats.quality&&stats.miss&&stats.bunts);
   for(const mode of ["practice","single","versus","homerDerby","watch"]){
     startGame(mode);
-    assert.equal(a.mode(),"zoneTiming");
+    assert.equal(a.mode(),"stage4");
     assert(!a.recording());
     if(mode==="practice"){
       inputLockedUntil=0;
