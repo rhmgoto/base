@@ -16,7 +16,14 @@ function emit(row,pair){
   const line=JSON.stringify(row);
   if(previous){
     if(mode==="legacy"||row.method==="bunt")assert.equal(line,previous[i],"replay "+i);
-    else {
+    else if(mode==="zoneTiming"){
+      // The adoption time may change. Compare the actual swing input and eligibility, not its location.
+      const old=JSON.parse(previous[i]);
+      for(const key of ["id","side","seed","lane","delay","method","miss","body"])
+        assert.equal(row[key],old[key],key+" "+i);
+      assert.deepEqual(row.geometry.slice(0,2),old.geometry.slice(0,2),"reach "+i);
+      if(row.geometry[1])pairs.verified++;
+    } else {
       const old=JSON.parse(previous[i]);
       assert.deepEqual(JSON.parse(line).geometry,old.geometry,"contact "+i);
       assert.equal(row.miss,old.miss);
@@ -74,6 +81,8 @@ function sweep(mode,emit,types){
         if(m){
           if(mode!=="legacy"&&opt.method!=="bunt")assert(Number.isFinite(m.impact.t));
           hits++;
+          if (m.swingTiming) Object.assign(row,{firstReach:m.firstReachMs,contactMs:m.contactMs,
+            sampleMs:m.sampleTime-m.swingTiming.crossing,idealLead:m.swingTiming.idealLead});
           const full=getRawBatSegment(m.progress),bat=trimBatJudgmentSegment(full);
           const project=s=>{
             const x=s.x2-s.x1,y=s.y2-s.y1,den=x*x+y*y;

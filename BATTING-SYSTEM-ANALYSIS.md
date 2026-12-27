@@ -1,5 +1,9 @@
 # 打撃システム解析
 
+## 第3段階の変更
+
+通常打撃では `getSwingReach` が判定範囲を計算し、`canWaitForImpact` が本塁の手前で次の接触を待てるか確認します。必ず実際のスイング上の点を採用します。`getSwingTiming` が入力時刻のずれを評価し、`zoneDistanceRateForPoints` が球の半径を含めて黄色い枠の内外を連続的に評価します。計算方法と実測値は[第3段階の検証記録](ZONE-TIMING.md)を参照してください。以下は改修前の記録です。
+
 ## 第2段階の変更
 
 通常打撃は `findBestSwingContact` が決めた補間サンプルをそのまま使います。`buildContactProfile` は従来の `getContactSweetSpotScore` を内角補正と接触距離の計算用に残します。接触成立後、バント以外は `evaluateBatImpact` がグリップ基準の連続した評価線上に球中心を投影します。根元・芯・先端はその位置と有効ミートで決まります。打撃チェックの部位と点数もこの評価から取ります。

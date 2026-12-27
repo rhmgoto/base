@@ -134,7 +134,7 @@ async function run(){
     await panel.locator("[data-ui=mode]").selectOption("legacy");
     await action("close");
     await page.evaluate(()=>{showMenu();modeSelect.value="single";startGame("single");});
-    assert.equal(await page.evaluate(()=>battingAnalyzer.mode()),"threeRegion");
+    assert.equal(await page.evaluate(()=>battingAnalyzer.mode()),"zoneTiming");
     assert.deepEqual(errors,[]);
     console.log("Browser comparison and both exports passed");
   }finally{await browser.close();}

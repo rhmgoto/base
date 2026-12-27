@@ -10,7 +10,7 @@ window.battingAnalyzer = (() => {
   let pendingTest = null, savedPractice = null, stopRequest = false;
   const stopEvents = new Set(["contact", "hbp"]);
   const recording = () => enabled && isBattingPracticeMode() && gamePhase !== "menu";
-  const mode = () => recording() && pitch && !pitch.result ? pitch.mode : "threeRegion";
+  const mode = () => recording() && pitch && !pitch.result ? pitch.mode : "zoneTiming";
   const frozen = () => recording() && (stopped || cursor >= 0);
   const copy = value => JSON.parse(JSON.stringify(value));
   const lerpPoint = (line, t) => ({x:lerp(line.x1,line.x2,t), y:lerp(line.y1,line.y2,t)});
@@ -114,7 +114,8 @@ window.battingAnalyzer = (() => {
     return {time:gameNow(), ...position(progress), plateTime:ball.plateTime,
       ball:{x:ball.x,y:ball.y,radius:ball.radius,active:ball.active},
       box, hitter:{x:batter.x,y:batter.y,side:activeBatterSide}, pitcher:{x:pitcher.x,y:pitcher.y},
-      zone, center:getPolygonCenter(zone), marker:getGoodContactZoneCenterMarkerRadius(),
+      zone, continuousZone:(pitch?.mode??ui.mode?.value??"zoneTiming")==="zoneTiming"&&!isBuntStanceActive(),
+      center:getPolygonCenter(zone), marker:getGoodContactZoneCenterMarkerRadius(),
       plate:getHomePlatePoints(), body:getHbpHitPolygon(), pose:getFallbackBatterPose(),
       visualWidth:getSweetSpotHalfWidth("visual"), scoreWidth:getSweetSpotHalfWidth("score")*1.5,
       initial:{x:(box.left+box.right)/2,y:clamp(738,box.top,box.bottom)},
@@ -134,7 +135,7 @@ window.battingAnalyzer = (() => {
     if (!recording()) return;
     alternate=null;
     frames = []; raster = []; closest = null; stopAt = -1; breakdown = null; currentCandidate=null;
-    pitch = { mode:pendingTest?.mode ?? ui.mode?.value ?? "threeRegion",
+    pitch = { mode:pendingTest?.mode ?? ui.mode?.value ?? "zoneTiming",
       delivery:{...delivery,intendedX}, start:gameNow(), plateTime:ball.plateTime, events:[],
       batter:{ id:activeBatter.id, name:activeBatter.name, side:activeBatterSide, meet:activeBatter.meet,
         effectiveMeet:getEffectiveBatterMeet(activeBatter), power:activeBatter.power,
@@ -166,7 +167,7 @@ window.battingAnalyzer = (() => {
     f.bat = meta.bat;
     const nearest = {...lerpPoint(f.bat,best.batContact.t),t:best.batContact.t,distance:best.distanceToBat};
     const metrics = { ...contact, ...breakdown, nearest, fraction:meta.sampleRatio, samples:meta.samples,
-      relativeTime:gameNow()-ball.plateTime,
+      relativeTime:gameNow()-ball.plateTime, contactMs:gameNow()-getPitchCrossingTime(),
       sampleTime:gameNow()-(pitch.test?.dt??tickMs)*(1-meta.sampleRatio),
       spriteProgressAtSample:isBuntStanceActive()?0:best.swingProgress/batJudgmentSpeedMultiplier,
       practicalSweet:getPracticalSweetSpotScore(contact), speed:estimateBatSpeed(best.swingProgress,best.batContact.t),
@@ -421,7 +422,7 @@ window.battingAnalyzer = (() => {
   const number=(key,label,initial,min,max,step=1)=>'<label>'+label+' <input data-setting="'+key+'" type="number" value="'+initial+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
   const stops={contact:"バット接触",body:"身体接触",hbp:"死球",miss:"空振り",strike:"ストライク",ball:"ボール",plate:"本塁基準線",batted:"打球発生"};
   const chartNames=["タイミングと打球品質","タイミングと芯","球速と入力時間幅","接触進行度","判定線上の芯評価","内角位置と死球率","タイミングと打球方向","ゾーン距離率と品質","スイング中のバット速度",
-    "旧・新の評価曲線","ミート別の芯の幅","接触位置と端点集中","丸める前の投影位置","最終打球品質の分布","コース別の芯の割合","入力時刻と芯の評価","部位別の速度と角度"];
+    "旧・新の評価曲線","ミート別の芯の幅","接触位置と端点集中","丸める前の投影位置","最終打球品質の分布","コース別の芯の割合","入力時刻と芯の評価","部位別の速度と角度","入力時刻と接触時刻","入力のずれとタイミング評価"];
   function mount() {
     if (!mounted || worker) return;
     ui.open=byId("battingAnalyzerToggle");
@@ -432,7 +433,7 @@ window.battingAnalyzer = (() => {
       '<div class="ba-tools"><label>表示 <select data-ui="preset">'+setOptions(presets.map(p=>p[0]),presets.map((_,i)=>i))+'</select></label>'+
       '<label>配置 <select data-ui="dock"><option value="side">サイドバー</option><option value="below">画面下</option></select></label></div>'+
       '<div class="ba-sweet"><div class="ba-tools"><label>判定 <select data-ui="mode" data-setting="mode">'+
-      setOptions(["新方式","旧方式","同一入力比較"],["threeRegion","legacy","compare"])+'</select></label>'+
+      setOptions(["第3段階 ゾーン・タイミング","第2段階 3領域","旧方式","同一入力比較（旧・第2段階）"],["zoneTiming","threeRegion","legacy","compare"])+'</select></label>'+
       '<label>表示線 <select data-ui="lines">'+setOptions(["重ね合わせ","新のみ","旧のみ"],["both","threeRegion","legacy"])+'</select></label></div>'+
       '<div class="ba-tools">'+number("meet","ミート",0,0,40,.1)+'<span>0＝選手値 ・ 判定は次の投球から</span></div>'+
       '<div class="ba-range" data-ui="bar"><i></i><b></b><i></i><em hidden></em></div><div class="ba-legend" data-ui="legend"></div>'+
@@ -457,20 +458,20 @@ window.battingAnalyzer = (() => {
       choices("pitchType","球種",["直球","遅い球","速球","決め球"],["normal","slow","fast","special"])+
       number("speed","球速 km/h（0＝選手）",0,0,200)+number("breakRating","左右変化能力（0＝選手）",0,0,40)+
       choices("curve","変化入力",["なし","左","右"],[0,-1,1])+
-      choices("course","コース",["真ん中","内角","外角","内角境界からの差","任意の横座標"],["middle","inside","outside","insideEdge","x"])+
-      number("offset","境界から外へ（球数）",1,-2,3,.25)+number("targetX","横座標",640,0,1280)+
+      choices("course","コース",["真ん中","内角","外角","内角境界からの差","外角境界からの差","任意の横座標"],["middle","inside","outside","insideEdge","outsideEdge","x"])+
+      number("offset","境界から外へ（球数）",1,-2,3,.025)+number("targetX","横座標",640,0,1280)+
       choices("position","立ち位置",["現在","標準初期／中央","CPU初期","プレート寄り","外側","投手寄り","捕手寄り"],["current","initial","cpu","near","away","front","back"])+
       number("power","パワー（0＝選手）",0,0,40)+
       choices("method","打ち方",["強振","弱振","ゴロ","バント","見送り"],["strong","weak","grounder","bunt","take"])+
       number("seed","乱数シード",820001,0,4294967295)+number("reps","シード数",1,1,8)+
       '<label><input data-setting="exact" type="checkbox" checked>狙いの誤差を固定</label></div>'+
-      '<div class="ba-tools"><button data-action="deliver">設定で投球／再現</button><button data-action="paired">新旧比較・7コース</button><button data-action="sweep">タイミング走査</button><button data-action="speeds">球速比較</button><button data-action="meet">ミート比較</button><button data-action="hbp">内角・死球</button><button data-action="curve">変化球比較</button><button data-action="cancel">中断</button></div>'+
+      '<div class="ba-tools"><button data-action="deliver">設定で投球／再現</button><button data-action="zones">第2・第3段階比較</button><button data-action="paired">旧・第2段階比較</button><button data-action="sweep">タイミング走査</button><button data-action="speeds">球速比較</button><button data-action="meet">ミート比較</button><button data-action="hbp">内角・死球</button><button data-action="curve">変化球比較</button><button data-action="cancel">中断</button></div>'+
       '<p data-ui="testStatus" role="status">未計測</p></details>'+
       '<details data-ui="report"><summary>グラフと出力</summary>'+
       '<div class="ba-tools"><label>指標 <select data-ui="chart">'+setOptions(chartNames,chartNames.map((_,i)=>i))+'</select></label>'+
       '<label>出力範囲 <select data-ui="scope">'+setOptions(["現在の投球","直近の投球履歴","自動テストと集計"],["current","history","tests"])+'</select></label>'+
       '<button data-action="csv">CSV</button><button data-action="json">JSON</button><button data-action="png">PNG</button></div>'+
-      '<canvas data-ui="chartCanvas" width="640" height="340" aria-label="計測グラフ"></canvas><p data-ui="chartInfo"></p><div data-ui="selection" class="ba-pair"></div></details>'+
+      '<div data-ui="zoneSummary" class="ba-pair"></div><canvas data-ui="chartCanvas" width="640" height="340" aria-label="計測グラフ"></canvas><p data-ui="chartInfo"></p><div data-ui="selection" class="ba-pair"></div></details>'+
       '<details><summary>操作方法</summary><p>F8で解析を切替。停止・記録再生中はSpaceで再生し、← →でコマ送り、Shift併用で5コマ移動。ライブ中はいつもの打撃操作で打てます。</p></details>';
     for (const node of ui.panel.querySelectorAll("[data-ui]")) ui[node.dataset.ui]=node;
     ui.meet=ui.panel.querySelector('[data-setting="meet"]');
@@ -576,7 +577,7 @@ window.battingAnalyzer = (() => {
       ui.testStatus.textContent="固定条件の投球を開始しました。";
       return;
     }
-    if (["paired","sweep","speeds","meet","hbp","curve"].includes(action)) { startTest(action);return;}
+    if (["zones","paired","sweep","speeds","meet","hbp","curve"].includes(action)) { startTest(action);return;}
     if (action==="cancel") {stopTest();ui.testStatus.textContent="計測を中断しました。";return;}
     if (["csv","json","png"].includes(action)) {exportData(action);return;}
     if (!frames.length) {
@@ -652,7 +653,7 @@ window.battingAnalyzer = (() => {
     c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);c.stroke();c.setLineDash([]);
   }
   function heatmap(f) {
-    const key=JSON.stringify([f.zone,f.ball.radius]);
+    const key=JSON.stringify([f.zone,f.ball.radius,f.continuousZone]);
     if(cachedHeat?.key===key)return cachedHeat;
     const heat=document.createElement("canvas");heat.width=heat.height=80;
     const hc=heat.getContext("2d");
@@ -660,7 +661,7 @@ window.battingAnalyzer = (() => {
     const palette=["#ffff4866","#ffd33955","#ff9f3855","#ff6c4550","#cb6dff40"];
     for(let j=0;j<80;j++)for(let i=0;i<80;i++){
       const px=x+(i+.5)*units, py=y+(j+.5)*units;
-      const rate=zoneDistanceRateForPoints(px,py,f.ball.radius,f.zone,f.center,f.marker);
+      const rate=zoneDistanceRateForPoints(px,py,f.ball.radius,f.zone,f.center,f.marker,f.continuousZone);
       const index=rate<=30?0:rate<=70?1:rate<=100?2:rate<=130?3:rate<=170?4:-1;
       if(index>=0){hc.fillStyle=palette[index];hc.fillRect(i,j,1,1);}
     }
@@ -852,7 +853,11 @@ window.battingAnalyzer = (() => {
       ["判定線上の位置／救済使用",percent(m.nearest.t)+" ／ "+percent(m.contactRescueUse)],
       ["芯／表示用の芯",percent(m.sweetSpotScore)+" ／ "+percent(m.practicalSweet)],
       ["旧芯までの線上距離",value(Math.abs(m.nearest.t-.68)*m.batLength)],
-      ["タイミング評価／実判定時差",percent(m.timingScore)+" ／ "+value(m.relativeTime)+" ms"],
+      ...(m.swingTiming ? [
+        ["入力のずれ／評価",value(m.timeDiff)+" ms ／ "+percent(m.timingScore)],
+        ["初めて届いた時刻／採用時刻",value(m.firstReachMs)+" ／ "+value(m.contactMs)+" ms"],
+        ["基準入力／接触点（本塁比）",value(-m.swingTiming.idealLead)+" ／ "+value(m.sampleTime-m.swingTiming.crossing)+" ms"]
+      ] : [["タイミング評価／実判定時差",percent(m.timingScore)+" ／ "+value(m.relativeTime)+" ms"]]),
       ["接触の深さ／ゾーン距離率",percent(m.barrelScore)+" ／ "+value(m.zoneDistanceRate)+"%"],
       ["ゾーン評価／中心加点",percent(m.zoneScore)+" ／ "+value(m.zoneCenterBonus,3)],
       ["接触品質（補正前／後）",value(m.rawQuality,3)+" ／ "+percent(m.quality)],
@@ -970,10 +975,14 @@ window.battingAnalyzer = (() => {
         continue;
       }
       for(const delay of delays){
-        if(kind==="paired") {
+        if(kind==="paired"||kind==="zones") {
           for(const [course,label,offset] of [["inside","内角"],["middle","真ん中"],["outside","外角"],
             ["insideEdge","内際",-.025],["outsideEdge","外際",-.025],["insideEdge","内ボール",1],["outsideEdge","外ボール",1]]) {
-            push({...common,delay,course,offset,mode:"compare"},label);
+            // 第3段階は採用時刻も変わるので、同じ入力で投球から別々に再現する。
+            if(kind==="zones") {
+              for(const mode of ["threeRegion","zoneTiming"])
+                push({...common,delay,course,offset,mode},label+(mode==="threeRegion"?" ②":" ③"));
+            } else push({...common,delay,course,offset,mode:"compare"},label);
           }
         }
         if(kind==="speeds") for(const speed of [100,110,120,130,140,150,160,165])
@@ -999,6 +1008,7 @@ window.battingAnalyzer = (() => {
       try{
         const run=child.contentWindow.battingAnalyzer.runTrial;
         results=[];
+        ui.zoneSummary.replaceChildren();
         for(const task of tasks){
           if(token!==generation)return;
           results.push(copy(run(task)));
@@ -1009,7 +1019,11 @@ window.battingAnalyzer = (() => {
         }
         if(token!==generation)return;
         ui.testStatus.textContent=results.length+" 件を計測しました。入力を走査した結果です。";
-        if(kind==="paired"){ui.chart.value="11";ui.scope.value="tests";}
+        if(kind==="paired"||kind==="zones"){
+          ui.chart.value=kind==="paired"?"11":"17";
+          ui.scope.value="tests";
+          if(kind==="zones")zoneReport();
+        }
         ui.report.open=true;
         chart();
       }catch(err){
@@ -1041,6 +1055,21 @@ window.battingAnalyzer = (() => {
       p90:values[Math.floor((n-1)*.9)],max:values[n-1],mean:values.reduce((s,v)=>s+v,0)/n};
   }
 
+  function zoneReport() {
+    const table=document.createElement("table");
+    table.createCaption().textContent="入力 −220〜−120 ms　② 第2段階　③ 第3段階";
+    const add=cells=>{
+      const tr=table.insertRow();
+      for(const text of cells)tr.insertCell().textContent=text;
+    };
+    add(["コース","接触数","判定ms","ゾーン","タイミング"]);
+    for(const s of summarize(results.filter(r=>r.settings.delay>=-220&&r.settings.delay<=-120),r=>r.settings.series))
+      add([s.group,s.contacts+"/"+s.tries,value(s.contactMs.mean),percent(s.zone.mean),percent(s.timing.mean)]);
+    const note=document.createElement("p");
+    note.textContent="接触した球の平均。判定は本塁到達より前がマイナス。グラフには全入力を表示します。";
+    ui.zoneSummary.replaceChildren(table,note);
+  }
+
   function summarize(list,key) {
     return Array.from(group(list,key),([group,rows])=>{
       const hits=rows.filter(r=>r.pitch?.contact);
@@ -1053,6 +1082,9 @@ window.battingAnalyzer = (() => {
         sweet70:span(hits.filter(r=>r.pitch.contact.sweetSpotScore>=.7)),
         quality70:span(hits.filter(r=>r.pitch.unified?.quality>=.7)),
         quality:stats(hits.map(r=>r.pitch.unified?.quality)),sweet:stats(hits.map(r=>r.pitch.contact.sweetSpotScore)),
+        contactMs:stats(hits.map(r=>r.pitch.contact.contactMs??r.pitch.contact.relativeTime)),
+        zone:stats(hits.map(r=>r.pitch.contact.zoneScore)),timing:stats(hits.map(r=>r.pitch.contact.timingScore)),
+        initial:stats(hits.map(r=>r.pitch.contact.quality)),
         depth:stats(hits.map(r=>r.pitch.contact.barrelScore)),progress:stats(hits.map(r=>r.pitch.contact.progress)),
         speed:stats(rows.map(r=>r.actualSpeed)),timeInside:stats(rows.map(r=>r.timeInside))};
     });
@@ -1184,10 +1216,12 @@ window.battingAnalyzer = (() => {
     c.fillStyle="#101e3d";c.fillRect(0,0,w,h);
     const mode=Number(ui.chart.value);
     ui.selection.replaceChildren();
-    if(mode>=9)return comparisonChart(c,mode);
+    if(mode>=9&&mode<=16)return comparisonChart(c,mode);
     const labels=[["入力時刻（ms）","最終品質"],["入力時刻（ms）","芯の評価"],["球速（km/h）","該当入力幅（ms）"],
       ["判定進行度（%）","接触件数"],["判定線上の位置（%）","芯の評価"],["内角境界からの差（球）","死球率"],
-      ["判定時差（ms）","引っ張り方向成分"],["黄色ゾーン距離率（%）","最終品質"],["判定進行度（%）","座標/秒"]];
+      ["評価時差（ms）","引っ張り方向成分"],["黄色ゾーン距離率（%）","最終品質"],["判定進行度（%）","座標/秒"]];
+    labels[17]=["入力時刻（ms）","判定時刻（ms）"];
+    labels[18]=["入力のずれ（ms）","タイミング評価"];
     const hits=results.filter(r=>r.pitch?.contact);
     let dots=[];
     const add=(x,y,series,row)=>{if(Number.isFinite(x)&&Number.isFinite(y))dots.push({x,y,series,row});};
@@ -1214,8 +1248,16 @@ window.battingAnalyzer = (() => {
     } else {
       for(const r of hits){
         const m=r.pitch.contact, q=r.pitch.unified?.quality, side=m.directionSide==="R"?-1:1;
+        if(mode===17){
+          add(r.actualDelay,m.contactMs??m.relativeTime,r.pitch.mode==="zoneTiming"?"第3段階":r.pitch.mode==="legacy"?"旧方式":"第2段階",r);
+          continue;
+        }
+        if(mode===18){
+          if(m.swingTiming)add(m.timeDiff,m.timingScore,"第3段階",r);
+          continue;
+        }
         const xy=[[r.actualDelay,q],[r.actualDelay,m.sweetSpotScore],null,null,
-          null,null,[m.relativeTime,r.pitch.result?.direction?.x*side],[m.zoneDistanceRate,q]][mode];
+          null,null,[m.timeDiff,r.pitch.result?.direction?.x*side],[m.zoneDistanceRate,q]][mode];
         add(...xy,r.settings.series,r);
       }
     }
@@ -1223,27 +1265,34 @@ window.battingAnalyzer = (() => {
     c.fillStyle="#eef5ff";c.font="15px sans-serif";c.fillText(labels[mode][1],12,21);c.fillText(labels[mode][0],390,327);
     if(!dots.length){c.fillText("この指標には対応する計測結果が必要です。",42,90);return;}
     const axis=(k)=>[Math.min(...dots.map(p=>p[k])),Math.max(...dots.map(p=>p[k]))];
-    const [x0,x1]=axis("x"),[y0,y1]=axis("y"), palette=Object.values(colours);
+    const limit=Math.max(50,Math.ceil(Math.max(...dots.map(p=>Math.abs(p.x)))/50)*50);
+    const [x0,x1]=mode===18?[-limit,limit]:axis("x"),[y0,y1]=mode===18?[0,1]:axis("y"), palette=Object.values(colours);
     const xpx=v=>65+(v-x0)/Math.max(.001,x1-x0)*555, ypx=v=>275-(v-y0)/Math.max(.001,y1-y0)*231;
-    c.font="11px sans-serif";
+    if(mode===18){
+      c.fillStyle="#5bdeac28";
+      c.fillRect(xpx(-12),44,xpx(12)-xpx(-12),231);
+      line(c,{x:xpx(0),y:44},{x:xpx(0),y:275},"#6deaba",1);
+    }
+    c.font=mode>=17?"14px sans-serif":"11px sans-serif";
     for(let i=0;i<=5;i++){
       const x=65+i*111,y=275-i*46.2;
       line(c,{x,y:44},{x,y:275},"#3a4d70",1);
       line(c,{x:65,y},{x:620,y},"#3a4d70",1);
-      c.fillStyle="#e2ecfd";c.fillText(value(x0+(x1-x0)*i/5),x-11,292);
+      c.fillStyle="#e2ecfd";c.fillText(value(x0+(x1-x0)*i/5,mode>=17?0:1),x-11,292);
       c.fillText(value(y0+(y1-y0)*i/5,2),10,y+4);
     }
     if(mode===8)line(c,{x:xpx(maxRegularSwingContactProgress*100),y:44},{x:xpx(maxRegularSwingContactProgress*100),y:275},"#ff91a2",2,[4,4]);
     let j=0;
     for(const [name,points] of group(dots,p=>p.series)){
-      const colour=palette[j%palette.length];
-      if(j<8){c.fillStyle=colour;c.fillText(name,70+j%4*132,32+Math.floor(j/4)*12);}
+      const colour=mode>=17?(name==="第3段階"?"#66f3c3":"#ffbd5e"):palette[j%palette.length];
+      if(j<8){c.fillStyle=colour;c.fillText(name,mode>=17?260+j*118:70+j%4*132,mode>=17?21:32+Math.floor(j/4)*12);}
       j++;
       points.forEach(p=>{
         const x=xpx(p.x),y=ypx(p.y);dot(c,{x,y},colour,3);chartDots.push({x,y,point:p});
       });
     }
-    ui.chartInfo.textContent=chartDots.length+" 点。点をクリックすると条件と結果が表示されます。";
+    ui.chartInfo.textContent=mode===18?"緑の帯は基準入力から±12 ms。左が早振り、右が振り遅れです。"
+      :chartDots.length+" 点。点をクリックすると条件と結果が表示されます。";
   }
   function chartPick(event) {
     const cv=ui.chartCanvas, rect=cv.getBoundingClientRect();
@@ -1255,7 +1304,7 @@ window.battingAnalyzer = (() => {
     if(!nearest)return;
     const {point:p}=nearest;
     pairTable(ui.selection,p.row.pitch);
-    ui.chartInfo.textContent=p.series+" ／ "+value(p.x,2)+", "+value(p.y,3)+" ／ "+(p.row.pitch?.result?.label??"集計値")+
+    ui.chartInfo.textContent=p.series+(p.row.settings?.series&&p.series!==p.row.settings.series?" "+p.row.settings.series:"")+" ／ "+value(p.x,2)+", "+value(p.y,3)+" ／ "+(p.row.pitch?.result?.label??"集計値")+
       (p.row.settings?" ／ シード "+p.row.settings.seed:"");
   }
 
@@ -1292,7 +1341,7 @@ window.battingAnalyzer = (() => {
       return;
     }
     const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';
-    const table=[["シード","球種","球速","系列","打者","ミート","狙いX","通過X","入力ms","判定ms","結果","身体部位","接触進行度","芯","深さ","ゾーン距離率","品質","方向X","角度","速度指標","方式","接触","採用時刻","補間率","接触X","接触Y","旧位置","旧投影","旧超過","新位置","新投影","新超過","部位","最終品質乱数一致",
+    const table=[["シード","球種","球速","系列","打者","ミート","狙いX","通過X","入力ms","判定ms","結果","身体部位","接触進行度","芯","深さ","ゾーン距離率","品質","方向X","角度","速度指標","方式","接触","採用時刻","補間率","接触X","接触Y","旧位置","旧投影","旧超過","新位置","新投影","新超過","部位","最終品質乱数一致","初回到達ms","採用判定ms","接触点ms","基準入力ms","入力ずれms","タイミング評価","ゾーン評価","初期品質",
       ...["旧","新"].flatMap(prefix=>["芯評価","表示","初期品質","総合","内部総合","最終品質","速度km/h_参考","角度_参考","方向X_参考","種類_参考","距離m_参考","ファウル_参考"].map(x=>prefix+x))]];
     for(const row of data){
       const p=row.pitch??row,m=p.contact,b=p.result?.profile;
@@ -1300,7 +1349,9 @@ window.battingAnalyzer = (() => {
         p.batter?.effectiveMeet,p.delivery?.intendedX,p.crossingX,row.actualDelay,m?.relativeTime,p.result?.label,p.body?.region,
         m?.progress,m?.sweetSpotScore,m?.barrelScore,m?.zoneDistanceRate,p.unified?.quality,p.result?.direction?.x,b?.launchAngle,b?.exitVelocity,p.mode,!!m,m?.sampleTime,m?.fraction,m?.x,m?.y,
         m?.oldProjection.t,m?.oldProjection.raw,m?.oldProjection.units,m?.newProjection?.t,m?.newProjection?.raw,m?.newProjection?.units,
-        m?.evaluation?.label,p.comparison?.qualityPaired,...["legacy","threeRegion"].flatMap(k=>{
+        m?.evaluation?.label,p.comparison?.qualityPaired,m?.firstReachMs,m?.contactMs??m?.relativeTime,
+        m?.swingTiming?m.sampleTime-m.swingTiming.crossing:null,m?.swingTiming?-m.swingTiming.idealLead:null,
+        m?.swingTiming?.error,m?.timingScore,m?.zoneScore,m?.quality,...["legacy","threeRegion"].flatMap(k=>{
           const s=p.comparison?.[k],f=s?.flight;
           return [s?.sweet,s?.display,s?.initial,s?.total,s?.internal,s?.quality,f?.exitSpeedKmh,f?.launchAngleDegrees,
             f?.direction?.x??s?.direction?.x,s?.label,f?.flightDistanceMeters,s?.foul];

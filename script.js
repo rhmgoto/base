@@ -5254,6 +5254,7 @@ function resetBall() {
   ball.crossedPlate = false;
   ball.judgmentDeadline = null;
   ball.plateCrossingX = null;
+  ball.plateCrossingTime = null;
   ball.touchedPlate = false;
   ball.wasHit = false;
   ball.pitchStartTime = 0;
@@ -5431,6 +5432,7 @@ function startPitch(typeKey, options = {}) {
   ball.targetX = targetX;
   ball.targetY = targetY;
   ball.plateCrossingX = null;
+  ball.plateCrossingTime = null;
   ball.commandMissType = staminaMistake ? "stamina" : controlMiss.type;
   ball.spin = 0;
   ball.curvePower = 0;
@@ -6359,6 +6361,7 @@ function startSwing(now = gameNow(), type = "strong") {
   if (now < swingState.cooldownUntil || swingState.isSwinging) return;
   swingState.isSwinging = true;
   swingState.startTime = now;
+  swingState.firstReachMs = null;
   duelMotion?.swing(now, type);
   swingState.cooldownUntil = now + 430;
   swingState.didSwingThisPitch = true;
@@ -8314,7 +8317,7 @@ function update(delta) {
     return;
   }
   if (isPitching && ball.inPitch && isBatInJudgmentWindow(now) && !swingState.madeContact) {
-    checkSwingContact();
+    checkSwingContact(delta);
   }
   if (isPitching && ball.inPitch && !ball.crossedPlate
     && (hasBallPassedHomePlate() || isPitchOutOfHorizontalBounds())) {
@@ -8494,6 +8497,7 @@ function updateBall(delta) {
   ball.spin += 0.18 * frameScale;
   if (ball.inPitch) {
     if (prevY < field.plateY && ball.y >= field.plateY) {
+      ball.plateCrossingTime = gameNow() - delta * (ball.y - field.plateY) / (ball.y - prevY);
       ball.plateCrossingX = prevX + (ball.x - prevX) * (field.plateY - prevY) / (ball.y - prevY);
       window.battingAnalyzer?.event("plate", { x: ball.plateCrossingX, fraction: (field.plateY - prevY) / (ball.y - prevY) });
     }
@@ -8590,10 +8594,57 @@ function isPitchControlHeld(key) {
   return isKeyHeld(key) && !pitchControlLockoutKeys.has(key);
 }
 
-function checkSwingContact() {
+// スイングの入力時刻を評価する。広い判定に触れた瞬間を「早振り」とはしない。
+// 通過前は現在の縦速度、通過後は実際の通過フレームを補間した時刻を使う。
+function getPitchCrossingTime() {
+  return ball.plateCrossingTime ?? (ball.inPitch && ball.vy > 0
+    ? gameNow() + (field.plateY - ball.y) * tickMs / ball.vy : ball.plateTime);
+}
+
+function getSwingTiming() {
+  const crossing = getPitchCrossingTime();
+  const idealLead = swingState.duration / batJudgmentSpeedMultiplier * .56;
+  // 描画周期で異なる浮動小数の端数が打球方向に残らないよう、μsに揃える。
+  const error = Math.round((swingState.startTime + idealLead - crossing) * 1000) / 1000;
+  const deviation = Math.max(0, Math.abs(error) - 12);
+  const score = 1 / (1 + (deviation / 52) ** 2);
+  return { crossing, idealLead, error, score };
+}
+
+// 広い判定枠の外縁より、打ち頃に近い実サンプルを優先。先読みは見送るか
+// どうかだけに使う。交点の座標・時刻はその瞬間の実測値で確定する。
+function canWaitForImpact(best, timing, delta) {
+  const dy = ball.y - ball.prevY;
+  const targetY = field.plateY - 18 * field.plateScale + clamp(timing.error * .26, -15, 14) * ball.vy / tickMs;
+  if (dy <= 0 || best.y >= targetY - dy * .5 || ball.y >= targetY) return false;
+  // 外角では黄色の端を出てから本塁の前縁に届くまで、一時的に範囲が狭まる。
+  // その隙間に限り、現在の軌道で前縁まで（最長約2フレーム）確認する。
+  const steps = isOutsideContactPoint(best.x) && best.y < field.plateY - 12 * field.plateScale
+    ? Math.min(Math.ceil(2 * tickMs / delta), Math.ceil((targetY - ball.y) / dy) + 1) : 1;
+  for (let step = 1; step <= steps; step++) {
+    const progress = getBatSwingProgress() + step * delta * batJudgmentSpeedMultiplier / swingState.duration;
+    if (progress > maxRegularSwingContactProgress) break;
+    const x = ball.x + step * (ball.x - ball.prevX), y = ball.y + step * dy;
+    if (isBallHittingBatter(x, y)) break;
+    const bat = getBatSegment(progress);
+    const batContact = closestPointOnSegment(x, y, bat.x1, bat.y1, bat.x2, bat.y2);
+    if (getSwingReach({ x, y, batContact, distanceToBat:batContact.distance, swingProgress:progress }).isContact) return true;
+    if (y >= field.plateY - 12 * field.plateScale) break;
+  }
+  return false;
+}
+
+function checkSwingContact(delta = tickMs) {
   const bestHit = findBestSwingContact();
   if (!bestHit) return;
-  const contact = buildContactProfile(bestHit);
+  const mode = window.battingAnalyzer?.mode() ?? "zoneTiming";
+  const reach = getSwingReach(bestHit);
+  if (mode === "zoneTiming" && reach.isContact && !isBuntStanceActive()) {
+    const timing = getSwingTiming();
+    swingState.firstReachMs ??= gameNow() - timing.crossing;
+    if (canWaitForImpact(bestHit, timing, delta)) return;
+  }
+  const contact = buildContactProfile(bestHit, mode, true, reach);
   window.battingAnalyzer?.candidate(bestHit, contact);
   if (!contact.isContact) return;
 
@@ -8683,7 +8734,7 @@ function buildBattingFeedbackLines(contact, result = {}) {
   }
   return [
     getBattingFeedbackResultText(result),
-    `タイミング: ${timingLabel}`,
+    contact.swingTiming ? `タイミング ${Math.round(contact.timingScore * 100)}%　${timingLabel}` : `タイミング: ${timingLabel}`,
     `${contact.impact ? "バット：" + contact.impact.label : "スイートスポット:"} ${Math.round(practicalSweetSpotScore * 100)}% / 接触の深さ: ${Math.round(barrelScore * 100)}%`,
     zoneText,
     `総合: ${Math.round(balancedScore * 100)}%`
@@ -8718,6 +8769,7 @@ function getPracticalSweetSpotScore(contact = {}) {
 
 function getFeedbackZoneText(contact = {}) {
   const rate = Math.round(getFeedbackZoneRate(contact));
+  if (contact.swingTiming) return `ミートゾーン ${Math.round(getFeedbackZoneScore(contact) * 100)}%　${getZoneRateLabel(contact.zoneDistanceRate)}（距離 ${rate}%）`;
   return `ゾーン: ${getZoneRateLabel(rate)} ${rate}%`;
 }
 
@@ -8732,6 +8784,7 @@ function getZoneRateLabel(rate = 0) {
 
 function getBattingFeedbackScoreInput(contact = {}, profile = null) {
   return {
+    swingTiming: contact.swingTiming,
     timingScore: clamp(contact.timingScore ?? 0, 0, 1),
     sweetSpotScore: getPracticalSweetSpotScore(contact),
     barrelScore: clamp(contact.barrelScore ?? 0, 0, 1),
@@ -8774,6 +8827,10 @@ function getRawBattingFeedbackScore(scores) {
   const quality = clamp(scores.quality ?? 0, 0, 1);
   const profileScore = Number.isFinite(scores.profileScore) ? clamp(scores.profileScore, 0, 1) : null;
   const hiddenResultScore = profileScore === null ? quality : clamp(quality * 0.58 + profileScore * 0.42, 0, 1);
+  if (scores.swingTiming) {
+    const weighted = timing * .25 + sweetSpot * .12 + barrel * .13 + zone * .26 + hiddenResultScore * .24;
+    return clamp(Math.min(weighted, .45 + .55 * timing, .26 + zone), 0, 1);
+  }
   const weighted = timing * 0.16 + sweetSpot * 0.12 + barrel * 0.11 + zone * 0.32 + hiddenResultScore * 0.29;
   const timingCap = timing < 0.4 ? 0.66 : timing < 0.55 ? 0.78 : timing < 0.72 ? 0.9 : 1;
   const zoneCap = getZoneBattingFeedbackCap(zoneDistanceRate);
@@ -9029,7 +9086,7 @@ function evaluateBatImpact(full, side, point, meet) {
   return {axis, t, ...bounds, meet, ...sweetSpotAt(t, bounds)};
 }
 
-function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode(), observe = true) {
+function getSwingReach(bestHit) {
   const distanceToBat = bestHit.distanceToBat;
   const batterMeet = getEffectiveBatterMeet(activeBatter);
   const meetBonus = (batterMeet - 5) * 3;
@@ -9070,23 +9127,33 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode(), obs
       )
     : 0;
 
-  const timeDiff = gameNow() - ball.plateTime;
-  const timingScore = Math.max(0, 1 - Math.abs(timeDiff) / ((360 + batterMeet * 7) * 0.7));
-  // 判定バットを太くした分、快打評価では中心線からの距離を少し戻す。
-  const effectiveBatDistance = distanceToBat / batThicknessMultiplier;
-  const barrelScore = Math.max(0, 1 - effectiveBatDistance / ((78 + batterMeet * 4) * 1.05));
   const contactSweetSpotForRange = isBuntStanceActive() ? 1 : getContactSweetSpotScore(bestHit);
   const plateDistance = distanceToGoodContactZone(bestHit.x, bestHit.y, ball.radius);
-  const zoneDistanceRate = getGoodContactZoneDistanceRate(bestHit.x, bestHit.y, ball.radius);
   const zoneMissUnits = getGoodContactZoneMissUnits(plateDistance, ball.radius);
-  const zoneMissStage = getGoodContactZoneMissStage(plateDistance);
-  const zoneMissPenalty = getGoodContactZoneMissPenalty(zoneMissUnits);
   const naturalContactRange = baseContactRange
     * getInsideMishitContactMultiplier(bestHit, contactSweetSpotForRange, outsideStrikeZone)
     * getGoodContactZoneMissContactMultiplier(zoneMissUnits, outsideStrikeZone);
   const contactRescueExtension = ball.radius * 2;
   const contactRange = naturalContactRange + contactRescueExtension;
   const isContact = nearPlate && distanceToBat <= contactRange;
+  return {isContact, batterMeet, meetBonus, meetContactScale, nearPlate, inGoodContactZone, outsideStrikeZone,
+    outsideContactPoint, preExtensionContactRange, baseContactRange, edgeStrikeReferenceRange, edgeStrikeOutsideAssist,
+    edgeExtendedUse, contactSweetSpotForRange, plateDistance, zoneMissUnits, naturalContactRange, contactRescueExtension, contactRange};
+}
+
+function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "zoneTiming", observe = true, reach = getSwingReach(bestHit)) {
+  const {isContact, batterMeet, meetBonus, meetContactScale, nearPlate, inGoodContactZone, outsideStrikeZone,
+    outsideContactPoint, preExtensionContactRange, baseContactRange, edgeStrikeReferenceRange, edgeStrikeOutsideAssist,
+    edgeExtendedUse, contactSweetSpotForRange, plateDistance, zoneMissUnits, naturalContactRange, contactRescueExtension, contactRange} = reach;
+  const distanceToBat = bestHit.distanceToBat;
+  const swingTiming = mode === "zoneTiming" && !isBuntStanceActive() ? getSwingTiming() : null;
+  const timeDiff = swingTiming?.error ?? gameNow() - ball.plateTime;
+  const timingScore = swingTiming?.score ?? Math.max(0, 1 - Math.abs(timeDiff) / ((360 + batterMeet * 7) * 0.7));
+  const effectiveBatDistance = distanceToBat / batThicknessMultiplier;
+  const barrelScore = Math.max(0, 1 - effectiveBatDistance / ((78 + batterMeet * 4) * 1.05));
+  const zoneDistanceRate = getGoodContactZoneDistanceRate(bestHit.x, bestHit.y, ball.radius, !!swingTiming);
+  const zoneMissStage = getGoodContactZoneMissStage(plateDistance);
+  const zoneMissPenalty = getGoodContactZoneMissPenalty(zoneMissUnits);
   const impact = isContact && !isBuntStanceActive() && mode !== "legacy"
     ? evaluateBatImpact(getRawBatSegment(bestHit.swingProgress), activeBatterSide, bestHit, batterMeet) : null;
   const sweetSpotScore = impact?.score ?? contactSweetSpotForRange;
@@ -9096,24 +9163,29 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode(), obs
   const zoneReach = (68 + batterMeet * 12) * battingGoodContactZoneScale;
   const zoneScore = getZoneScoreFromDistanceRate(zoneDistanceRate);
   const zoneBand = getContactZoneBand({ inGoodContactZone, plateDistance, zoneScore, zoneDistanceRate });
-  const zoneCenterBonus = inGoodContactZone ? Math.pow(zoneScore, 5.2) * 0.62 : 0;
-  const zoneEdgePenalty = inGoodContactZone ? (Math.pow(1 - zoneScore, 0.72) * 0.82 + clamp((0.48 - zoneScore) / 0.48, 0, 1) * 0.18) * 1.5 : 0;
+  const zoneCenterBonus = !swingTiming && inGoodContactZone ? Math.pow(zoneScore, 5.2) * 0.62 : 0;
+  const zoneEdgePenalty = !swingTiming && inGoodContactZone ? (Math.pow(1 - zoneScore, 0.72) * 0.82 + clamp((0.48 - zoneScore) / 0.48, 0, 1) * 0.18) * 1.5 : 0;
   const rescueChasePenalty = contactRescueUse * (outsideStrikeZone || !inGoodContactZone ? 0.74 : 0.42);
-  const chasePenalty = (inGoodContactZone ? clamp(Math.pow(1 - zoneScore, 0.74) * 1.35, 0, 1.35) : clamp(zoneMissPenalty, 0, 1.45)) + rescueChasePenalty;
-  const stuffPenalty = getPitcherStuffPressure(activePitcher);
+  const chasePenalty = swingTiming ? .12 * Math.max(contactRescueUse, edgeExtendedUse * .65) :
+    (inGoodContactZone ? clamp(Math.pow(1 - zoneScore, 0.74) * 1.35, 0, 1.35) : clamp(zoneMissPenalty, 0, 1.45)) + rescueChasePenalty;
+  const stuffPenalty = getPitcherStuffPressure(activePitcher) * (swingTiming ? .54 : 1);
   const naturalOutsideReachUse = outsideStrikeZone && outsideContactPoint
     ? clamp((distanceToBat - preExtensionContactRange * 0.86) / Math.max(1, baseContactRange - preExtensionContactRange * 0.86), 0, 1)
     : 0;
   const outsideReachUse = clamp(Math.max(naturalOutsideReachUse, contactRescueUse * 1.18), 0, 1.35);
-  const edgePenalty = (inGoodContactZone ? zoneEdgePenalty : 0.58) + outsideReachUse * 0.46 + zoneMissPenalty * 0.86 + contactRescueUse * 0.32;
+  const edgePenalty = swingTiming ? 0 : (inGoodContactZone ? zoneEdgePenalty : 0.58) + outsideReachUse * 0.46 + zoneMissPenalty * 0.86 + contactRescueUse * 0.32;
   const yellowZoneBoost = getYellowZoneContactBoost(inGoodContactZone, outsideStrikeZone, zoneScore);
   const lowMeetPressure = clamp((10 - batterMeet) / 7, 0, 1);
   const sweetSpotMiss = 1 - sweetSpotScore;
-  const sweetSpotPenalty = impact ? sweetSpotMiss * threeRegionTuning.initialLoss : (sweetSpotMiss * (inGoodContactZone ? 0.1 : 0.24)
+  const sweetSpotPenalty = impact ? sweetSpotMiss * threeRegionTuning.initialLoss * (swingTiming ? .65 : 1) : (sweetSpotMiss * (inGoodContactZone ? 0.1 : 0.24)
     + Math.pow(sweetSpotMiss, 1.18) * lowMeetPressure * (inGoodContactZone ? 0.18 : 0.34)) * 1.2;
   const lowMeetQualityDrag = impact ? 0 : sweetSpotMiss * lowMeetPressure * 0.132;
   const sweetCredit = impact ? threeRegionTuning.initialCredit : sweetSpotScore * 0.16;
-  const rawQuality = timingScore * 0.34 + barrelScore * 0.2 + sweetCredit + zoneScore * 0.22 + 0.1 + (inGoodContactZone ? 0.02 + Math.pow(zoneScore, 3.35) * 0.16 + zoneCenterBonus : 0) + yellowZoneBoost - chasePenalty - stuffPenalty - edgePenalty - sweetSpotPenalty - lowMeetQualityDrag;
+  // 第3段階では黄色の中心・端・圏外の重複加減点をひとつの連続した係数に置き換える。
+  const rawQuality = swingTiming
+    ? (.42 * timingScore + .34 * barrelScore + .24 * zoneScore) * (.48 + .52 * zoneScore)
+      - chasePenalty - stuffPenalty - sweetSpotPenalty
+    : timingScore * 0.34 + barrelScore * 0.2 + sweetCredit + zoneScore * 0.22 + 0.1 + (inGoodContactZone ? 0.02 + Math.pow(zoneScore, 3.35) * 0.16 + zoneCenterBonus : 0) + yellowZoneBoost - chasePenalty - stuffPenalty - edgePenalty - sweetSpotPenalty - lowMeetQualityDrag;
   const hittableShape = clamp(timingScore * 0.26 + barrelScore * 0.22 + sweetSpotScore * 0.2 + zoneScore * 0.32, 0, 1);
   const goodContactEase = Math.max(0, rawQuality) * (goodContactEaseScale - 1) * (0.55 + hittableShape * 0.45);
   const quality = clamp(rawQuality + goodContactEase, 0, 1);
@@ -9124,6 +9196,7 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode(), obs
   return {
     isContact,
     ...(impact ? {impact} : {}),
+    ...(swingTiming ? {swingTiming, firstReachMs:swingState.firstReachMs, contactMs:gameNow()-swingTiming.crossing} : {}),
     // 届く範囲は式が入り組んでいるので、判定に使った値をそのまま返す。
     // テスト側で式を組み直すと、本体を変えたときに気付かず食い違う。
     naturalContactRange,
@@ -9303,7 +9376,7 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
     0,
     1
   );
-  const zoneQualityScale = zoneBand === "center"
+  const zoneQualityScale = contact.swingTiming ? .32 + .46 * zoneScore : zoneBand === "center"
     ? 1.08
     : zoneBand === "middle"
       ? 1
@@ -9318,8 +9391,14 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const transfer = contact.impact ? 1 - threeRegionTuning.finalLoss * (1 - sweetSpotScore) ** 1.5 : 1;
   const quality = clamp(0.16 + rawQuality * zoneQualityScale + qualityRoll, 0, 1) * transfer;
   window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, qualityRoll, quality, roll, feedbackScore });
+  // 飛距離には打ち上げられるだけの深さも必要。ゾーン点の改善だけで
+  // 浅い当たりが強打候補まで押し上げられないようにする。
+  const liftTransfer = contact.swingTiming
+    ? .50 + .50 * (timingScore * zoneScore * contact.barrelScore) ** .7 : 1;
+  const liftGrade = clamp(Math.max(quality, feedbackScore * transfer * .96) * liftTransfer, 0, 1);
   const unifiedProfile = {
     ...profile,
+    ...(contact.swingTiming ? {liftGrade} : {}),
     feedbackScore: quality,
     displayOverallScore: feedbackScore * transfer,
     unifiedBattedBall: true,
@@ -9329,7 +9408,9 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
     preserveUnifiedDirection: true
   };
 
-  const outsideFoulChance = zoneBand === "slightOutside"
+  const outsideFoulChance = contact.swingTiming
+    ? .03 + .58 * (1 - zoneScore) ** 1.7 + .2 * (1 - timingScore) ** 1.5
+    : zoneBand === "slightOutside"
     ? 0.3
     : zoneBand === "outside"
       ? 0.44
@@ -9364,8 +9445,6 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
     else if (trajectory === "liner" && trajectoryRoll < 0.72) trajectory = "grounder";
   }
 
-  const displayedOverall = clamp(feedbackScore, 0, 1);
-  const liftGrade = clamp(Math.max(quality, displayedOverall * transfer * 0.96), 0, 1);
   if (!grounderSwing && liftGrade >= 0.6 && (zoneBand === "center" || zoneBand === "middle") && trajectory !== "fly") {
     const powerDrive = clamp(getPowerDriveScore(), 0, 1);
     const liftChance = clamp(
@@ -9494,7 +9573,7 @@ function makeUnifiedLinerResult(profile, quality) {
 function makeUnifiedFlyResult(profile, quality) {
   const homeRunPower = getHomeRunPowerProfile();
   const displayedOverall = clamp(profile.displayOverallScore ?? quality, 0, 1);
-  const homeRunGrade = clamp(Math.max(quality, displayedOverall * 0.96), 0, 1);
+  const homeRunGrade = profile.liftGrade ?? clamp(Math.max(quality, displayedOverall * 0.96), 0, 1);
   const homeRunEligibilityFloor = 0.6 - homeRunPower.mishitRescue;
   if (homeRunGrade < homeRunEligibilityFloor && quality < 0.34) {
     return Math.random() < 0.38
@@ -9646,9 +9725,13 @@ function buildBattedBallProfile(contact) {
   const powerDriveScore = getPowerDriveScore(power);
   const stuffPressure = getPitcherStuffPressure(activePitcher);
   const lowStuffProfileBoost = getLowPitcherStuffProfileBoost(activePitcher);
-  const goodZoneMissDrag = getGoodContactZoneMissPenalty(zoneMissUnits);
+  // 新評価は初期品質にすでにコースを含む。黄枠を外した瞬間に
+  // 速度・角度・飛距離が一斉に下限になる旧方式の段差を残さない。
+  const zoneLoss = contact.swingTiming ? 1 - zoneScore : null;
+  const goodZoneMissDrag = contact.swingTiming ? 0 : getGoodContactZoneMissPenalty(zoneMissUnits);
   const rescueContactDrag = clamp(Math.max(contactRescueUse, outsideReachUse * 0.45), 0, 1.2);
-  const chasePenalty = (inGoodContactZone ? Math.pow(1 - clamp(zoneScore, 0, 1), 0.74) * 0.72 : (1 - zoneScore) * 1.08 + goodZoneMissDrag + 0.62) + rescueContactDrag * 0.58;
+  const chasePenalty = contact.swingTiming ? zoneLoss * .18 + rescueContactDrag * .28 :
+    (inGoodContactZone ? Math.pow(1 - clamp(zoneScore, 0, 1), 0.74) * 0.72 : (1 - zoneScore) * 1.08 + goodZoneMissDrag + 0.62) + rescueContactDrag * 0.58;
   const timingPenaltyScale = inGoodContactZone ? 0.45 : yellowZoneBoost > 0 ? 0.68 : 1;
   const timingPenalty = (abs > 260 ? 0.18 : abs > 150 ? 0.08 : 0) * timingPenaltyScale;
   const powerBoost = (power - 5) * 0.035;
@@ -9656,11 +9739,14 @@ function buildBattedBallProfile(contact) {
   const handednessContactMultiplier = getHandednessBattingContactMultiplier(activeBatter, activePitcher);
   const handednessContactBoost = handednessContactMultiplier - 1;
   const practicePitcherContactBoost = (gameMode === "practice" || isHomeRunDerbyMode()) && activePitcher?.practiceOnly && swingType !== "bunt" ? 0.16 * battingPracticeHomerBoostMultiplier : 0;
-  const zoneCenterBoost = inGoodContactZone ? Math.pow(clamp(zoneScore, 0, 1), 5.1) * 0.88 : 0;
-  const zoneEdgeDrag = inGoodContactZone ? (Math.pow(1 - clamp(zoneScore, 0, 1), 0.72) * 0.95 + clamp((0.5 - clamp(zoneScore, 0, 1)) / 0.5, 0, 1) * 0.22) * 0.08 : 0;
+  const zoneCenterBoost = contact.swingTiming ? .25 * timingScore * zoneScore ** 5 :
+    inGoodContactZone ? Math.pow(clamp(zoneScore, 0, 1), 5.1) * 0.88 : 0;
+  const zoneEdgeDrag = !contact.swingTiming && inGoodContactZone ? (Math.pow(1 - clamp(zoneScore, 0, 1), 0.72) * 0.95 + clamp((0.5 - clamp(zoneScore, 0, 1)) / 0.5, 0, 1) * 0.22) * 0.08 : 0;
   const centerSweetSpotDriveBoost = inGoodContactZone ? zoneCenterBoost * clamp((sweetSpotScore - 0.42) / 0.48, 0, 1) : 0;
-  const pitchQualityBoost = inGoodContactZone ? -0.04 + Math.pow(zoneScore, 4.1) * 0.2 + zoneCenterBoost : -0.62 - (1 - zoneScore) * 0.48 - goodZoneMissDrag * 0.46;
-  const outsideZoneDrag = !inGoodContactZone ? clamp(0.5 + goodZoneMissDrag * 0.82, 0.5, 1.65) : 0;
+  const pitchQualityBoost = contact.swingTiming ? zoneCenterBoost - zoneLoss * .12 :
+    inGoodContactZone ? -0.04 + Math.pow(zoneScore, 4.1) * 0.2 + zoneCenterBoost : -0.62 - (1 - zoneScore) * 0.48 - goodZoneMissDrag * 0.46;
+  const outsideZoneDrag = contact.swingTiming ? .21 * zoneLoss ** 3 :
+    !inGoodContactZone ? clamp(0.5 + goodZoneMissDrag * 0.82, 0.5, 1.65) : 0;
   const sweetSpotCenterBoost = clamp((sweetSpotScore - 0.82) / 0.18, 0, 1) * 0.1;
   const lowPowerMastery = getLowPowerGoodContactMastery({ power, quality, timingScore, sweetSpotScore, barrelScore, zoneScore, inGoodContactZone });
   const profileEase = quality * (goodContactEaseScale - 1) * clamp((timingScore + barrelScore + sweetSpotScore) / 2.2, 0, 1);
@@ -9689,7 +9775,7 @@ function buildBattedBallProfile(contact) {
     * clamp((quality + barrelScore + timingScore) / 2.15, 0, 1)
     * clamp(zoneScore + (inGoodContactZone ? 0.18 : 0), 0, 1)
     * (0.28 + Math.max(powerDriveScore, lowPowerMastery * 0.38) * 0.72);
-  const hittableLiftBoost = inGoodContactZone ? 1 + Math.pow(zoneScore, 4.2) * 11 + zoneCenterBoost * 36 + sweetSpotScore * 5 : 0;
+  const hittableLiftBoost = contact.swingTiming ? zoneScore ** 2 * timingScore * 10 : inGoodContactZone ? 1 + Math.pow(zoneScore, 4.2) * 11 + zoneCenterBoost * 36 + sweetSpotScore * 5 : 0;
   const yellowLiftDamping = yellowZoneBoost * yellowZoneHitTuning.liftDamping * (1 - clamp((sweetSpotScore - 0.56) / 0.34, 0, 1));
   const timingLiftPenalty = Math.abs(timingPull) * (inGoodContactZone ? 2.2 : yellowZoneBoost > 0 ? 3.6 : 6);
   const centerDriveLiftAssist = inGoodContactZone
@@ -9809,15 +9895,17 @@ function buildBattedBallProfile(contact) {
   ) * (!inGoodContactZone ? 0.26 : 0.9);
   const centerFenceEdgeFlyScore = clamp(fenceEdgeFlyScore + centerDriveScore * powerDriveScore * 0.18, 0, 0.84);
   const yellowFenceEdgeFlyScore = clamp(centerFenceEdgeFlyScore + yellowDriveScore * yellowZoneHitTuning.fenceScoreBoost * 0.72, 0, 0.88);
-  // 際どいストライクを「広げた帯」で拾った打球は、安打にせずファウルへ逃がす。
+  // 外角の補助帯でも、引きつけて芯で捉えた球にはフェアに返せる余地を残す。
   const edgeExtendedFoulChance = edgeStrikeOutsideAssist
-    ? edgeStrikeContactTuning.outsideExtendedFoulChance
+    ? (contact.swingTiming ? .95 - .42 * timingScore * (.5 + .5 * impactScore)
+      : edgeStrikeContactTuning.outsideExtendedFoulChance)
     : edgeStrikeContactTuning.extendedFoulChance;
   const edgeExtendedFoul = edgeExtendedUse > 0
     && Math.random() < edgeExtendedUse * edgeExtendedFoulChance;
   const isFoul = edgeExtendedFoul
     || (Math.abs(timingPull) > 0.82 && (readableQuality < 0.62 || spin > 0.72));
   const feedbackScore = getRawBattingFeedbackScore({
+    swingTiming: contact.swingTiming,
     timingScore,
     sweetSpotScore: impactScore,
     barrelScore,
@@ -18689,13 +18777,13 @@ function getFoulVisualTarget(point, direction = null) {
   };
 }
 
-function isBallHittingBatter() {
-  if (!ball.inPitch || ball.crossedPlate || ball.y < field.strikeZoneTop - 60) return false;
+function isBallHittingBatter(x = ball.x, y = ball.y) {
+  if (!ball.inPitch || ball.crossedPlate || y < field.strikeZoneTop - 60) return false;
   const polygon = getHbpHitPolygon();
-  if (isPointInPolygon(ball.x, ball.y, polygon)) return true;
+  if (isPointInPolygon(x, y, polygon)) return true;
   return polygon.some((point, index) => {
     const nextPoint = polygon[(index + 1) % polygon.length];
-    return distancePointToSegment(ball.x, ball.y, point.x, point.y, nextPoint.x, nextPoint.y) <= ball.radius;
+    return distancePointToSegment(x, y, point.x, point.y, nextPoint.x, nextPoint.y) <= ball.radius;
   });
 }
 
@@ -18908,16 +18996,26 @@ function getGoodContactZoneCenterMarkerRadius() {
   return 8 * field.plateScale;
 }
 
-function getGoodContactZoneDistanceRate(x = ball.x, y = ball.y, radius = ball.radius) {
+function getGoodContactZoneDistanceRate(x = ball.x, y = ball.y, radius = ball.radius, continuous = true) {
   const points = getGoodContactZonePoints();
-  return zoneDistanceRateForPoints(x,y,radius,points,getPolygonCenter(points),getGoodContactZoneCenterMarkerRadius());
+  return zoneDistanceRateForPoints(x,y,radius,points,getPolygonCenter(points),getGoodContactZoneCenterMarkerRadius(),continuous);
 }
 
-function zoneDistanceRateForPoints(x,y,radius,points,center,markerRadius) {
+function zoneDistanceRateForPoints(x,y,radius,points,center,markerRadius,continuous = true) {
   const dx = x - center.x;
   const dy = y - center.y;
   const distance = Math.hypot(dx, dy);
   if (distance <= 0.0001) return 0;
+  if (continuous) {
+    // 中心マーカーからの移動距離と、ボール全体が黄色から離れるまでの余裕。
+    // 輪郭の両側で同じ半径を使い、角でも接している間は100%以内に収める。
+    const traveled = Math.max(0, distance - markerRadius);
+    const edge = distanceToPolygonEdge(x, y, points);
+    const margin = radius + (isPointInPolygon(x, y, points) ? edge : -edge);
+    if (margin >= 0) return 100 * traveled / Math.max(.001, traveled + margin);
+    const miss = -margin / Math.max(1, radius * 2);
+    return 100 + 35 * (miss + Math.max(0, miss - .75));
+  }
   const boundaryDistance = getPolygonBoundaryDistanceFromCenter(points, center, dx / distance, dy / distance);
   const adjustedDistance = Math.max(0, distance - (isPointInPolygon(x, y, points) ? 0 : radius));
   const scoredDistance = Math.max(0, adjustedDistance - markerRadius);
@@ -18960,14 +19058,17 @@ function cross2d(ax, ay, bx, by) {
   return ax * by - ay * bx;
 }
 
-function distanceToGoodContactZone(x = ball.x, y = ball.y, radius = ball.radius) {
-  const points = getGoodContactZonePoints();
-  if (isPointInPolygon(x, y, points)) return 0;
-  const edgeDistance = points.reduce((minDistance, point, index) => {
+function distanceToPolygonEdge(x, y, points) {
+  return points.reduce((minDistance, point, index) => {
     const nextPoint = points[(index + 1) % points.length];
     return Math.min(minDistance, distancePointToSegment(x, y, point.x, point.y, nextPoint.x, nextPoint.y));
   }, Number.POSITIVE_INFINITY);
-  return Math.max(0, edgeDistance - radius);
+}
+
+function distanceToGoodContactZone(x = ball.x, y = ball.y, radius = ball.radius) {
+  const points = getGoodContactZonePoints();
+  if (isPointInPolygon(x, y, points)) return 0;
+  return Math.max(0, distanceToPolygonEdge(x, y, points) - radius);
 }
 
 function isPointInPolygon(x, y, points) {
@@ -23823,9 +23924,9 @@ function drawGoodContactZone() {
   const center = getPolygonCenter(points);
   const markerRadius = getGoodContactZoneCenterMarkerRadius();
   ctx.save();
-  ctx.fillStyle = "rgba(246, 251, 255, 0.10)";
+  ctx.fillStyle = "rgba(255, 219, 56, 0.16)";
   const summer = getCurrentStadium().id === "fireworks";
-  ctx.strokeStyle = summer ? "rgba(255,255,246,.93)" : "rgba(255,250,219,.76)";
+  ctx.strokeStyle = summer ? "rgba(255,238,114,.96)" : "rgba(255,225,83,.88)";
   ctx.lineWidth = 3;
   ctx.beginPath();
   points.forEach((point, index) => {
