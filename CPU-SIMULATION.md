@@ -1,5 +1,7 @@
 # CPU対戦の再実行
 
+[完成版の勝負判断・設定値・再測定と実行手順](CPU-TACTICS.md) を参照。以下は前版の検証記録。
+
 リポジトリのルートで PowerShell と Node.js を使う。外部パッケージは不要。試合は [audit-harness.js](tests/audit-harness.js) で本体の `script.js`、`cpu-strategy.js`、`cpu-ai.js` を読み込み、`startGame("watch")` から通常の `update(1000/60)` を試合終了まで呼ぶ。DOM、音声、描画、実時計の待ち時間を置き換える。得点、交代、接触、守備、物理と走塁を試験専用の確率で代用していない。
 
 ## 第8弾の再現

@@ -9,9 +9,10 @@ cpuAI = (() => {
   let debug=false, busy=false;
   const key="simplest.cpu.level.v1";
   const selector=document.getElementById("cpuLevel");
-  function level(n){return Number.isInteger(+n)&&+n>0&&+n<=AI.levels.length?+n:2}
+  let lastPass="";
+  function level(n){return Number.isInteger(+n)&&+n>0&&+n<=AI.levels.length?+n:3}
   if(selector){
-    try{selector.value=String(level(localStorage.getItem(key)))}catch{selector.value="2"}
+    try{selector.value=String(level(localStorage.getItem(key)))}catch{selector.value="3"}
     selector.addEventListener("change",()=>{
       try{localStorage.setItem(key,String(level(selector.value)))}catch{}
     });
@@ -24,6 +25,7 @@ cpuAI = (() => {
     if(trace.length>80)trace.shift();
   };
   function reset(){
+    lastPass="";
     delivery=completedPitch=null;
     call=null;lateExchange={};
     const base=level(selector?.value);
@@ -47,9 +49,24 @@ cpuAI = (() => {
     return {...count,inning,length:maxInnings,lead,close:Math.abs(lead)<=1,late:inning>=Math.max(1,Math.ceil(maxInnings*.65)),
       bottom:half==="bottom",first:!!bases.first,second:!!bases.second,third:!!bases.third,
       b:hitter(activeBatter),p:arm(activePitcher),next:hitter(next.player),outside:-getPullSide(),
+      after:hitter(lineup[(battingOrderIndex[team]+2)%lineup.length].player),passed:lastPass===inning+half,
       pitcher:activePitcher.id,batter:activeBatter.id,stamina:getPitcherStaminaPercent(activePitcher)};
   }
-  const read=(s,bat)=>AI.scout(history[battingTeam],s,bat,config.learning!==false);
+  const read=(s,bat)=>AI.scout(history[battingTeam],s,bat,config.learning!==false&&levels[bat?battingTeam:fieldingTeam()].tactics>.3);
+  function pass(plan){
+    const t=fieldingTeam();
+    if(!plan?.decision?.duel?.declare||!cpu(t)||isPlayerPitching()||gameClock.suspended||
+       pauseMenuState.active||gamePhase!=="playing"||isPitching||pendingPitch||ball.active||stealState.active||
+       pitcherReady||isInputLocked()||isSwitchBatterChoicePending())return false;
+    const s=situation(),duel=AI.matchup(s,levels[t],read(s,false));
+    if(!duel.declare)return false;
+    lastPass=inning+half;
+    log("申告敬遠",{duel,batter:s.batter,pitcher:s.pitcher});
+    computerPitchPlan=null;autoPitchTimer=Infinity;
+    declareIntentionalWalk();
+    if(gamePhase==="playing"&&!pendingGameEnd)scheduleNextPitch(1550);
+    return true;
+  }
   const pitchPace=(type,scale)=>scale<.94||type==="slow"?"offSpeed":
     scale>1.06||type==="fast"||type==="special"?"quick":"regular";
   function choose(){
@@ -129,7 +146,7 @@ cpuAI = (() => {
     const missType=ball.commandMissType??null;
     Object.assign(plan,{actual,controlError,missType,endpointError:atPlate?actual.x-plan.predicted.x:null});
     const {purpose,course,type,predicted,pace}=plan;
-    completedPitch={purpose,course,type,predicted,actual,controlError,missType,pace};
+    completedPitch={purpose,policy:plan.duel?.policy,course,type,predicted,actual,controlError,missType,pace};
   }
 
   // This game's only two infielders are SS and 2B. They guard the third and
@@ -793,7 +810,7 @@ cpuAI = (() => {
     }finally{busy=false}
   }
   reset();
-  return {reset,live,cpu,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
+  return {reset,live,cpu,pass,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
     startRunners,onCatch,running,
     runnerDelay(){return levels[battingTeam].reaction/1000;},
     throwDelay(){return levels[fieldingTeam()].reaction/1000;},

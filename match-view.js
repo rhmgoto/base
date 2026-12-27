@@ -403,6 +403,26 @@ matchView = (() => {
     ctx.restore();
   }
   function effects() {
+    if(hitEffect.active&&hitEffect.text?.startsWith("申告敬遠")&&gamePhase==="playing"){
+      const age=stamp()-hitEffect.startTime;
+      if(age>=0&&age<1100){
+        ctx.save();
+        ctx.globalAlpha=clamp((1100-age)/160,0,1);
+        ctx.translate(0,68);
+        card(442,146,396,78,navy,22);
+        text("ベンチ指示",470,168,15,white);
+        text(hitEffect.text,470,199,25,yellow);
+        text("一塁",799,189,16,white,"center");
+        if(typeof FieldMotion!=="undefined"&&!prefs.motion){
+          const u=clamp(age/920,0,1);
+          FieldMotion.render(ctx,{team:fieldingTeam(),runner:false,action:"ready",dir:4,x:618,
+            y:216,height:42+18*Math.min(1,u*4),time:age/1000,phase:0,seed:1,stride:0});
+          FieldMotion.render(ctx,{team:battingTeam,runner:true,action:"run",dir:6,x:663+100*u,
+            y:216,height:59,time:age/1000,phase:0,seed:0,stride:u*2,moving:u<1,speed:188,strideLength:100});
+        }
+        ctx.restore();return;
+      }
+    }
     const cue=matchEvents?.banner(stamp());
     if(cue && (stamp()-changeAt>1370 || stamp()-changeAt<320)){
       return banner(cue.text,stamp()-cue.at,1080,cue.defense?red:cue.level>=3?yellow:blue,true);

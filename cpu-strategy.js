@@ -98,7 +98,31 @@ const BaseballStrategy = (() => {
       bunt:bias("bunt",.05),protect:bias("protect",.68),pull:bias("right",.5),
       miss:Object.fromEntries(types.map(t=>[t,bias("miss_"+t,.19)]))};
   }
+  // Prices are relative tactical costs, not probabilities of a run.
+  function matchup(s,d,h){
+    const threat=b=>.46*b.power+.44*(b.meet??5)+.10*(b.run??5);
+    const current=threat(s.b),next=threat(s.next||s.b),after=threat(s.after||s.next||s.b);
+    const loaded=s.first&&s.second&&s.third,risp=s.second||s.third;
+    const fatigue=1-s.stamina,control=clip((s.p.control-2)/8-.46*fatigue);
+    const decisive=s.bottom&&s.inning>=s.length&&s.lead===0;
+    const force=s.second&&s.third&&s.outs<2;
+    const dangerousLead=s.lead<0&&-s.lead<=1+Number(!!s.second)+Number(!!s.third);
+    const face=current+.22*(6-s.p.stuff)+.65*fatigue+.6*(h.solid||0);
+    const pass=next+.22*Math.max(0,after-next)+.13*s.b.run+
+      (s.second&&s.third?(1-control)*1.45:0)+(s.outs===0?.6:0)
+      -(force?.8:0)-(decisive?.7:0)-(s.outs===2?.35:0);
+    const gain=face-pass;
+    const eligible=!s.first&&risp&&s.late&&s.close&&!dangerousLead&&!s.passed&&
+      current>=7.3&&current>next+.65&&s.outs<3&&(!s.third||s.outs===2||force);
+    const avoid=eligible&&d.tactics>=.6&&gain>1.25;
+    const declare=avoid&&!s.balls&&!s.strikes&&gain>4.9-3.2*d.tactics;
+    const secure=loaded&&s.balls>=2||s.balls===3&&!avoid||s.balls>=2&&!s.strikes&&control<.5;
+    const policy=declare?"申告敬遠":secure?"積極勝負":avoid?"敬遠気味":
+      s.strikes===2&&s.balls<2?"ボール球勝負":current>=7.3&&s.balls<2?"慎重勝負":"通常勝負";
+    return {policy,face,pass,gain,control,secure,declare,avoid,force,decisive};
+  }
   function pitch(s,d,h,style,rng){
+    const duel=matchup(s,d,h);
     const p=s.p,b=s.b,behind=s.balls>s.strikes,two=s.strikes===2,first=!s.strikes&&!s.balls;
     const danger=b.power>=8,force=!!s.first&&s.outs<2, fatigue=1-s.stamina;
     const mix=d.mix,adjust=d.adapt;
@@ -112,7 +136,7 @@ const BaseballStrategy = (() => {
     const chase=clip((mustThrow?.13-.11*walkCost:behind?.19-.043*s.balls:
       .24+mix*.22+(two?.21:0)-.053*s.balls)+adjust*(h.chase*.78+h.protect*.25+h.offChase*.18)
       +(danger&&!s.first?.047:0)-(loaded?.06:0)-fatigue*.052,.015,mustThrow?.12:behind?.24:.70);
-    const tempt=rng()<chase;
+    const tempt=rng()<(duel.secure?0:duel.avoid?.78:d.mix<.3?chase*.48:chase);
     const change=h.pace==="quick"||h.last==="fast"||h.last==="special";
     const doublePlay=force&&!mustThrow&&rng()<clip(.18+.32*mix+(6-b.run)*.035
       +(s.close&&s.late?.12:0)-(two?.12:0),.1,.73);
@@ -136,6 +160,7 @@ const BaseballStrategy = (() => {
       weight[t]=Math.max(.04,weight[t])*clip(1+adjust*(factors[t]+h.miss[t]*.69),.46,1.84);
       if(h.last===t)weight[t]*=clip(1-h.repeat*(.13+mix*.14),.18,.9);
     }
+    if(duel.secure){weight.normal*=3;weight.special=0;weight.slow*=.4}
     const type=pick(weight,rng);
     const soft=type==="slow",zip=type==="fast"||type==="special";
     const direct=clip(.51-mix*.46+.24*(confidence-.45)-.14*Number(danger)
@@ -144,7 +169,9 @@ const BaseballStrategy = (() => {
     const counter=h.side?(-h.side)*mix*Math.min(.33,h.sideRun*.135):0;
     const outside=clip(.52+adjust*((h.away-h.inside)*.26+(h.insideSolid-h.awaySolid)*.31)
       +counter+mix*((sameHand?.052:-.038)+advantage*.12)+(danger?.08:0)-(doublePlay?.16:0),.18,.84);
-    const side=tempt?1:rng()<direct?0:rng()<outside?1:-1;
+    const center=duel.secure?.96-.26*duel.control:duel.avoid?.025:
+      clip(direct+(1-duel.control)*.15-(duel.policy==="慎重勝負"?.06:0),.02,.9);
+    const side=tempt?1:rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
     const purposeful=tempt||rng()<(.19+mix*.68+adjust*h.early*.22)*(1-confidence*.31)*(1-fatigue*.32);
     const offSpeed=soft||(!zip&&(doublePlay||change&&rng()<.53+mix*.24||tempt&&h.offChase>h.zipChase));
@@ -169,7 +196,8 @@ const BaseballStrategy = (() => {
     // Relative to the legal corner command. The engine tests reachable bends
     // against this desired endpoint before sampling any actual command error.
     const edge=tempt?1.32:side?(mustThrow?.83:danger?1.02:behind?.89:.95):.12;
-    const reasons=[goal,`${s.balls}ボール${s.strikes}ストライク`];
+    if(duel.secure){bend.length=0;speed.length=0}
+    const reasons=[goal,duel.policy,`${s.balls}ボール${s.strikes}ストライク`];
     if(mustThrow)reasons.push(loaded?"押し出しを避ける":onDeck>0?"次打者の打力を警戒":"四球を避ける");
     if(doublePlay)reasons.push("一塁に走者・二死未満");
     if(danger)reasons.push("長打力を考慮し中央を減らす");
@@ -180,7 +208,7 @@ const BaseballStrategy = (() => {
     if(tempt&&offSpeed&&h.offChase>.1)reasons.push("緩球のボール球を振る傾向");
     if(!tempt&&h.chase<-.1)reasons.push("ボール球を見送る傾向");
     if(fatigue>.76)reasons.push("体力を考慮し決め球を除外");
-    return {type,direction,side,goal,purpose:goal,bend,speed,weight,confidence,chase,direct,
+    return {type,direction,side,goal,purpose:goal,bend,speed,weight,confidence,chase,direct:center,duel,
       step:Math.round(sign(rng)*2-direction+arm*.65),adjust:factors,edge,tempt,outside,
       walkCost,doublePlay,reasons,matchup:{pitcher:p.throws,batter:s.outside===1?"R":"L",sameHand},
       estimated:{samples:h.n,late:h.late,early:h.early,chase:h.chase,offChase:h.offChase,
@@ -257,6 +285,7 @@ const BaseballStrategy = (() => {
     const patience=(s.balls===3&&!two?(s.strikes===0?.69:.35):s.balls>s.strikes?.10:0)+(s.late&&s.lead<=-2?.08:0)
       +(first?-.2*h.firstStrike*d.adapt:0)+.035*style.contact;
     const weights={fast:.36+(s.p.fastKmh-150)*.003,normal:.32,slow:.24,special:two?.16:.06};
+    if(s.balls===3&&s.first&&s.second&&s.third)weights.normal+=d.tactics*.65;
     for(const k of types)weights[k]=Math.max(.04,weights[k]+d.adapt*h.delta[k]*1.8);
     const target=pick(weights,rng);
     const quick=target==="fast"||target==="special";
@@ -334,6 +363,8 @@ const BaseballStrategy = (() => {
     // Separate chasing a tempting pitch from recognizing a hittable one.
     // Use only the projected course, before any mandatory team play.
     const edge=clip((Math.abs(dx)-plate.half+12)/20);
+    if(s.first&&s.second&&s.third&&s.balls===3&&Math.abs(dx)<20)
+      swingChance=clip(swingChance+a.patience*d.tactics*.55,0,.994);
     if(impatience){
       swingChance=clip(swingChance+impatience*(.10*edge-.11*(1-edge)),.02,.98);
     }else if(precision){
@@ -440,6 +471,7 @@ const BaseballStrategy = (() => {
     let threshold=home?[.85,.71,.51][s.outs]:base==="third"?.82:.76;
     threshold+=next*(home&&s.outs===2?.105:.045)-style.speed*.035;
     if(preserve)threshold+=home?.10:.15;
+    else if(!home&&s.late&&s.close&&s.outs===2&&base==="third")threshold+=.08*d.tactics;
     else if(walkOff)threshold-=.145;
     else if(home&&s.late&&s.close&&s.lead<=0)threshold-=.07;
     threshold=clip(threshold,.35,.96);
@@ -488,5 +520,5 @@ const BaseballStrategy = (() => {
     }
     return choices.sort((a,b)=>b.score-a.score);
   }
-  return {runningCall,levels,types,style,scout,pitch,approach,readBunt,observe,steal,jump,shift,chooseThrow,stretch,bullpen,bench};
+  return {matchup,runningCall,levels,types,style,scout,pitch,approach,readBunt,observe,steal,jump,shift,chooseThrow,stretch,bullpen,bench};
 })();

@@ -7,7 +7,7 @@ const n=Number(process.argv[3]||150),seed=Number(process.argv[4]??8200);
 if(!["levels","ability","style"].includes(mode)||!Number.isInteger(n)||n<1||!Number.isInteger(seed)){
   throw Error("Usage: node tests/cpu-matrix.js levels|ability|style [games per pair] [seed]");
 }
-const pairs=[[1,2],[2,3],[3,4],[4,5],[1,5],[2,2]];
+const pairs=[[1,2],[2,3],[3,4],[4,5],[1,5],[3,3]];
 const attributes=[["power",4,8],["meet",4,8],["run",4,8],["arm",4,8],
   ["fastKmh",135,165],["outfieldDefense",4,8],["rightBreak",4,8],["control",4,8],["stamina",4,8]];
 const strategies=["speed","contact","power","defense"];

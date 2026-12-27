@@ -48,6 +48,13 @@ async function setup(){
     gameClock.sampled+=tickMs;update(tickMs);
     const s=stealState,p=defenseState;
     if(gamePhase==="playing"){
+      if(hitEffect.active&&hitEffect.text?.startsWith("申告敬遠")){
+        const age=gameNow()-hitEffect.startTime;
+        if(age>80)shot("walk-start");
+        if(age>640)shot("walk-end");
+      }
+      const duel=computerPitchPlan?.decision?.duel;
+      if(duel&&ball.inPitch)shot(duel.policy);
       const a=cpuAI.batPlan(),order=cpuAI.order()?.kind,age=gameNow()-pitcher.windupTime;
       if(a&&isPitching&&swingState.isSwinging&&gameNow()-swingState.startTime>=(a.method==="buster"?25:75)&&a.swing!=="bunt")shot(a.method);
       if(a&&isBuntStanceActive()&&age>640)shot(a.method+"-show");
@@ -103,8 +110,13 @@ async function setup(){
     }
     return pictures.splice(0);
   }
-  function rundown(){
-    n=829601;trial={seed:n,scene:"single-pickoff"};
+  function rundown(seed){
+    cpuAI.configure({away:3,home:3});
+    n=seed;trial={seed:n,scene:"single-pickoff"};
+    awayPresetSelect.value=names[seed%5];
+    homePresetSelect.value=names[Math.floor(seed/5)%5];
+    for(const [team,menu] of [["away",awayPresetSelect],["home",homePresetSelect]])
+      applyTeamPresetMenuSelection(team,menu.value);
     firstBatSelect.value="home";modeSelect.value="single";gameClock.sampled=1000;
     startGame("single");gameShow.reset();matchReport.resetInfo();cpuAI.debug(true);
     playerTeam="away";defenseControlMode.away="manual";
@@ -146,7 +158,8 @@ async function run(){
     const catalog=path.join(root,"docs/tactics-data/after.json");
     const seeds=fs.existsSync(catalog)?Object.values(JSON.parse(fs.readFileSync(catalog,"utf8")).examples):[];
     const streak=process.argv.includes("--streak");
-    const order=new Set([...(streak?[]:[40]),...seeds,0,1,5,35,22,64,65,116,114,...Array.from({length:185},(_,j)=>j)]);
+    main.push("walk-start","walk-end","敬遠気味","積極勝負","通常勝負","慎重勝負","ボール球勝負");
+    const order=new Set([54,138,115,74,116,114,8,12,...(streak?[]:[40]),...seeds,0,1,5,35,22,64,65,...Array.from({length:185},(_,j)=>j)]);
     let games=0;
     for(const i of order){
       save(await page.evaluate(i=>tacticsReplay.watch(i),i));
@@ -157,7 +170,8 @@ async function run(){
     console.log("Full games",games);
     for(const [scene,key] of Object.entries({home:"double-home",pair:"double-pair",delay:"delayed-start",squeeze:"squeeze-start"}))
       if(!meta[key])save(await page.evaluate(pair=>tacticsReplay.situational(...pair),[scene,key]));
-    save(await page.evaluate(()=>tacticsReplay.rundown()));
+    for(let seed=829601;seed<829641&&!meta.rundown;seed++)
+      save(await page.evaluate(seed=>tacticsReplay.rundown(seed),seed));
     save(await page.evaluate(()=>tacticsReplay.watch(0)));
     await page.evaluate(()=>matchReport.open());
     for(const [tab,key] of [[1,"bat"],[2,"pitch"]]){

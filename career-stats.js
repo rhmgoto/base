@@ -117,8 +117,10 @@ const CareerStats = (() => {
         data[key] = p[key] ? Object.fromEntries(fields.map(k => [k, p[key][k]])) : null;
       }
       if (data.pitch) {
+        data.pitch.intentionalAllowed=p.pitch.intentionalAllowed??0;
         for (const k of ["started","win","loss","save","hold"]) data.pitch[k] = p.pitch[k];
       }
+      data.bat.intentionalWalks=p.bat.intentionalWalks??0;
       return data;
     });
     const summary = {id,date,teams,scores,inning,maxInnings,mode,difficulty,playerTeam,stadium,final,players};
@@ -254,6 +256,8 @@ const CareerStats = (() => {
     }
     for (const k of Object.keys(keys)) tally(row,p,k);
     const b = row.bat, t = row.pitch, pp = row.pp;
+    b.intentionalWalks=(b.intentionalWalks||0)+(count(p.bat.intentionalWalks)?p.bat.intentionalWalks:0);
+    t.intentionalAllowed=(t.intentionalAllowed||0)+(count(p.pitch?.intentionalAllowed)?p.pitch.intentionalAllowed:0);
     if (p.order != null || p.bat?.plateAppearances > 0 || p.run?.runs || p.run?.steals || p.run?.caught) b.games++;
     if (p.pitch) {
       t.games++;
@@ -312,13 +316,13 @@ const CareerStats = (() => {
     [["bat.games","試合"],["bat.avg","打率","rate"],["bat.plateAppearances","打席"],["bat.atBats","打数"],["bat.hits","安打"],
       ["bat.homeRuns","本塁打"],["bat.rbi","打点"],["run.runs","得点"],["bat.obp","出塁率","rate"],
       ["bat.slg","長打率","rate"],["bat.ops","OPS","rate"],["bat.doubles","二塁打"],["bat.triples","三塁打"],
-      ["bat.totalBases","塁打"],["bat.strikeouts","三振"],["bat.walks","四球"],["bat.hbp","死球"],
+      ["bat.totalBases","塁打"],["bat.strikeouts","三振"],["bat.walks","四球"],["bat.intentionalWalks","敬遠"],["bat.hbp","死球"],
       ["run.steals","盗塁"],["run.caught","盗塁死"],["bat.sacrificeBunts","犠打"],["bat.sacrificeFlies","犠飛"],
       ["bat.groundedIntoDoublePlays","併殺打"]],
     [["pitch.games","登板"],["pitch.era","防御率","decimal"],["pitch.win","勝利"],["pitch.loss","敗戦"],
       ["pitch.save","セーブ"],["pitch.hold","ホールド"],["pitch.outs","投球回","outs"],["pitch.pitchCount","球数"],
       ["pitch.strikeouts","奪三振"],["pitch.whip","WHIP","decimal"],["pitch.started","先発"],
-      ["pitch.hitsAllowed","被安打"],["pitch.homeRuns","被本塁打"],["pitch.walksAllowed","与四球"],
+      ["pitch.hitsAllowed","被安打"],["pitch.homeRuns","被本塁打"],["pitch.walksAllowed","与四球"],["pitch.intentionalAllowed","与敬遠"],
       ["pitch.hbp","与死球"],["pitch.runsAllowed","失点"],["pitch.earnedRunsAllowed","自責点"],
       ["pitch.complete","完投"],["pitch.shutouts","完封"]],
     [["games","試合"],["field.rate","守備率","rate"],["field.putouts","刺殺"],["field.assists","補殺"],

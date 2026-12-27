@@ -224,6 +224,7 @@ const scene=fs.readFileSync(path.join(root,"field-scene.js"),"utf8");
 const motions='const FieldMotion={pt:(x,y)=>({x,y}),tracker:()=>({})};';
 simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases(){
   function resolve(seed){
+    cpuAI.configure({away:2,home:2}); // Preserve the original fielding fixtures.
     startTrial(seed);
     let ticks=0;
     while(gamePhase==="defense"&&++ticks<2000){

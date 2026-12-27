@@ -134,7 +134,7 @@ const GameRecords = (() => {
     if(!plan||!active()||!plateStart?.pitchIds.length)return;
     const q=game.pitches.at(-1);
     if(q&&q.id===plateStart.pitchIds.at(-1)&&q.batterId===activeBatter.id&&!q.plan)
-      q.plan={purpose:plan.purpose,course:plan.course,pace:plan.pace,controlError:plan.controlError,
+      q.plan={purpose:plan.purpose,policy:plan.policy,course:plan.course,pace:plan.pace,controlError:plan.controlError,
         missType:plan.missType,breakX:plan.predicted?.breakX};
   }
   function foul(){
@@ -461,7 +461,13 @@ const GameRecords = (() => {
       ...zero("battersFaced atBats doubles triples homeRuns hbp rispAtBats rispHits pitchCount hitsAllowed walksAllowed strikeouts runsAllowed earnedRunsAllowed outs"),
       started:true,...original,stamina:pitcher?.currentStamina??null,
       maxStamina:pitcher?getPitcherMaxStamina(pitcher):null}:null;
+    b.intentionalWalks=0;
+    if(p)p.intentionalAllowed=0;
     for(const a of appearances){
+      if(a.intentional&&a.result==="walk"){
+        if(a.team===team&&a.batterId===id)b.intentionalWalks++;
+        if(p&&a.team===foe&&a.pitcherId===id)p.intentionalAllowed++;
+      }
       const hit=!!values[a.result],ab=atBat(a.result),risp=!!(a.before.bases.second||a.before.bases.third);
       if(a.team===team&&a.batterId===id&&ab&&risp){
         b.rispAtBats++; if(hit)b.rispHits++;

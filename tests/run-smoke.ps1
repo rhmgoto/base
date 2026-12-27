@@ -17,6 +17,7 @@ $suite = @(
   (Join-Path $root "tests\cpu-difficulty.js"),
   (Join-Path $root "tests\tactics-bat.js"),
   (Join-Path $root "tests\tactics-pitch.js"),
+  (Join-Path $root "tests\cpu-duel.js"),
   (Join-Path $root "tests\tactics-run.js"),
   (Join-Path $root "tests\tactics-team.js"),
   (Join-Path $root "tests\tactics-combo.js"),

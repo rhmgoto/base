@@ -1,4 +1,4 @@
-﻿const fs = require("fs");
+const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const {
@@ -2442,10 +2442,10 @@ const latestSpreadsheetRosterState = JSON.parse(runInGame(
 ));
 
 assert(latestSpreadsheetRosterState.sato.arm === 6, "Sato arm should match the latest spreadsheet");
-assert(latestSpreadsheetRosterState.harper.outfieldDefense === 5 && latestSpreadsheetRosterState.harper.arm === 7, "Harper should match the latest spreadsheet");
+assert(latestSpreadsheetRosterState.harper.outfieldDefense === 6 && latestSpreadsheetRosterState.harper.arm === 7, "Harper should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.arraez.power === 1 && latestSpreadsheetRosterState.arraez.meet === 10, "Arraez should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.carpenter.arm === 4, "Carpenter arm should match the latest spreadsheet");
-assert(latestSpreadsheetRosterState.zaiahope.bats === "L" && latestSpreadsheetRosterState.zaiahope.power === 4 && latestSpreadsheetRosterState.zaiahope.meet === 3 && latestSpreadsheetRosterState.zaiahope.run === 7 && latestSpreadsheetRosterState.zaiahope.infieldDefense === 3 && latestSpreadsheetRosterState.zaiahope.outfieldDefense === 7 && latestSpreadsheetRosterState.zaiahope.arm === 6 && latestSpreadsheetRosterState.zaiahope.cost === 3, "Zaia Hope should match the latest spreadsheet");
+assert(latestSpreadsheetRosterState.zaiahope.bats === "L" && latestSpreadsheetRosterState.zaiahope.power === 3 && latestSpreadsheetRosterState.zaiahope.meet === 3 && latestSpreadsheetRosterState.zaiahope.run === 7 && latestSpreadsheetRosterState.zaiahope.infieldDefense === 3 && latestSpreadsheetRosterState.zaiahope.outfieldDefense === 7 && latestSpreadsheetRosterState.zaiahope.arm === 6 && latestSpreadsheetRosterState.zaiahope.cost === 3, "Zaia Hope should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.alvarez.bats === "L" && latestSpreadsheetRosterState.alvarez.power === 8 && latestSpreadsheetRosterState.alvarez.meet === 9 && latestSpreadsheetRosterState.alvarez.run === 3 && latestSpreadsheetRosterState.alvarez.infieldDefense === 1 && latestSpreadsheetRosterState.alvarez.outfieldDefense === 1 && latestSpreadsheetRosterState.alvarez.arm === 2 && latestSpreadsheetRosterState.alvarez.cost === 6, "Alvarez should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.caminero.bats === "R" && latestSpreadsheetRosterState.caminero.power === 8 && latestSpreadsheetRosterState.caminero.meet === 6 && latestSpreadsheetRosterState.caminero.run === 4 && latestSpreadsheetRosterState.caminero.infieldDefense === 4 && latestSpreadsheetRosterState.caminero.outfieldDefense === 2 && latestSpreadsheetRosterState.caminero.arm === 6 && latestSpreadsheetRosterState.caminero.cost === 6, "Caminero should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.pca.bats === "L" && latestSpreadsheetRosterState.pca.power === 7 && latestSpreadsheetRosterState.pca.meet === 7 && latestSpreadsheetRosterState.pca.run === 9 && latestSpreadsheetRosterState.pca.infieldDefense === 4 && latestSpreadsheetRosterState.pca.outfieldDefense === 10 && latestSpreadsheetRosterState.pca.arm === 7 && latestSpreadsheetRosterState.pca.cost === 7, "PCA should match the latest spreadsheet");
@@ -2453,7 +2453,7 @@ assert(latestSpreadsheetRosterState.mcgonigle.arm === 6, "McGonigle arm should m
 assert(latestSpreadsheetRosterState.darvish.rightBreak === 9, "Darvish right break should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.darvish.leftBreak === 8, "Darvish left break should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.darvish.cost === 5, "Darvish cost should match the latest spreadsheet");
-assert(latestSpreadsheetRosterState.yamamoto.control === 9, "Yamamoto control should match the latest spreadsheet");
+assert(latestSpreadsheetRosterState.yamamoto.control === 10, "Yamamoto control should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.yamaoka.slowChange === 9 && latestSpreadsheetRosterState.yamaoka.fastChange === 7 && latestSpreadsheetRosterState.yamaoka.control === 7 && latestSpreadsheetRosterState.yamaoka.stuff === 7 && latestSpreadsheetRosterState.yamaoka.fielding === 6, "Yamaoka should match the latest spreadsheet");
 // createMatchPitcher はゲーム側の関数なので、テスト直下ではなく vm の中で呼ぶ。
 const yamaokaVariance = JSON.parse(runInGame(context, `(() => {
@@ -2474,8 +2474,8 @@ const yamaokaMaximum = yamaokaVariance.maximum;
 assert(yamaokaMinimum.fastKmh === 142 && yamaokaMaximum.fastKmh === 148, "Yamaoka fastball should vary by plus or minus 3 each game");
 assert(yamaokaMinimum.rightBreak === 6 && yamaokaMaximum.rightBreak === 6 && yamaokaMinimum.control === 7 && yamaokaMaximum.control === 7, "Yamaoka non-fastball abilities should stay fixed");
 assert(yamaokaMinimum.stamina === 7 && yamaokaMaximum.stamina === 7 && yamaokaMinimum.cost === 5 && yamaokaMaximum.cost === 5, "Yamaoka stamina and cost should stay fixed");
-assert(latestSpreadsheetRosterState.wheeler.throws === "R" && latestSpreadsheetRosterState.wheeler.fastKmh === 159 && latestSpreadsheetRosterState.wheeler.cost === 6, "Wheeler should be available as a new pitcher");
-assert(latestSpreadsheetRosterState.valdes.throws === "L" && latestSpreadsheetRosterState.valdes.fastKmh === 158 && latestSpreadsheetRosterState.valdes.cost === 6, "Valdes should be available as a new pitcher");
+assert(latestSpreadsheetRosterState.wheeler.throws === "R" && latestSpreadsheetRosterState.wheeler.fastKmh === 159 && latestSpreadsheetRosterState.wheeler.cost === 5, "Wheeler should be available as a new pitcher");
+assert(latestSpreadsheetRosterState.valdes.throws === "L" && latestSpreadsheetRosterState.valdes.fastKmh === 158 && latestSpreadsheetRosterState.valdes.cost === 5, "Valdes should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.rojas.throws === "R" && latestSpreadsheetRosterState.rojas.fastKmh === 77 && latestSpreadsheetRosterState.rojas.cost === 1, "Rojas should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.summers.throws === "L" && latestSpreadsheetRosterState.summers.fastKmh === 152 && latestSpreadsheetRosterState.summers.cost === 1, "Summers should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.enriquez.throws === "R" && latestSpreadsheetRosterState.enriquez.fastKmh === 166 && latestSpreadsheetRosterState.enriquez.cost === 1, "Enriquez should be available as a new pitcher");
@@ -2485,7 +2485,7 @@ assert(latestSpreadsheetRosterState.bsmith.throws === "R" && latestSpreadsheetRo
 
 assert(rosterAndPointState.otani.bats === "L", "Ohtani should be a left-handed batter");
 assert(rosterAndPointState.otani.power === 9, "Ohtani power should match the roster table");
-assert(rosterAndPointState.otani.meet === 8, "Ohtani meet should match the roster table");
+assert(rosterAndPointState.otani.meet === 9, "Ohtani meet should match the roster table");
 assert(rosterAndPointState.otani.run === 9, "Ohtani run should match the roster table");
 assert(rosterAndPointState.otani.infieldDefense === 4, "Ohtani infield defense should match the roster table");
 assert(rosterAndPointState.otani.outfieldDefense === 8, "Ohtani outfield defense should match the roster table");
@@ -2540,8 +2540,8 @@ assert(rosterAndPointState.leejunghoo.outfieldDefense === 6, "Lee Jung-hoo outfi
 assert(rosterAndPointState.leejunghoo.arm === 6, "Lee Jung-hoo arm should match the roster table");
 assert(rosterAndPointState.leejunghoo.cost === 4, "Lee Jung-hoo cost should match the roster table");
 assert(rosterAndPointState.dingler.bats === "R", "Dingler should be a right-handed batter");
-assert(rosterAndPointState.dingler.power === 7, "Dingler power should match the catcher roster table");
-assert(rosterAndPointState.dingler.meet === 6, "Dingler meet should match the catcher roster table");
+assert(rosterAndPointState.dingler.power === 6, "Dingler power should match the catcher roster table");
+assert(rosterAndPointState.dingler.meet === 5, "Dingler meet should match the catcher roster table");
 assert(rosterAndPointState.dingler.run === 3, "Dingler run should match the roster table");
 assert(rosterAndPointState.dingler.arm === 9, "Dingler arm should match the catcher roster table");
 assert(rosterAndPointState.dingler.cost === 6, "Dingler cost should match the roster table");
@@ -2563,12 +2563,12 @@ assert(rosterAndPointState.rodgersBatter.outfieldDefense === 3, "Rodgers fielder
 assert(rosterAndPointState.rodgersBatter.arm === 6, "Rodgers fielder arm should match the roster table");
 assert(rosterAndPointState.rodgersBatter.cost === 2, "Rodgers fielder cost should match the roster table");
 assert(rosterAndPointState.harper.bats === "L", "Harper should be a left-handed batter");
-assert(rosterAndPointState.harper.power === 8, "Harper power should match the roster table");
-assert(rosterAndPointState.harper.infieldDefense === 5, "Harper infield defense should match the roster table");
-assert(rosterAndPointState.harper.outfieldDefense === 5, "Harper outfield defense should match the roster table");
-assert(rosterAndPointState.harper.run === 6, "Harper run should match the roster table");
+assert(rosterAndPointState.harper.power === 9, "Harper power should match the roster table");
+assert(rosterAndPointState.harper.infieldDefense === 6, "Harper infield defense should match the roster table");
+assert(rosterAndPointState.harper.outfieldDefense === 6, "Harper outfield defense should match the roster table");
+assert(rosterAndPointState.harper.run === 7, "Harper run should match the roster table");
 assert(rosterAndPointState.harper.arm === 7, "Harper arm should match the roster table");
-assert(rosterAndPointState.harper.cost === 7, "Harper cost should match the roster table");
+assert(rosterAndPointState.harper.cost === 9, "Harper cost should match the roster table");
 assert(rosterAndPointState.tucker.bats === "L", "Tucker should be a left-handed batter");
 assert(rosterAndPointState.tucker.power === 6, "Tucker power should match the roster table");
 assert(rosterAndPointState.tucker.meet === 5, "Tucker meet should match the roster table");
@@ -2653,7 +2653,7 @@ assert(rosterAndPointState.misiorowski.fastKmh === 169, "Misiorowski fastball sh
 assert(rosterAndPointState.misiorowski.rightBreak === 9, "Misiorowski right break should match the pitcher roster table");
 assert(rosterAndPointState.misiorowski.leftBreak === 5, "Misiorowski left break should match the pitcher roster table");
 assert(rosterAndPointState.misiorowski.slowChange === 6, "Misiorowski slow change should match the pitcher roster table");
-assert(rosterAndPointState.misiorowski.fastChange === 9, "Misiorowski fast change should match the pitcher roster table");
+assert(rosterAndPointState.misiorowski.fastChange === 10, "Misiorowski fast change should match the pitcher roster table");
 assert(rosterAndPointState.misiorowski.control === 8, "Misiorowski control should match the pitcher roster table");
 assert(rosterAndPointState.misiorowski.stuff === 10, "Misiorowski stuff should match the pitcher roster table");
 assert(rosterAndPointState.misiorowski.fielding === 5, "Misiorowski fielding should match the pitcher roster table");
@@ -2750,11 +2750,11 @@ assert(rosterAndPointState.fujinami.cost === 4, "Fujinami pitcher cost should ma
 assert(rosterAndPointState.skubal.throws === "L", "Skubal should be a left-handed pitcher");
 assert(rosterAndPointState.skubal.fastKmh === 164, "Skubal fastball should match the pitcher roster table");
 assert(rosterAndPointState.skubal.rightBreak === 7, "Skubal right break should match the pitcher roster table");
-assert(rosterAndPointState.skubal.leftBreak === 9, "Skubal left break should match the pitcher roster table");
+assert(rosterAndPointState.skubal.leftBreak === 10, "Skubal left break should match the pitcher roster table");
 assert(rosterAndPointState.skubal.slowChange === 9, "Skubal slow change should match the pitcher roster table");
 assert(rosterAndPointState.skubal.fastChange === 8, "Skubal fast change should match the pitcher roster table");
 assert(rosterAndPointState.skubal.control === 8, "Skubal control should match the pitcher roster table");
-assert(rosterAndPointState.skubal.stuff === 8, "Skubal stuff should match the pitcher roster table");
+assert(rosterAndPointState.skubal.stuff === 9, "Skubal stuff should match the pitcher roster table");
 assert(rosterAndPointState.skubal.fielding === 6, "Skubal fielding should match the pitcher roster table");
 assert(rosterAndPointState.skubal.stamina === 7, "Skubal stamina should match the pitcher roster table");
 assert(rosterAndPointState.skubal.cost === 10, "Skubal pitcher cost should match the pitcher roster table");
@@ -2854,8 +2854,8 @@ assert(rosterAndPointState.glasnow.stuff === 7, "Glasnow stuff should match the 
 assert(rosterAndPointState.glasnow.fielding === 7, "Glasnow fielding should match the pitcher roster table");
 assert(rosterAndPointState.glasnow.stamina === 6, "Glasnow stamina should match the pitcher roster table");
 assert(rosterAndPointState.glasnow.cost === 5, "Glasnow pitcher cost should match the pitcher roster table");
-assert(rosterAndPointState.wheeler.fastKmh === 159 && rosterAndPointState.wheeler.rightBreak === 8 && rosterAndPointState.wheeler.leftBreak === 8 && rosterAndPointState.wheeler.cost === 6, "Wheeler pitcher should match the pitcher roster table");
-assert(rosterAndPointState.valdes.throws === "L" && rosterAndPointState.valdes.fastKmh === 158 && rosterAndPointState.valdes.rightBreak === 9 && rosterAndPointState.valdes.leftBreak === 7 && rosterAndPointState.valdes.cost === 6, "Valdes pitcher should match the pitcher roster table");
+assert(rosterAndPointState.wheeler.fastKmh === 159 && rosterAndPointState.wheeler.rightBreak === 8 && rosterAndPointState.wheeler.leftBreak === 8 && rosterAndPointState.wheeler.cost === 5, "Wheeler pitcher should match the pitcher roster table");
+assert(rosterAndPointState.valdes.throws === "L" && rosterAndPointState.valdes.fastKmh === 158 && rosterAndPointState.valdes.rightBreak === 9 && rosterAndPointState.valdes.leftBreak === 7 && rosterAndPointState.valdes.cost === 5, "Valdes pitcher should match the pitcher roster table");
 assert(rosterAndPointState.pitcherIncludedCost > rosterAndPointState.baseCost, "pitcher cost should affect the combined team point total");
 const dodgersDefaultCostState = JSON.parse(runInGame(context, `(() => {
   const baseline = getDefaultTeamPointLimit();
@@ -2871,7 +2871,7 @@ const addedSpreadsheetPlayers = JSON.parse(runInGame(context, `JSON.stringify({
   simpson: findById(batters, "simpson"), schlittler: findById(pitchers, "schlittler")
 })`));
 assert(addedSpreadsheetPlayers.simpson.name === "シンプソン" && addedSpreadsheetPlayers.simpson.power === 1
-  && addedSpreadsheetPlayers.simpson.meet === 8 && addedSpreadsheetPlayers.simpson.run === 9
+  && addedSpreadsheetPlayers.simpson.meet === 8 && addedSpreadsheetPlayers.simpson.run === 8
   && addedSpreadsheetPlayers.simpson.cost === 4, "Simpson should be available with the saved spreadsheet ratings");
 assert(addedSpreadsheetPlayers.schlittler.name === "シュリトラー" && addedSpreadsheetPlayers.schlittler.fastKmh === 163
   && addedSpreadsheetPlayers.schlittler.fastChange === 10 && addedSpreadsheetPlayers.schlittler.control === 8

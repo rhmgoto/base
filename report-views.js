@@ -134,8 +134,8 @@ const ReportViews=(()=>{
   }
   const asCells=(cols,r)=>cols.map(([k])=>"<td>"+(r[k]??missing)+"</td>").join("");
   const compact="avg:打率 atBats:打 runs:得 hits:安 rbi:点 strikeouts:振 walks:四 hbp:死 sacrificeBunts:犠 steals:盗 errors:失 homeRuns:本";
-  const fullBat="plateAppearances:打席 atBats:打数 runs:得点 hits:安打 singles:単打 doubles:二塁打 triples:三塁打 homeRuns:本塁打 totalBases:塁打 rbi:打点 strikeouts:三振 walks:四球 hbp:死球 sacrificeBunts:犠打 sacrificeFlies:犠飛 steals:盗塁 caught:盗塁死 groundedIntoDoublePlays:併殺打 errors:失策 avg:打率 obp:出塁率 slg:長打率 ops:OPS risp:得点圏";
-  const pitchingCols="ip:投球回 pitchCount:球数 battersFaced:打者 hitsAllowed:被安 doubles:二塁打 triples:三塁打 homeRuns:被本 strikeouts:奪振 walksAllowed:四球 hbp:死球 runsAllowed:失点 earnedRunsAllowed:自責 era:防御率 avg:被打率 whip:WHIP";
+  const fullBat="plateAppearances:打席 atBats:打数 runs:得点 hits:安打 singles:単打 doubles:二塁打 triples:三塁打 homeRuns:本塁打 totalBases:塁打 rbi:打点 strikeouts:三振 walks:四球 intentionalWalks:敬遠 hbp:死球 sacrificeBunts:犠打 sacrificeFlies:犠飛 steals:盗塁 caught:盗塁死 groundedIntoDoublePlays:併殺打 errors:失策 avg:打率 obp:出塁率 slg:長打率 ops:OPS risp:得点圏";
+  const pitchingCols="ip:投球回 pitchCount:球数 battersFaced:打者 hitsAllowed:被安 doubles:二塁打 triples:三塁打 homeRuns:被本 strikeouts:奪振 walksAllowed:四球 intentionalAllowed:与敬遠 hbp:死球 runsAllowed:失点 earnedRunsAllowed:自責 era:防御率 avg:被打率 whip:WHIP";
   const columns=s=>s.split(" ").map(x=>x.split(":"));
   function batView(d,s){
     const book=!s.mode,cols=columns(book?compact:fullBat);
@@ -373,7 +373,7 @@ const ReportViews=(()=>{
         const byCourse=[...new Set(planned.map(q=>q.plan.course))].map(c=>[c,...stats(planned.filter(q=>q.plan.course===c))]);
         const goals=new Map();
         for(const q of planned){
-          const key=textValue(q.plan.purpose);
+          const key=(q.plan.policy?textValue(q.plan.policy)+"・":"")+textValue(q.plan.purpose);
           if(key!==missing)goals.set(key,(goals.get(key)||0)+1);
         }
         html+=`<h3>CPUの配球　<small>狙いの記録 ${planned.length} ／ ${thrown.length}球</small></h3>`+

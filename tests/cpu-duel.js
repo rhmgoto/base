@@ -1,0 +1,34 @@
+"use strict";
+const {simulateWith,root}=require("./audit-harness");
+const fs=require("node:fs"),path=require("node:path");
+const source=["pp-records","game-records"].map(n=>fs.readFileSync(path.join(root,n+".js"),"utf8")).join("\n");
+simulateWith(source,19,function cases(){
+  const ai=BaseballStrategy, d=ai.levels[4];
+  const s={late:true,close:true,inning:3,length:3,bottom:true,lead:0,outs:2,second:true,first:false,third:false,balls:0,strikes:0,b:{power:10,meet:9,run:6},next:{power:3,meet:3,run:5},p:{stuff:6,control:7},stamina:1};
+  const check=(delta,level=d)=>ai.matchup({...s,...delta},level,{});
+  assert(check({}).declare);
+  assert(check({third:true,outs:1}).declare);
+  for(const delta of [{next:s.b},{lead:-1},{second:false},{first:true},{passed:true},{balls:1},{late:false},{close:false}])
+    assert(!check(delta).declare);
+  assert(!check({},ai.levels[0]).declare);
+  assert(check({first:true,third:true,balls:3,strikes:2}).secure);
+  cpuAI.configure({away:5,home:5});
+  firstBatSelect.value="away";inningsSelect.value="3";
+  startGame("watch");
+  __advanceTime(3000);
+  inning=maxInnings;count.outs=2;
+  bases.second=makeBaseRunner(selected.away.batters[5].player);
+  Object.assign(activeBatter,s.b);
+  Object.assign(selected.away.batters[1].player,s.next);
+  const plan={decision:{duel:check({})}};
+  pauseMenuState.active=true;
+  assert(!cpuAI.pass(plan));
+  pauseMenuState.active=false;
+  assert(cpuAI.pass(plan));
+  const data=GameRecords.snapshot();
+  assert.equal(data.plays[0].code,"敬遠");
+  assert.equal(data.pitches.length,0);
+  assert.equal(data.players.filter(p=>p.bat?.intentionalWalks===1).length,1);
+  assert.equal(data.players.filter(p=>p.pitch?.intentionalAllowed===1).length,1);
+  assert(!cpuAI.pass(plan));
+});

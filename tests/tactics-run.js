@@ -19,6 +19,8 @@ function scenarios(){
   const names=["first","second","third","home"],bag=i=>({...getDefenseBasePoint(i)});
   cpuAI.debug(true);
   function replay(seed){
+    // Replay the original throws with their original level even if the UI default changes.
+    cpuAI.configure({away:2,home:2});
     startTrial(seed);
     let ticks=0;
     const samples=[];

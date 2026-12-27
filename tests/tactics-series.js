@@ -57,6 +57,7 @@ function simulateGames(cfg){
     }
     inc("games");inc("seconds",ticks*tickMs/1000);
     const g=gameRecords.snapshot();
+    for(const play of g.plays)if(play.intentional){inc("intentional");example("intentional")}
     inc(g.winner===g.firstBatTeam?"firstWon":"lastWon");
     inc("extraInnings",+(inning>cfg.innings));
     inc("wins."+levels[g.winner]);inc("runs",scores.away+scores.home);
