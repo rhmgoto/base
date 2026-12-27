@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接触を拡大する ｜ SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:1080px;background:#f2f5f8;color:#132e47;font:15px/1.7 system-ui,sans-serif}a{color:#086493}header{display:flex;align-items:center;justify-content:space-between;font-weight:800;letter-spacing:.08em;font-size:13px}h1{font-size:clamp(23px,4vw,34px);margin:8px 0}select,button{border:1px solid #bbcbd6;border-radius:8px;padding:8px;font:inherit;color:inherit;background:white;cursor:pointer}section{display:grid;grid-template-columns:1.45fr 1fr;background:white;border-radius:18px;overflow:hidden;margin:16px 0}article{padding:20px}figure{background:#102d41;color:#d6e8f8;margin:0;padding:16px}svg{width:100%;display:block}input{width:100%;accent-color:#126baf}strong{font-size:28px;display:block}#numbers{display:flex;gap:22px}#numbers div:first-child{color:#b53e22}#numbers div:nth-child(2){color:#03705c}#settings{display:flex;gap:8px;flex-wrap:wrap;align-items:center}button:hover,button:focus{background:#d2edff}#state{font-weight:bold}small{font-size:13px}#case{font-weight:bold;background:#143e60;color:white}#caption{margin-top:14px}p{margin:10px 0}#jump{display:flex;flex-wrap:wrap;gap:5px;font-size:13px}@media(max-width:760px){section{display:block}body{padding:12px}article{padding:12px}}
+</style><header>SIMPLEST BASEBALL　/　04-C<a href="index.html">比較に戻る</a></header>
+<h1>芯で捉えたのに、なぜ深さは40%？</h1>
+<p>図1–3　採用時刻を0 msとして、ボール中心と2本の判定線を追います。最接近は打ち返さずに通過させたときの推定です。</p>
+<div id="settings"><select id="case" aria-label="代表例"></select></div>
+<div id="caption"></div>
+<section><figure><svg id="view" viewBox="-210 -162 420 324" aria-label="判定線と接触位置"></svg>
+<small><b style="color:#ffc45a">黄の太線</b>　Dの有効判定線　●根元側 → ○先端側<br><b style="color:#ff866d">赤の点線</b>　最近接点と球中心の距離　　白丸は実寸の球<br><b style="color:#61ffcd">緑の太線</b>　別の軸上にある芯の範囲　　緑点は投影位置<br>内側の帯は自然な範囲、外枠までが救済込み。矢印は移動方向。</small></figure>
+<article><div id="state"></div><div id="numbers"></div>
+<input id="time" type="range" step="1" aria-label="採用時刻との差"><div id="jump"><button id="first">初回更新</button><button id="zero">採用時</button><button id="peak">仮想最接近</button></div>
+<svg id="timeline" viewBox="0 0 310 98" aria-label="DとSの推移"></svg>
+<div id="details"></div></article></section>
+<small>中央の条件を変えると、保存済みの右打席のうち最も近い組み合わせへ切り替わります。100・160 km/h はミート5。入力のずれは基準 −165 ms から。初回更新ボタンは最も近い1 msに丸めます。0 ms以外は接触点の速度から直線補間・外挿し、スイングの有効期間内だけを表示します。範囲は各時刻の球位置で変化し、枠内でも本塁から離れると接触できません。</small>
+<script>
+const rows=DATA_ROWS, $=s=>document.getElementById(s),sel=$('case'),slider=$('time'),labels={initial:'初期',near:'ベース寄り',back:'捕手寄り',front:'投手寄り',away:'外側'};
+rows.slice(0,11).forEach((r,i)=>sel.add(new Option((i+1)+'　'+r.name,i)));sel.add(new Option('中央・条件指定',11));let current;
+const keys=['speed','M','pos','step'];
+for(const [j,k] of keys.entries()){
+ const s=document.createElement('select');s.id=k;
+ const label=['球速','ミート','位置','入力'][j];s.setAttribute('aria-label',label);
+ for(const x of [...new Set(rows.slice(11).map(r=>r[k]))].sort((a,b)=>a-b))s.add(new Option(label+' '+(labels[x]??x)+(j===3?' ms':''),x));
+ $('settings').append(s);s.onchange=()=>{
+ const cost=r=>keys.reduce((n,b)=>n+(r[b]==$(b).value?0:b===k?100:1),0);
+ choose(rows.slice(11).sort((a,b)=>cost(a)-cost(b))[0]);sel.value=11;};
+}
+function choose(r){
+ current=r;for(const k of keys){const s=$(k);s.value=r[k];if(s.selectedIndex<0){s.add(new Option((labels[r[k]]??r[k])+'（例）',r[k]));s.lastChild.disabled=true;s.value=r[k]}}
+ slider.min=r.path[0][0];slider.max=r.path.at(-1)[0];slider.value=0;
+ $('caption').textContent=(r.side==='R'?'右':'左')+'打席　M'+r.M+' / P'+r.P+'　'+r.speed+' km/h　'+labels[r.pos]+'　コース '+r.i+'　入力 '+r.step+' ms　｜　採用時の結果　'+r.label;
+ render()
+}
+sel.onchange=()=>choose(rows[+sel.value]);slider.oninput=render;
+for(const id of ['first','zero','peak'])$(id).onclick=()=>{slider.value=id==='zero'?0:id==='peak'?current.when:Math.round(-current.gapMs);render()};
+const pct=x=>(x*100).toFixed(1)+'%';
+function render(){
+ const r=current,L=r.path,i=L.findIndex(p=>p[0]===+slider.value),p=L[i],n=L[Math.min(i+1,L.length-1)],m=L[Math.max(0,i-1)];
+ const [t,x,y,a,b,c,d,u,e,f,g,h,start,end,v,s,D,nat,reach,dist,rad,ok]=p;
+ const point=(x,y,X,Y,t)=>[x+(X-x)*t,y+(Y-y)*t],near=point(a,b,c,d,u),axis=q=>point(e,f,g,h,q);
+ const line=(x,y,X,Y,color,w,add='')=>'<line x1="'+x+'" y1="'+y+'" x2="'+X+'" y2="'+Y+'" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round" '+add+'/>';
+ const dot=(x,y,r,col,stroke='none')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+col+'" stroke="'+stroke+'" stroke-width="1.3"/>';
+ const arrow=(x,y,dx,dy)=>line(x,y,x+dx*32/Math.hypot(dx,dy),y+dy*32/Math.hypot(dx,dy),'#fff',1.6,'marker-end="url(#arr)"');
+ const scale=Math.min(1,187/(Math.abs(x-(a+c)/2)+rad),142/(Math.max(Math.abs(y-(b+d)/2)+rad,reach+Math.abs(b-d)/2,Math.abs(f-(b+d)/2),Math.abs(h-(b+d)/2))),195/(reach+Math.abs(a-c)/2));
+ $('view').innerHTML='<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="white"/></marker></defs><g transform="scale('+scale+') translate('+(-(a+c)/2)+' '+(-(b+d)/2)+')">'+
+ line(a,b,c,d,'#80a6bf',2*reach+1.4)+line(a,b,c,d,'#234960',2*reach)+line(a,b,c,d,'#32637a',2*nat)+
+ line(e,f,g,h,'#a3bdcd',1.6)+line(...axis(start),...axis(end),'#61ffcd',5)+line(x,y,...axis(v),'#61ffcd',1,'stroke-dasharray="2 3"')+dot(...axis(v),3,'#083d34','#61ffcd')+
+ line(a,b,c,d,'#ffc45a',5)+dot(a,b,4,'#ffc45a')+dot(c,d,4,'#102d41','#ffc45a')+dot(x,y,rad,'#fff')+line(x,y,...near,'#ff8065',2,'stroke-dasharray="4 3"')+dot(...near,2.7,'#fe7757')+dot(x,y,1.8,'#162032')+arrow(x,y,n[1]-m[1],n[2]-m[2])+arrow(c,d,n[5]-m[5],n[6]-m[6])+'</g>';
+ $('state').textContent=(t?'推定　':'実測　')+t+' ms　'+(!ok?'範囲外':dist>nat?'救済範囲':'自然範囲');
+ $('numbers').innerHTML=['深さ D','芯 S','距離'].map((s,i)=>'<div>'+s+'<strong>'+[pct(D),pct(p[15]),dist.toFixed(1)][i]+'</strong></div>').join('');
+ const X=t=>5+300*(t-L[0][0])/(L.at(-1)[0]-L[0][0]);
+ $('timeline').innerHTML=line(5,88,305,88,'#cad9e2',1)+line(X(0),6,X(0),88,'#96a5b3',1.5)+[16,15].map((j,k)=>'<polyline fill="none" stroke="'+['#ca4828','#06705c'][k]+'" stroke-width="2.5" points="'+L.map(p=>X(p[0])+','+(88-78*p[j])).join(' ')+'"/>').join('')+line(X(t),5,X(t),88,'#17324a',1.5);
+ $('details').innerHTML='自然範囲 '+nat.toFixed(1)+'　救済込み '+reach.toFixed(1)+'<hr>最初の有効サンプル　D '+pct(r.entryD)+'<br>初回更新の最短点　D '+pct(r.firstD)+'<br>採用　D '+pct(r.d)+'　S '+pct(r.s)+'<br>仮想最接近　D '+pct(Math.max(...L.map(p=>p[16])))+'（'+r.when+' ms）';
+}
+sel.value=1;choose(rows[1])
+</script></html>

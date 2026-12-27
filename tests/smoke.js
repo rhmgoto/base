@@ -4937,7 +4937,7 @@ const pitchSpeedChangeState = JSON.parse(runInGame(
   "JSON.stringify({ actualSpeedBoost: actualPitchSpeedBoost, actualSpeedReductionScale: actualPitchSpeedReductionScale, bendEffect: pitchBendEffect, effect: pitchSpeedChangeEffect, amount: maxPitchSpeedChangeAmount })"
 ));
 
-assert(Math.abs(pitchSpeedChangeState.actualSpeedReductionScale - 0.8) < 0.000001, "actual pitch speed reduction scale should stay at eighty percent");
+assert(Math.abs(pitchSpeedChangeState.actualSpeedReductionScale - 0.8 * 0.9) < 0.000001, "release speed should be 90% of the previous scale");
 assert(Math.abs(pitchSpeedChangeState.actualSpeedBoost - (1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * pitchSpeedChangeState.actualSpeedReductionScale)) < 0.000001, "actual pitch speed should be reduced without changing displayed speed");
 assert(Math.abs(pitchSpeedChangeState.bendEffect - 1.15) < 0.000001, "pitch bend effect should be boosted by fifteen percent");
 assert(Math.abs(pitchSpeedChangeState.effect - (1.05 * 1.15)) < 0.000001, "pitch speed-change effect should be boosted another fifteen percent");

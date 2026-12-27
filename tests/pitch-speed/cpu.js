@@ -1,0 +1,10 @@
+'use strict';
+const E=require('./engine'),fs=require('node:fs');
+const [mode,start='0',count='320']=process.argv.slice(2);
+const file=E.dir+mode+'-games-'+start+'.jsonl';
+const stream=fs.openSync(file+'.tmp','w');
+const games=require('../stage4b/league')(E.read('tests/audit35/games.js'),'games');
+const code=E.replace(games,'record.push({...last,...flight','record.push({...last,scale:ball.speedScale,bend:ball.curvePower,crossed:ball.plateCrossingX,batX:batter.x,batY:batter.y,...flight');
+const handler={...E,writer:()=>r=>fs.writeSync(stream,JSON.stringify(r)+'\n'),simulate:(ext,fn,args,transform)=>E.simulate(ext,fn,args,()=>transform(E.source(mode)))};
+new Function("require","process",code)(id=>id==="./engine"?handler:require(id),{argv:['node','games','live',count,start]});
+fs.closeSync(stream);fs.renameSync(file+'.tmp',file);

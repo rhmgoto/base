@@ -1,0 +1,101 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接触の深さと打撃結果 ｜ 04-C</title><style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f6;color:#152e45;font:15px/1.6 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:20px}header{background:#102f46;color:white;padding:32px max(calc((100% - 1080px)/2),22px)}header b{color:#83efd6;font-size:13px;letter-spacing:.13em}h1{font-size:clamp(24px,4vw,38px);margin:10px 0}header p{max-width:800px}a{color:#046999}header a{color:#aff4df}nav{position:sticky;top:0;z-index:2;background:#edf3f6;padding:12px 0;display:flex;gap:14px;flex-wrap:wrap}section{background:white;padding:22px;border-radius:18px;margin-bottom:18px;box-shadow:0 3px 6px #1429440b;scroll-margin-top:80px}h2{margin:0 0 6px;font-size:19px}h2 span{color:#076d74;letter-spacing:.05em;font-size:14px}small,.note{font-size:13px;color:#50687a}select{font:inherit;color:#174260;border:1px solid #a8c1d0;border-radius:8px;padding:6px;background:#f8fbfd;margin:4px 0 10px}svg{width:100%;display:block}svg text{font:14px system-ui;fill:#234059}figure{margin:0;overflow:auto}figure svg{min-width:590px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.grid section{margin-bottom:0}.grid figure svg{min-width:380px}#plots{margin:18px 0}.legend{display:flex;gap:12px;flex-wrap:wrap}.legend span{font-weight:bold;font-size:13px}.heat{display:grid;grid-template-columns:32px repeat(10,1fr);gap:3px;min-width:570px}.heat b,.heat span{border-radius:4px;padding:7px 0;text-align:center;font-size:14px}.panel{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{padding:16px;border-radius:12px;background:#153f62;color:white}.card b{color:#ffdb79}.card hr{opacity:.35}.card p{display:flex;justify-content:space-between;margin:5px 0}.card em{font-style:normal;color:#86f0d7}.link{background:#087464;color:white;border-radius:8px;display:inline-block;text-decoration:none;padding:9px 16px}iframe{width:100%;border:0;border-radius:12px;height:770px}#scat{display:grid;grid-template-columns:repeat(3,1fr)}#scat svg{min-width:0} @media(max-width:820px){.grid,.panel{display:block}.grid section,.card{margin-bottom:14px}section,main{padding:12px}nav{gap:9px;font-size:13px}iframe{height:1100px}#scat{grid-template-columns:repeat(2,1fr)}}
+</style><header><b>SIMPLEST BASEBALL　 /　 04-C　　事前検証</b><h1>接触の深さは、打撃の技術点になるか</h1>
+<p>タイミング・芯・黄色ゾーンがすべて95%以上の475件で、採用時の深さは平均45.7%。そのまま球を通過させた場合の推定最接近では87.6%でした。</p>
+<a href="../../BATTING-STAGE4C-AUDIT.md">レポートを開く</a>　 <a href="contact.html">接触解析を別画面で見る</a></header>
+<main><nav><a href="#f1">接触</a><a href="#f4">分布</a><a href="#f9">相関</a><a href="#f13">経路</a><a href="#f15">方式</a><a href="#f20">能力</a><a href="#f24">CPU戦</a><a href="#f25">表示案</a></nav>
+<section id="f1"><h2><span>01 – 03　</span>判定線・芯の範囲・最接近</h2><iframe title="判定線と接触時刻" src="contact.html"></iframe><a class="link" href="contact.html">大きく表示</a></section>
+<p>Depth は深さ、Arc D16 は現行の弾道方式。方式BはAと内部が同じです。D2・D3は境界0.35。数値の単位は速度が km/h、角度が度、距離が m、割合は0〜1です。点や棒にポインターを合わせると数値を確認できます。</p>
+<div id="plots"></div></main>
+<script>
+const data=DATA_TABLES;
+const $=k=>document.getElementById(k),colors=['#1263a0','#c05227','#038472','#9f467f','#8a6a0a','#3a4677'],vs=['A','C','D1','D235','D335','E'];
+const name=k=>({D235:'D2',D335:'D3',physical:'P4+5',A:'A / B',med:'中央値',mean:'平均寄与',max:'1固定'}[k]??k);
+const fmt=x=>x==null?'—':(+x).toFixed(3).replace(/\.?0+$/,'')||'0';
+function panel(n,t,note,file){
+ let s=document.createElement('section');s.id='f'+n;
+ s.innerHTML='<h2><span>'+String(n).padStart(2,'0')+'　</span>'+t+'</h2><div class="note">'+note+'　'+(file?'<a href="'+file+'.csv">CSV</a>':'')+'</div><div class="options"></div><figure></figure>';
+ $('plots').append(s);return s
+}
+function select(s,opts,cb){
+ const a=document.createElement('select');a.setAttribute('aria-label',s.querySelector('h2').textContent);
+ for(let [k,v] of Object.entries(opts))a.add(new Option(v,k));a.onchange=()=>cb(a.value);s.querySelector('.options').append(a);cb(a.value);return a
+}
+const fig=s=>s.querySelector('figure'),svg=(w,h,inner)=>'<svg viewBox="0 0 '+w+' '+h+'">'+inner+'</svg>';
+const text=(x,y,t,a='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'">'+t+'</text>';
+function bars(s,x,key,label){
+ const max=Math.max(...x.map(r=>r[key]||0))||1;
+ fig(s).innerHTML=svg(760,x.length*25+10,x.map((r,i)=>{
+ const k=label(r),v=r[key],y=i*25+8;
+ return text(122,y+13,k,'end')+'<rect x="134" y="'+y+'" width="'+(v||0)*520/max+'" height="16" rx="4" fill="'+(colors[vs.indexOf(r.methodID)]||'#167482')+'"><title>'+k+'　'+fmt(v)+'</title></rect>'+text(145+(v||0)*520/max,y+13,fmt(v),'start')}).join(''))
+}
+function lines(s,x,col,groups,labels){
+ const max=Math.max(...groups.flatMap(([key,h])=>h.map(d=>d?.[key]||0)))*1.05||1;
+ let out='';const w=870,H=230,X=i=>66+760*i/Math.max(1,x.length-1),Y=y=>H+16-H*y/max;
+ for(let i=0;i<=4;i++)out+=text(58,Y(max*i/4)+5,fmt(max*i/4),'end')+'<path stroke="#d7e1e7" d="M66 '+Y(max*i/4)+'h760"/>';
+ x.forEach((k,i)=>{out+=text(X(i),270,k)});
+ let leg='';
+ groups.forEach(([k,a],j)=>{
+ const c=colors[j],p=[];leg+='<span style="color:'+c+'">● '+labels[j]+'</span>';
+ for(const [i,r] of a.entries()){if(!r||r[k]==null){p.push('');continue;}const cx=X(i),cy=Y(r[k]);p.push((p.at(-1)?'L':'M')+cx+','+cy);
+ out+='<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="'+c+'"><title>'+labels[j]+' / '+x[i]+'　'+fmt(r[k])+'</title></circle>'}
+ out+='<path d="'+p.join(' ')+'" fill="none" stroke="'+c+'" stroke-width="2" pointer-events="none"/>'});
+ fig(s).innerHTML='<div class="legend">'+leg+'</div>'+svg(w,290,out)
+}
+const metrics={hitSw:'安打 / 振',tbSw:'塁打 / 振',homerSw:'本塁打 / 振',doubleSw:'二塁打 / 振',hitContactSw:'接触 / 振',strongSw:'強打 / 振',q:'平均Q',v:'速度',liner:'ライナー率',fly:'飛球率'};
+function by(n,t,note,file,opts,label=x=>name(x.methodID),rows=data[file]){
+ const s=panel(n,t,note,file);select(s,opts,k=>bars(s,rows,k,label))
+}
+function compare(n,t,note,file,col,opts,keys,labels=keys){
+ const s=panel(n,t,note,file);
+ select(s,opts,k=>lines(s,labels,col,vs.map(v=>[k,keys.map(l=>data[file].find(r=>r.methodID===v&&r[col]===l))]),vs.map(name)))
+}
+by(4,'深さの分布','接触18,644件。左端を含む幅0.1、最終区間のみ1を含む。','depth-hist',{rate:'構成比',n:'件数',newGate:'新弾道 / 適用対象'},r=>(r.binD/10).toFixed(1)+'〜');
+for(const [n,key,title] of [[5,'M','ミート'],[6,'speed','球速'],[7,'i','コース']]){
+ const f='geometry-'+key,x=data[f],s=panel(n,title+'と深さ',n===6?'右打席・中央、M5 P5。':'右打席、145 km/h・P5。コースは負が内角、正が外角。',f);
+ lines(s,x.map(r=>lane(r[key],n)),key,['0.1','median','0.9'].map(k=>[k,x]),['10%点','中央値','90%点'])
+}
+function lane(i,n=7){if(n!==7||Math.abs(i)<100)return i;return (i<0?'内':'外')+({9975:'端',10250:'.25',10500:'.5',11000:'1'}[Math.abs(i)])}
+by(8,'物理更新の幅と深さ','各270入力。表示fpsとは別の試験。','physics',{mean:'平均D',contact:'接触数',step:'1更新の移動量'},r=>fmt(r.dt)+' ms');
+const corr=panel(9,'技術点の相関と散布図','全接触から固定抽出した1,800点。右上が両軸とも1。係数は全18,644件。','correlations');
+select(corr,{pearson:'Pearson',spearman:'Spearman'},k=>{
+ const a=data.correlations.find(r=>r.metric===k);
+ fig(corr).innerHTML='<div id="scat">'+['ts','tz','td','sz','sd','zd'].map(p=>svg(230,212,'<rect x="25" y="30" width="170" height="170" fill="'+(a[p]>0?'#e7f6f2':'#fdefe7')+'"/>'+text(110,20,p.toUpperCase().split('').join(' × ')+'　'+fmt(a[p]))+data.scatter.map(r=>'<circle cx="'+(25+170*r[p[0]]).toFixed(1)+'" cy="'+(200-170*r[p[1]]).toFixed(1)+'" r="1.5" fill="#1b5269" opacity=".22"/>').join(''))).join('')+'</div>'+
+ '<div style="display:grid;grid-template-columns:repeat(4,1fr)">'+[...'tszd'].flatMap((l,i)=>[...'tszd'].map((j,h)=>{let v=i===h?1:a[l+j]??a[j+l];return '<b style="text-align:center;padding:7px;background:rgba('+(v>0?'4,153,127,':'226,96,36,')+Math.abs(v)*.55+')">'+(l+j).toUpperCase()+'　'+fmt(v)+'</b>'})).join('')+'</div>'
+});
+for(const [n,t,o] of [[10,'同一入力でDだけ変えたときの品質',{q:'Q',init:'初期品質',internal:'内部評価'}],[11,'深さと初速度',{v:'速度'}],[12,'深さと角度・飛距離',{angle:'角度',dist:'飛距離',bt:'滞空時間'}]]){
+ const a=data.virtual,s=panel(n,t,'共通の864入力を再計算した仮想実験。横軸は代入したD。','virtual');
+ select(s,o,k=>lines(s,a.map(r=>+r.methodID.slice(1)/100),'d',[[k,a]],[o[k]]))
+}
+by(13,'計算経路と品質','同じ1,152入力。P8はAの評価とEの物理を組み合わせた集計。','paths',{q:'平均Q',init:'初期品質',internal:'内部評価',newGate:'新弾道 / 適用対象'});
+by(14,'計算経路と本塁打','P4は持ち上げ、P5は角度、P6はArc D16初速度。','paths',{homer:'本塁打数',v:'速度',dist:'飛距離'});
+function batter(n,t,o){
+ let s=panel(n,t,'中央、同一位置・入力、左右合計で各600振。','hold'),m='5/5',k=Object.keys(o)[0];
+ const draw=()=>bars(s,data.hold.filter(r=>r.M+'/'+r.P===m),k,r=>name(r.methodID));
+ select(s,{'5/5':'標準','9/4':'巧打','6/7':'中距離','3/3':'弱打','5/9':'強打','10/10':'超一流'},v=>{m=v;draw()});select(s,o,v=>{k=v;draw()})
+}
+batter(15,'方式別の品質と速度',{q:'平均Q',v:'速度',angle:'角度',dist:'飛距離'});
+by(16,'D1・D2・D3の予備比較','各576入力。energy は物理処理に渡した品質。','pilot',{energy:'energy',q:'評価Q',homer:'本塁打数',v:'速度'},r=>r.methodID,data.pilot.filter(r=>['A','D1','D235','D335','E'].includes(r.methodID)));
+by(17,'補正の終了境界','D225 は D2 の境界0.25。','pilot',{loss:'補正件数',goodLoss:'3項目95%以上での補正件数',homer:'本塁打数'},r=>r.methodID,data.pilot.slice(4));
+compare(18,'深さ別の新弾道適用率','17コース固定入力。横軸は深さ区間の下端。','depth','binD',{newGate:'適用対象中',newFair:'フェア中',weight:'適用度'},Array.from({length:10},(_,i)=>i),Array.from({length:10},(_,i)=>i/10));
+batter(19,'中央を正確に捉えた場合',metrics);
+let mm=panel(20,'ミート × パワー','各セル80入力。行＝ミート、列＝パワー。濃さは選択方式内の最大値に対する比。','matrix'),mv='A',mk='hitSw';
+function heat(){
+ const x=data.matrix.filter(r=>r.methodID===mv),max=Math.max(...x.map(r=>r[mk]))||1;
+ let html='<span></span>'+Array.from({length:10},(_,i)=>'<b>P'+(i+1)+'</b>').join('');
+ for(let i=10;i>0;i--){html+='<b>M'+i+'</b>';for(let j=1;j<=10;j++){let v=x.find(r=>r.M===i&&r.P===j)[mk];html+='<span style="background:rgba(0,130,114,'+(v/max)*.69+')">'+fmt(v)+'</span>'}}
+ fig(mm).innerHTML='<div class="heat">'+html+'</div>'
+}
+select(mm,Object.fromEntries(vs.map(k=>[k,name(k)])),v=>{mv=v;heat()});select(mm,metrics,k=>{mk=k;heat()});
+const parts=['root','inner','edge','core','outer','tip','graze'];
+for(const r of data['realistic-graze'].filter(r=>r.subset==='graze'))data['realistic-part'].push({...r,part:'graze'});
+compare(21,'接触位置と強さ','誤差・読み違い入力。かすりは独立の重複分類。区分間を結ぶ線は比較用。','realistic-part','part',{hard:'120 km/h 以上',weak:'90 km/h 未満',q:'平均Q',homerFair:'本塁打 / フェア'},parts,['根元','内移行','芯端','芯中央','外移行','先端','かすり']);
+let lanes=[...new Set(data.course.map(r=>r.i))].sort((a,b)=>a-b);
+compare(22,'コース別の攻略可能性','第4-Bと共通の固定入力。負が内角。','course','i',{strongSw:'強打 / 振',...metrics},lanes,lanes.map(i=>lane(i)));
+compare(23,'基準時刻からの入力のずれ','中央。横軸は入力差 ms。6打者の等重み平均。','timing','step',{hitSw:'安打 / 振',tbSw:'塁打 / 振',strongSw:'強打 / 振'},[...new Set(data.timing.map(r=>r.step))].sort((a,b)=>a-b));
+by(24,'CPU対CPU、3イニング制','同一条件の320試合ずつ。BはAのデータを共用。','league',{bat:'打率',slg:'長打率',runs:'両軍得点 / 試合',hr:'本塁打',ofRate:'外野ライナー安打率'});
+const mock=panel(25,'打撃チェックの表示候補','同じ実測例。総合は現行の表示用評価。将来案の比較でゲーム画面の変更はありません。','fixed-score');
+const item=data['fixed-score'].find(r=>r.v!=null&&r.d>.35&&r.t>=.95&&r.s>=.95&&r.z>=.95&&r.d<.5),pc=x=>Math.round(x*100)+'%';
+fig(mock).innerHTML='<div class="panel">'+['現行の項目','3項目','3項目 ＋ 打球データ'].map((t,i)=>'<div class="card"><b>'+t+'</b><hr>'+[['タイミング',i===2?Math.round(Math.abs(item.err))+'ms '+(item.err<0?'早い':'遅い'):pc(item.t)],['バットの芯',pc(item.s)],...(!i?[['深さ',pc(item.d)]]:[]),['黄色ゾーン',pc(item.z)],['総合',pc(item.total)],...(i===2?[['打球',item.label],['初速',item.v+' km/h'],['角度',item.angle+'°'],['飛距離',item.dist+' m']]:[])].map(([k,v])=>'<p>'+k+'<em>'+v+'</em></p>').join('')+'</div>').join('')+'</div>'
+</script></html>

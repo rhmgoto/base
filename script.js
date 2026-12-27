@@ -418,7 +418,7 @@ const pitchTypes = {
 };
 
 // 表示球速はそのままに、実際の到達時間だけを調整する係数。
-const actualPitchSpeedReductionScale = 0.8;
+const actualPitchSpeedReductionScale = 0.72;
 const actualPitchSpeedBoost = 1.265 * 1.15 * 1.15 * 1.1 * 1.3 * 1.2 * actualPitchSpeedReductionScale;
 const computerPitchShapeRateScale = 0.9;
 const computerPitchStrikeZoneRateScale = 1.42;

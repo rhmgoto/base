@@ -1,0 +1,56 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>投球速度の新旧比較 | SIMPLEST BASEBALL</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f6;color:#172e43;font:15px/1.7 system-ui,sans-serif}header{background:#102f43;color:white;padding:30px max(16px,calc((100% - 1010px)/2))}main,nav{max-width:1040px;margin:auto;padding:14px}nav{position:sticky;top:0;background:#eff4f6;display:flex;align-items:center;gap:18px;flex-wrap:wrap}header b{color:#7be4c9;letter-spacing:.1em}h1,h2,p{margin:4px 0}h1{font-size:clamp(23px,4vw,34px)}h2{font-size:19px}section{background:white;border-radius:15px;padding:20px;margin-bottom:16px}small{color:#425f73}figure{margin:10px 0;overflow:auto}svg{width:100%;display:block;min-width:595px}text{font:14px system-ui;fill:#193750}select{font:inherit;border:1px solid #bbccd8;color:#1b405a;background:white;padding:6px 10px;border-radius:8px}.pair{display:flex;gap:12px}.pair a{flex:1;color:#12688a}img{max-width:100%;border-radius:9px}input{width:100%;accent-color:#08796b}output{font-weight:700}nav strong{color:#445f80}nav strong+strong{color:#00786a}@media(max-width:650px){.pair{display:block}nav{gap:6px}section{padding:12px}}
+</style>
+<header><b>SIMPLEST BASEBALL　/　投球速度</b><h1>リリース後の初速を従来の90%に</h1><p>表示球速は同じ。直進時の到達時間は約11.11%長くなります。</p></header>
+<nav><strong>● 変更前</strong><strong>● 変更後</strong><label>基準球速 <select id="base"></select></label><label>球種 <select id="kind"></select></label></nav>
+<main>
+<section><h2>01　到達時間</h2><p id="desc"></p><figure id="flight"></figure></section>
+<section><h2>02　表示球速と到達時間</h2><small>横軸は表示 km/h、縦軸はリリース後の時間 ms。球種ごとに速度係数が異なります。</small><figure id="speed"></figure></section>
+<section><h2>03　理想のスイング入力までの時間</h2><small>到達時間から157.5msを引いた理論値。入力受付の締切とは異なります。</small><figure id="input"></figure></section>
+<section><h2>04　同じ時刻のボール位置</h2><label>移動開始後 <output id="when"></output><input type="range" min="100" max="400" step="50" value="250" id="time"></label><div id="left"></div><figure id="progress"></figure><small>100%は本塁通過点。画像は基準150km/hの速球、移動15更新後に固定。クリックで拡大。</small><div class="pair"><a href="old-250ms.jpg">変更前<img src="old-250ms.jpg" alt="変更前の投球"></a><a href="new-250ms.jpg">変更後<img src="new-250ms.jpg" alt="変更後の投球"></a></div></section>
+<section><h2>05　進行割合を揃えた投球軌道</h2><label>操作 <select id="shape"><option value="shortR">右へ短時間</option><option value="maxL">左へ長時間</option><option value="reverse">左右反転</option><option value="fastL">加速＋左</option><option value="none">直進</option></select></label><p><small>基準150km/h・右投右打・中央。横軸は球のX座標、縦軸は投球の進み方。左右は拡大表示。打者に当たった場合はそこで終了します。</small></p><figure id="path"></figure></section>
+<section><h2>06　基準球速ごとの接触の深さ</h2><small>打撃条件を本塁到達時刻に揃えた単球試験。横軸は投手の基準球速 km/h、縦軸は平均D。</small><figure id="depth"></figure></section>
+<section><h2>07　CPU戦の変化</h2><small>3回制・各320試合。各行で大きい値を基準にしています。</small><figure id="cpu"></figure></section></main>
+<script>
+const data=TABLE_DATA,$=id=>document.getElementById(id),cols=['#506d92','#008371'],names={slow:'遅い球',normal:'直球',fast:'速球',special:'決め球'},modes=['old','new'];
+for(let n of [...new Set(data.reference.map(r=>r.base))])$('base').add(new Option(n+' km/h',n));
+for(let [k,v] of Object.entries(names))$('kind').add(new Option(v,k));
+$('base').value=150;$('kind').value='fast';
+const text=(x,y,v,a='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'">'+v+'</text>';
+function draw(id,h,t){$(id).innerHTML='<svg viewBox="0 0 900 '+h+'" role="img" aria-label="'+$(id).parentNode.querySelector('h2').textContent+'">'+t+'</svg>'}
+function bars(id,rows,dp=1,each=false){
+ let max=Math.max(...rows.flatMap(a=>a.slice(1))),s='';
+ rows.forEach(([k,a,b],i)=>{
+ let y=i*58+8;s+=text(155,y+24,k,'end');
+ [a,b].forEach((v,j)=>{let w=605*v/(each?Math.max(a,b):max);s+='<rect x="170" y="'+(y+j*21)+'" width="'+w+'" height="16" rx="4" fill="'+cols[j]+'"/>'+text(178+w,y+13+j*21,v.toFixed(k==='本塁打'?0:dp),'start')})
+ });draw(id,rows.length*58,s)
+}
+function plot(id,series,xs,low,high,flip=false){
+ const X=x=>65+(x-xs[0])/(xs.at(-1)-xs[0])*785,Y=y=>flip?15+280*(y-low)/(high-low):295-280*(y-low)/(high-low);
+ let s='';
+ for(let i=0;i<=4;i++){let y=low+(high-low)*i/4;s+=text(55,Y(y)+4,flip?Math.round(y*100)+'%':y.toFixed(id==='depth'?2:0),'end')+'<path stroke="#d5e0e7" d="M65 '+Y(y)+'h785"/>'}
+ for(let x of xs)s+=text(X(x),322,x);
+ series.forEach((a,j)=>{s+='<polyline fill="none" stroke="'+cols[j]+'" stroke-width="3" points="'+a.map(([x,y])=>X(x)+','+Y(y)).join(' ')+'"/>';
+ for(let [x,y] of a)s+='<circle cx="'+X(x)+'" cy="'+Y(y)+'" r="'+(flip?2:4)+'" fill="'+cols[j]+'"><title>'+x.toFixed(2)+' / '+y.toFixed(3)+'</title></circle>'});
+ draw(id,340,s)
+}
+function render(){
+ const base=+$('base').value,type=$('kind').value,t=+$('time').value;
+ const a=data.reference.filter(r=>r.base===base),b=data.reference.filter(r=>r.type===type);
+ $('desc').textContent='基準 '+base+' km/h・中央、球速乱数なし。各行に表示球速を併記。単位はms。';
+ for(const [id,k] of [['flight','duration'],['input','window']])bars(id,a.map(r=>[names[r.type]+' '+r.speedKmh+' km/h',r[k+'Old'],r[k+'New']]));
+ plot('speed',['Old','New'].map(k=>b.map(r=>[r.speedKmh,r['duration'+k]])),b.map(r=>r.speedKmh),0,Math.ceil(Math.max(...b.map(r=>r.durationNew))/200)*200);
+ let q=modes.map(v=>data.samples.find(r=>r.type===type&&r.base===base&&r.ms===t&&r.mode===v));
+ $('when').textContent=t+' ms';$('left').textContent='理想入力まで　'+q.map(r=>r.left<0?(-r.left).toFixed(1)+'ms 経過':r.left.toFixed(1)+'ms').join(' → ');
+ bars('progress',[['本塁までの進行率 %',...q.map(r=>r.progress*100)],['本塁基準 100%',100,100]]);
+ const trace=modes.map(v=>[[640,0],...data.traces.filter(r=>r.mode===v&&r.control===$('shape').value&&r.type===type&&r.y<746).map(r=>[r.x,(r.y-168)/578])]);
+ let d=Math.max(40,Math.ceil(Math.max(...trace.flatMap(a=>a.map(p=>Math.abs(p[0]-640))))/20)*20);
+ plot('path',trace,[-1,-.5,0,.5,1].map(x=>640+d*x),0,1,true);
+ const depth=modes.map(v=>data['batting-speed'].filter(r=>r.type===type&&r.mode===v).map(r=>[r.base,r.D]));
+ plot('depth',depth,depth[0].map(p=>p[0]),.3,.55);
+}
+for(const k of ['kind','base','shape','time'])$(k).oninput=render;
+bars('cpu',Object.entries({bat:'打率',slg:'長打率',hr:'本塁打',runs:'平均合計得点',k:'三振率',bb:'四球率',miss:'空振り率'}).map(([k,v])=>[v,...data.cpu.map(r=>r[k])]),3,true);
+render()
+</script></html>
