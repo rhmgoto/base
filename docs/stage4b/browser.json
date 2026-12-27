@@ -1,0 +1,349 @@
+{
+  "cases": [
+    {
+      "name": "ground",
+      "elapsed": 0.34999999999998727,
+      "x": 648.457879658138,
+      "y": 410.6257013842829,
+      "angle": 5,
+      "type": "grounder",
+      "dx": 0.03258287252633829,
+      "wall": false,
+      "fence": false,
+      "final": "一塁アウト / 打球速度 145km/h"
+    },
+    {
+      "name": "center",
+      "elapsed": 1.2666666666666206,
+      "x": 617.2847684735829,
+      "y": -360.79198033878447,
+      "angle": 15,
+      "type": "liner",
+      "dx": -0.02070617025376736,
+      "wall": false,
+      "fence": false,
+      "final": "一塁セーフ: 得点なし / 打球速度 144km/h"
+    },
+    {
+      "name": "gap",
+      "elapsed": 2.5333333333332413,
+      "x": 133.08488196824777,
+      "y": -901.8785606171057,
+      "angle": 27,
+      "type": "fly",
+      "dx": -0.2956585555932923,
+      "wall": false,
+      "fence": false,
+      "final": "二塁セーフ: 得点なし / 打球速度 153km/h"
+    },
+    {
+      "name": "wall",
+      "elapsed": 3.016666666666557,
+      "x": -275.01212280937216,
+      "y": -1271.161353282541,
+      "angle": 25,
+      "type": "fly",
+      "dx": -0.4148043479116508,
+      "wall": true,
+      "fence": false,
+      "final": "フェンス直撃 / 二塁セーフ: 得点なし / 打球速度 163km/h"
+    },
+    {
+      "name": "homer",
+      "elapsed": 3.4333333333332083,
+      "x": 110.80234100618065,
+      "y": -1049.4363463379532,
+      "angle": 41,
+      "type": "fly",
+      "dx": -0.28417693116186743,
+      "wall": false,
+      "fence": true,
+      "final": "ホームラン: 1点 / 飛距離 133m"
+    },
+    {
+      "name": "low",
+      "elapsed": 2.3666666666665805,
+      "x": -1247.0867619866592,
+      "y": -744.1506060626684,
+      "angle": 28,
+      "type": "fly",
+      "dx": -0.7868367012939034,
+      "wall": false,
+      "fence": true,
+      "final": "ホームラン: 1点 / 飛距離 125m"
+    },
+    {
+      "name": "high",
+      "elapsed": 3.3333333333332122,
+      "x": 95.87083221775765,
+      "y": -1099.8130969592673,
+      "angle": 42,
+      "type": "fly",
+      "dx": -0.28417693116186743,
+      "wall": false,
+      "fence": true,
+      "final": "ホームラン: 1点 / 飛距離 146m"
+    },
+    {
+      "name": "catch",
+      "elapsed": 2.216666666666586,
+      "x": 432.38706178410473,
+      "y": -773.7645213821156,
+      "angle": 17,
+      "type": "liner",
+      "dx": -0.1362314243935256,
+      "wall": false,
+      "fence": false,
+      "final": "C 捕球処理、アウト / 打球速度 148km/h"
+    },
+    {
+      "name": "infield",
+      "elapsed": 0.2999999999999891,
+      "x": 668.3056281627275,
+      "y": 475.98657510125395,
+      "angle": 12,
+      "type": "liner",
+      "dx": 0.10822279558652376,
+      "wall": false,
+      "fence": false,
+      "final": "P 捕球、アウト / 打球速度 141km/h"
+    },
+    {
+      "name": "rightgap",
+      "elapsed": 1.9833333333332612,
+      "x": 1261.1435345091395,
+      "y": -799.1466658058312,
+      "angle": 21,
+      "type": "liner",
+      "dx": 0.37507583117643073,
+      "wall": false,
+      "fence": false,
+      "final": "二塁セーフ: 得点なし / 打球速度 150km/h"
+    }
+  ],
+  "modes": [
+    {
+      "mode": "single",
+      "phase": "playing",
+      "message": "ドジャース攻撃: オオタニ vs ショウヘイ"
+    },
+    {
+      "mode": "versus",
+      "phase": "playing",
+      "message": "ドジャース攻撃: オオタニ vs ショウヘイ"
+    },
+    {
+      "mode": "watch",
+      "phase": "playing",
+      "message": "ドジャース攻撃: オオタニ vs ショウヘイ"
+    },
+    {
+      "mode": "practice",
+      "phase": "playing",
+      "message": "打撃練習: ルース vs 打撃投手"
+    }
+  ],
+  "pair": {
+    "mode": "compareArc",
+    "comparison": {
+      "stage4": {
+        "sweet": 1,
+        "display": 1,
+        "initial": 0.6336405092086986,
+        "total": 0.7993142569090711,
+        "internal": 0.6993142569090711,
+        "quality": 0.7645256924889338,
+        "qualityRoll": 0.029195922663269938,
+        "label": "追走フライ",
+        "kind": "hit",
+        "foul": false,
+        "direction": {
+          "x": 0.04974168662556692,
+          "y": -0.9987621161275813
+        },
+        "flight": {
+          "trajectory": "fly",
+          "launchAngleDegrees": 43,
+          "exitSpeedKmh": 118,
+          "flightDistanceMeters": 89,
+          "landingDistance": 1613.7425876306363,
+          "direction": {
+            "x": 0.19128837604179846,
+            "y": -0.981533879797988
+          },
+          "isGrounder": false,
+          "maxHeightMeters": 21,
+          "ballTime": 3.076876414642011,
+          "liftGrade": 0.5845489512714093
+        }
+      },
+      "stage4b": {
+        "sweet": 1,
+        "display": 1,
+        "initial": 0.6336405092086986,
+        "total": 0.7993142569090711,
+        "internal": 0.6993142569090711,
+        "quality": 0.7645256924889338,
+        "qualityRoll": 0.029195922663269938,
+        "label": "外野ライナー",
+        "kind": "hit",
+        "foul": false,
+        "direction": {
+          "x": -0.037106555901604256,
+          "y": -0.999311314610778
+        },
+        "flight": {
+          "trajectory": "liner",
+          "launchAngleDegrees": 19,
+          "exitSpeedKmh": 143,
+          "flightDistanceMeters": 89,
+          "landingDistance": 1541.9321776008255,
+          "direction": {
+            "x": -0.037106555901604256,
+            "y": -0.999311314610778
+          },
+          "isGrounder": false,
+          "maxHeightMeters": 7,
+          "ballTime": 1.8684879904582663,
+          "liftGrade": 0.5845489512714093
+        }
+      },
+      "qualityPaired": true,
+      "resultTape": {
+        "draws": [
+          0.9207935103187086,
+          0.4268965056046554,
+          0.567748658691809,
+          0.5202979506229888,
+          0.8896717686234646,
+          0.6621995703514997,
+          0.4903519526050454
+        ],
+        "legacyCalls": 14,
+        "source": "tape",
+        "supplemented": true
+      },
+      "flightNote": "打球の種類・方向・速度・角度・飛距離・ファウルは分岐後の参考値。複数シードで比較してください。",
+      "flightTape": {
+        "draws": [],
+        "legacyCalls": 8,
+        "source": "tape",
+        "supplemented": true
+      }
+    },
+    "label": "外野ライナー"
+  },
+  "records": [
+    {
+      "number": 4,
+      "name": "単打→二塁タッチ死",
+      "expected": "single",
+      "result": "single",
+      "text": "オオタニ　左安　二塁走塁死",
+      "ab": 1,
+      "pa": 1,
+      "h": 1,
+      "tb": 1,
+      "outs": 1,
+      "runOut": 1,
+      "extra": 0,
+      "allowed": 1,
+      "putouts": 1,
+      "unassigned": 0,
+      "assists": 1,
+      "errors": 0,
+      "runs": 0,
+      "pp": 0.6,
+      "final": false
+    },
+    {
+      "number": 5,
+      "name": "二塁打→三塁タッチ死",
+      "expected": "double",
+      "result": "double",
+      "text": "オオタニ　左二　三塁走塁死",
+      "ab": 1,
+      "pa": 1,
+      "h": 1,
+      "tb": 2,
+      "outs": 1,
+      "runOut": 1,
+      "extra": 0,
+      "allowed": 1,
+      "putouts": 0,
+      "unassigned": 1,
+      "assists": 1,
+      "errors": 0,
+      "runs": 0,
+      "pp": 0.9,
+      "final": false
+    },
+    {
+      "number": 7,
+      "name": "本塁送球間に二進",
+      "expected": "single",
+      "result": "single",
+      "text": "オオタニ　左安　＋1点　送球間の追加進塁　一塁→二塁",
+      "ab": 1,
+      "pa": 1,
+      "h": 1,
+      "tb": 1,
+      "outs": 0,
+      "runOut": 0,
+      "extra": 1,
+      "allowed": 1,
+      "putouts": 0,
+      "unassigned": 0,
+      "assists": 0,
+      "errors": 0,
+      "runs": 1,
+      "pp": 2.11,
+      "final": false
+    },
+    {
+      "number": 8,
+      "name": "後逸で二進",
+      "expected": "single",
+      "result": "single",
+      "text": "オオタニ　左安　失策の追加進塁　一塁→二塁",
+      "ab": 1,
+      "pa": 1,
+      "h": 1,
+      "tb": 1,
+      "outs": 0,
+      "runOut": 0,
+      "extra": 1,
+      "allowed": 1,
+      "putouts": 0,
+      "unassigned": 0,
+      "assists": 0,
+      "errors": 1,
+      "runs": 0,
+      "pp": 0.65,
+      "final": false
+    },
+    {
+      "number": 30,
+      "name": "試合終了と保存用集計",
+      "expected": "single",
+      "result": "single",
+      "text": "オオタニ　左安　二塁走塁死",
+      "ab": 1,
+      "pa": 1,
+      "h": 1,
+      "tb": 1,
+      "outs": 1,
+      "runOut": 1,
+      "extra": 0,
+      "allowed": 1,
+      "putouts": 1,
+      "unassigned": 0,
+      "assists": 1,
+      "errors": 0,
+      "runs": 0,
+      "pp": 0.6,
+      "final": true
+    }
+  ],
+  "text": "◀\nA\nドジャース\n▶\nスコアブック\n詳細成績\n順\t守\t選手名\t\nPP\n\t\n打率\n\t打\t得\t安\t点\t振\t四\t死\t犠\t盗\t失\t本\t1回\t2回\t3回\n\n1\n\t右\tオオタニ\t0.60\t1.000\t1\t0\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n左安\n\t\t\n\n2\n\t左\tベッツ\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n\n3\n\t二\tフリーマン\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n\n4\n\t捕\tウィル・スミス\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n\n5\n\t中\tタッカー\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n\n6\n\t遊\tキムヘソン\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n\n7\n\t指\tラッシング\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n–\t投\tショウヘイ\t0.00\t―\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\nチーム合計\t0.60\t1.000\t1\t0\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\t\t\n● 安打\n☆ 本塁打\n● 四死球\n● 犠打・犠飛\n● 失策出塁\n打席を選ぶと投球履歴　／　PP は評価内訳"
+}

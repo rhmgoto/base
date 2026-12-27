@@ -8651,9 +8651,9 @@ function checkSwingContact(delta = tickMs) {
   swingState.madeContact = true;
   duelMotion?.contact(contact, bestHit.swingProgress);
   if (!matchEvents) playSound("hit");
-  const result = (mode === "compare" || mode === "compare4") && contact.impact
+  const result = (mode === "compare" || mode === "compare4" || mode === "compareArc") && contact.impact
     ? window.battingAnalyzer.compare(bestHit, contact, resolveSwingResult)
-    : resolveSwingResult(contact);
+    : resolveSwingResult(contact, mode === "classic4" || mode === "zoneTiming" || mode === "compare4");
   showBattingFeedback(contact, result);
   gameRecords?.contact(contact, bestHit);
   matchEvents?.contact(contact, bestHit, result.direction);
@@ -8661,8 +8661,8 @@ function checkSwingContact(delta = tickMs) {
 }
 
 // Only writes to its own contact/profile. Committing the play belongs to checkSwingContact.
-function resolveSwingResult(contact) {
-  const result = promoteLiftedContactResult(decideHitResult(contact));
+function resolveSwingResult(contact, classicFlight = false) {
+  const result = promoteLiftedContactResult(decideHitResult(contact, classicFlight));
   result.direction = result.direction || (result.popupFly
     ? getPopupFlyDirection(contact.timeDiff)
     : result.routineFly
@@ -8853,7 +8853,7 @@ function getDisplayedBattingFeedbackScore(scores) {
 
 function promoteLiftedContactResult(result) {
   const profile = result?.battedProfile;
-  if (!profile || result.kind !== "hit") return result;
+  if (!profile || profile.driveArc || result.kind !== "hit") return result;
   if (["forcedWeak", "severe"].includes(getGoodContactZoneMissStage(profile.plateDistance ?? 0))) return result;
   if (result.deepDrive || result.fenceEdgeFly || result.fenceLiner || result.chaseFly || result.lineLiner) return result;
   const powerDriveScore = getPowerDriveScore();
@@ -9143,7 +9143,7 @@ function getSwingReach(bestHit) {
 }
 
 function usesMeasuredSwingTiming(mode) {
-  return mode === "zoneTiming" || mode === "stage4" || mode === "compare4";
+  return mode === "zoneTiming" || mode === "stage4" || mode === "compare4" || mode === "classic4" || mode === "compareArc";
 }
 
 // Continue the measured line only. Project the plate polygon onto its normal,
@@ -9359,8 +9359,8 @@ function judgePitchAtPlate() {
   finishPitch(inZone ? "見逃しストライク" : "ボール", inZone ? "strike" : "ball", 0, 0);
 }
 
-function decideHitResult(contact) {
-  return decideHitResultFromBattedProfile(contact);
+function decideHitResult(contact, classicFlight = false) {
+  return decideHitResultFromBattedProfile(contact, classicFlight);
 }
 
 function shouldResolveBuntProfileAsPopupFly(profile) {
@@ -9371,7 +9371,7 @@ function shouldResolveBuntProfileAsPopupFly(profile) {
     && (profile.launchAngle ?? 0) >= 12);
 }
 
-function decideHitResultFromBattedProfile(contact) {
+function decideHitResultFromBattedProfile(contact, classicFlight = false) {
   const profile = buildBattedBallProfile(contact);
   contact.battedProfile = profile;
   const roll = Math.random();
@@ -9390,10 +9390,10 @@ function decideHitResultFromBattedProfile(contact) {
   }
 
   const feedbackScore = getContactFeedbackScore(contact);
-  return decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll);
+  return decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll, classicFlight);
 }
 
-function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = Math.random()) {
+function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = Math.random(), classicFlight = false) {
   const zoneBand = contact.zoneBand ?? getContactZoneBand(contact);
   const zoneRate = getFeedbackZoneRate(contact);
   const zoneScore = clamp(contact.zoneScore ?? profile.zoneScore ?? 0, 0, 1);
@@ -9463,6 +9463,12 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
 
   const launchAngle = profile.launchAngle ?? 10;
   const trajectoryRoll = Math.random();
+  if (contact.swingTiming && !classicFlight && profile.swingType === "strong") {
+    // Reuse the existing fair portion of the foul roll. No extra contact or quality draw.
+    const fairRoll = (roll - outsideFoulChance) / (1 - outsideFoulChance);
+    const drive = getSolidContactArc(contact, unifiedProfile, fairRoll, trajectoryRoll);
+    if (drive) return drive;
+  }
   const grounderSwing = profile.swingType === "grounder";
   let trajectory = launchAngle < 8 ? "grounder" : launchAngle < 18 ? "liner" : "fly";
   if (quality < 0.38 && trajectoryRoll < 0.28) trajectory = "popup";
@@ -9513,6 +9519,54 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   if (trajectory === "grounder") return makeUnifiedGrounderResult(unifiedProfile, quality);
   if (trajectory === "liner") return makeUnifiedLinerResult(unifiedProfile, quality);
   return makeUnifiedFlyResult(unifiedProfile, quality);
+}
+
+// 第4-B。接触と最終品質の確定後に強振の弾道だけを決める。
+// fairRoll は新弾道の適用度、独立な spreadRoll は角度の散らばりに使う。
+function getSolidContactArc(contact, profile, fairRoll, spreadRoll) {
+  const q = profile.unifiedQuality;
+  const {timingScore, sweetSpotScore, zoneScore, barrelScore} = contact;
+  const ramp = (x, lo, hi) => {
+    const u = clamp((x - lo) / (hi - lo), 0, 1);
+    return u * u * (3 - 2 * u);
+  };
+  const power = clamp(getSwingAdjustedBatterPowerRating(), 1, 10);
+  const slug = ramp(power, 4, 10);
+  const solid = (1 - .32 * ramp(power, 7, 10)) * ramp(q, .48, .67) * ramp(zoneScore, .48, .96)
+    * ramp(timingScore, .68, .97) * ramp(sweetSpotScore, .7, .99);
+  if (fairRoll >= solid) return null;
+
+  const precision = ramp(activeBatter.meet, 5, 10) * (1 - slug);
+  const u = 2 * spreadRoll - 1;
+  const center = 18.5 + 9 * slug - 1.5 * precision;
+  const width = 11 + 3 * slug - 2.8 * precision;
+  const angle = center + width * u + 8 * u ** 3 + 4 * (barrelScore - .5);
+  const trajectory = angle < 8 ? "grounder" : angle < 22 ? "liner" : "fly";
+  const speedKmh = clamp(137 - 7 * (1 - ramp(power, 3, 5)) * (1 - precision) + (q - .65) * 88 + 3.55 * (power - 5)
+    + 12 * (profile.liftGrade - .55) + 6 * (profile.exitVelocity - .8), 88, 184);
+  const strength = clamp(speedKmh / 127, .65, 1.4);
+  if (trajectory === "grounder") {
+    return makeGrounderOutResultFromProfile({
+      ...makeUnifiedResultProfile(profile, trajectory, .48 * strength),
+      launchAngle: angle, groundSpeedKmh: Math.round(speedKmh)
+    }, strength, {classification: "hard", keepProfileDirection: true, power: strength});
+  }
+  // Degrees, km/h and metres. A drag-adjusted range with a common apex and flight time.
+  const theta = degreesToRadians(angle);
+  const speed = speedKmh / 3.6;
+  const carryScale = .71 - .102 * ramp(power, 8, 10) + .23 * (1 - ramp(angle, 15, 30));
+  const rangeMeters = speed ** 2 * Math.sin(2 * theta) / 9.80665 * carryScale;
+  const heightRatio = Math.tan(theta) / 4;
+  // 低い打球のゲーム内の到達時間。守備側の速度・反応時間は共通。
+  const pace = 1 + .55 * (1 - ramp(angle, 18, 32)) * (1 - .85 * slug);
+  const seconds = rangeMeters / (speed * Math.cos(theta) * .83 * pace);
+  const lineDrive = trajectory === "liner" && fairRoll < solid * (.14 + .29 * ramp(power, 3, 7) + .10 * precision) * ramp(angle, 9, 16) * ramp(speedKmh, 113, 148);
+  const driveArc = {angle, speedKmh, trajectory, rangeMeters, heightRatio, seconds};
+  return {
+    label: lineDrive ? hitLabels.lineLiner : trajectory === "liner" ? hitLabels.outfieldLiner : hitLabels.fly,
+    kind: "hit", power: strength, direction: profile.direction,
+    battedProfile: {...profile, driveArc, unifiedTrajectory: trajectory}
+  };
 }
 
 function makeUnifiedResultProfile(profile, trajectory, distanceRatio) {
@@ -12335,6 +12389,12 @@ function hasDefenseCatchVisual(elapsedSeconds) {
 
 function alignFieldingTimeWithBallArrival(battedBall, outcome, fieldingTarget, fielder = null) {
   if (!outcome?.caught || !battedBall || !fieldingTarget) return outcome;
+  // 新弾道の途中捕球では既に経路上の到達時刻と野手の到達を照合済み。
+  // 仮の着地点から捕球点まで逆向きに転がる時間を加算しない。
+  if (battedBall.battedProfile?.driveArc && battedBall.isLiner && !outcome.needsThrow
+      && outcome.fieldingTime < battedBall.ballTime && getBattedBallRouteProgressForPoint(fieldingTarget, battedBall) < .98) {
+    return { ...outcome, interceptInFlight: true };
+  }
   const visualArrivalTime = getDefenseBallFieldingArrivalTime(battedBall, fieldingTarget);
   const fielderArrivalTime = getDefenseFielderArrivalTime(fielder, fieldingTarget);
   const fieldingTime = Math.max(outcome.fieldingTime ?? battedBall.ballTime, visualArrivalTime, fielderArrivalTime);
@@ -14410,6 +14470,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   const contactScore = clamp(battedProfile?.feedbackScore ?? battedProfile?.quality ?? 0.5, 0, 1);
   const profileExitVelocity = clamp(battedProfile?.exitVelocity ?? power, 0.08, 1.85);
   const profileCarry = clamp(battedProfile?.carry ?? power, 0.08, 1.95);
+  const driveArc = battedProfile?.driveArc;
   const isHardOutfieldBounceProfile = Boolean(battedProfile?.hardOutfieldBounce);
   const monsterContactBonus = contactScore >= 0.8
     ? Math.pow(clamp((contactScore - 0.8) / 0.2, 0, 1), 1.25) * (360 + clamp((profileExitVelocity - 1.05) / 0.55, 0, 1) * 360)
@@ -14487,7 +14548,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? boostedRawDistance * (isBattingPracticeHomerCandidate ? 1.04 : bigOutfieldFlyDistanceScale)
     : boostedRawDistance;
   const isGrounder = isCenterReturnGrounder || isLineEdgeGrounder || (!isPopupFly && !isRoutineFly && !isFrontDrop && !isLineEdge && !isLineLiner && !isLineDrop && !isFenceLiner && !isCenterReturnLiner && !isChaseFly && !isFenceEdgeFly && (isStandardGrounderLabel(label) || power < 0.38));
-  const isLiner = isHardOutfieldBounce
+  const isLiner = driveArc ? driveArc.trajectory === "liner" : isHardOutfieldBounce
     || isCenterReturnLiner
     || isLineEdge
     || isLineLiner
@@ -14550,7 +14611,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     : isToweringFly
     ? distance * randomBetween(0.94, 1.04)
     : distance * carryScale;
-  if (!isBunt && trajectory === "fly" && !isPopupFly && !isFrontDrop) {
+  if (!driveArc && !isBunt && trajectory === "fly" && !isPopupFly && !isFrontDrop) {
     const baseFlyDepthScale = isRoutineFly
       ? 1.14
       : isChaseFly
@@ -14577,6 +14638,12 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     const buntQuality = clamp(battedProfile?.buntQuality ?? 0.4, 0, 1);
     const buntDistanceCap = (randomBetween(55, 120) + (1 - buntQuality) * randomBetween(20, 75)) * getBuntRollDistanceScale(buntQuality);
     landingDistance = Math.min(landingDistance, buntDistanceCap);
+  }
+  // Convert the free-flight range once, in the actual direction of play.
+  if (driveArc) {
+    const metersPerUnit = getMetersPerBattedBallFieldUnit({ direction, fenceTravelDistance });
+    distance = driveArc.rangeMeters * (getCurrentStadium().airCarryScale ?? 1) / metersPerUnit;
+    landingDistance = distance;
   }
   const isHardOutfieldHit = isHardOutfieldBounce || (isLiner && power >= 0.78 && landingDistance > 620);
   const isHardBattedBall = (isGrounder && power >= hardGrounderTuning.minPower)
@@ -14630,7 +14697,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? (homeRunFrequencyMultiplier - 1) * 80 * clamp(homeRunQualityBoost + (isFenceLiner ? 0.12 : 0), 0.28, 1)
     : 0;
   const homeRunTestDistance = distance + homeRunFrequencyDistanceBonus;
-  const possibleHomerFlightDistance = getPossibleHomeRunFlightDistance(
+  const possibleHomerFlightDistance = driveArc ? distance : getPossibleHomeRunFlightDistance(
     homeRunTestDistance,
     fenceTravelDistance,
     {
@@ -14652,7 +14719,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     }
   );
   const possibleFenceOver = fairDeepFlight && fenceIntersection && possibleHomerFlightDistance > fenceTravelDistance;
-  let possibleHomerHeight = isFenceEdgeFly
+  let possibleHomerHeight = driveArc ? distance * driveArc.heightRatio : isFenceEdgeFly
     ? randomBetween(330, 450) * bigOutfieldFlyHeightScale
     : isToweringFly
     ? randomBetween(390, 540) * bigOutfieldFlyHeightScale
@@ -14666,7 +14733,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   if (forceUnifiedWallHit) {
     possibleHomerHeight = Math.min(possibleHomerHeight, activeFenceHeight * 0.88);
   }
-  if (!isFenceLiner && !isLiner) {
+  if (!driveArc && !isFenceLiner && !isLiner) {
     const homerQuality = getHomeRunQuality({ contactScore, profileExitVelocity, power });
     const nearWallLift = clamp((132 - getBattedBallDistanceMeters(possibleHomerFlightDistance)) / 24, 0, 1);
     possibleHomerHeight *= 1 + nearWallLift * (1 - homerQuality) * 0.22;
@@ -14675,6 +14742,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? getBattedBallHeightAtDistance(fenceTravelDistance, {
         flightDistance: possibleHomerFlightDistance,
         maxHeight: possibleHomerHeight,
+        isLiner: driveArc && isLiner,
         trajectory
       })
     : 0;
@@ -14689,7 +14757,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   const clearanceMeters = possibleHomerMeters - fenceMeters;
   const clearsFenceNaturally = possibleFenceOver
     && heightAtFence >= activeFenceHeight;
-  const possibleWallHit = clearsFenceNaturally
+  const possibleWallHit = !driveArc && clearsFenceNaturally
     && Math.random() < getNaturalFenceWallHitChance({
       powerProfile: batterHomeRunPower,
       contactScore,
@@ -14725,7 +14793,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     fenceOver = false;
   }
   const cancelledHomerFallback = possibleWallHit ? "wall" : null;
-  const flyWallHit = trajectory === "fly"
+  const flyWallHit = driveArc ? false : trajectory === "fly"
     ? distance >= fenceTravelDistance - (isFenceEdgeFly ? 38 : isDeepDrive ? 52 : 24)
     : isFenceLiner
       ? distance >= fenceTravelDistance - 70
@@ -14763,7 +14831,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     && !fenceOver
     && landingDistance >= fenceDistance * 0.42
     && landingDistance <= fenceDistance * 0.78;
-  const maxHeight = fenceOver
+  const maxHeight = driveArc || fenceOver
     ? possibleHomerHeight
     : isPopupFly ? randomBetween(170, 230)
     : isRoutineFly ? randomBetween(320, 430) * 1.28
@@ -14814,7 +14882,9 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
       }, 42)
     : null;
   const lowGravityTimeScale = !isGrounder && !isBunt ? (getCurrentStadium().lowGravityTimeScale ?? 1) : 1;
-  const ballTime = (baseBallTime / (ballSpeedMultiplier * battedBallPaceMultiplier) + flightDistance / baseBallSpeed)
+  const ballTime = driveArc
+    ? driveArc.seconds * (flightDistance / distance) * lowGravityTimeScale
+    : (baseBallTime / (ballSpeedMultiplier * battedBallPaceMultiplier) + flightDistance / baseBallSpeed)
     * lowGravityTimeScale
     * (battedProfile?.unifiedFlightTimeScale ?? 1)
     * (trajectory === "fly" ? flyBallFlightTimeScale : 1);
@@ -14826,7 +14896,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     direction,
     fenceTravelDistance
   });
-  const launchAngleDegrees = getBattedBallLaunchAngleDegrees({
+  const launchAngleDegrees = driveArc ? Math.round(driveArc.angle) : getBattedBallLaunchAngleDegrees({
     trajectory,
     isGrounder,
     isLineEdgeGrounder,
@@ -14834,7 +14904,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     flightDistanceMeters,
     profileLaunchAngle: battedProfile?.launchAngle
   });
-  const exitSpeedKmh = getDisplayExitSpeedKmh({
+  const exitSpeedKmh = battedProfile?.groundSpeedKmh ?? (driveArc ? Math.round(driveArc.speedKmh) : getDisplayExitSpeedKmh({
     power,
     profile: battedProfile,
     trajectory,
@@ -14847,7 +14917,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     flightDistanceMeters,
     ballTime,
     launchAngle: launchAngleDegrees
-  });
+  }));
   return { origin, direction, target, wallReboundTarget, distance, landingDistance, flightDistance, flightDistanceMeters, maxHeightMeters, launchAngleDegrees, exitSpeedKmh, battedProfile, power, trajectory, isGrounder, isLiner, isPopupFly, isRoutineFly, isLineLiner, isLineDrop, isFenceLiner, isFrontDrop, isLineEdge, isLineEdgeGrounder, isCenterReturnGrounder, isCenterReturnLiner, isCenterReturn: isCenterReturnGrounder || isCenterReturnLiner, isChaseFly, isToweringFly, isFenceEdgeFly, isDeepDrive, isSuperDeepDrive, isSoftDrop, isHardOutfieldHit, isHardOutfieldBounce, isDeep, isBunt, fenceOver, wallHit, cancelledHomerFallback, groundRuleDouble, riverEntryPoint, domeRule, ballTime, maxHeight, wallImpactHeight };
 }
 
@@ -24780,6 +24850,9 @@ function getDefenseBallHeightAtPoint(progress, elapsedSeconds = 0) {
   if (defenseState.outcome?.caught && !defenseState.outcome?.needsThrow) {
     const fieldingTime = Math.max(0.1, defenseState.outcome.fieldingTime ?? battedBall?.ballTime ?? 1);
     const catchProgress = clamp(elapsedSeconds / fieldingTime, 0, 1);
+    if (defenseState.outcome.interceptInFlight) {
+      return getBattedBallFlightHeight(Math.min(elapsedSeconds, fieldingTime) / battedBall.ballTime, battedBall);
+    }
     if (trajectory === "grounder") return getGrounderFlightHeight(catchProgress, battedBall);
     return getBattedBallFlightHeight(catchProgress, battedBall);
   }
@@ -24862,6 +24935,9 @@ function getPostLandingBounceHeight(seconds, battedBall, rollTime = Infinity) {
 
 function getWallHitFlightHeight(progress, battedBall) {
   const t = clamp(progress, 0, 1);
+  if (battedBall.battedProfile?.driveArc) {
+    return getBattedBallFlightHeight(t * battedBall.flightDistance / battedBall.distance, battedBall);
+  }
   const arcHeight = getBattedBallFlightHeight(t, battedBall);
   return Math.max(arcHeight, (battedBall.wallImpactHeight ?? 90) * t);
 }

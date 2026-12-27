@@ -1,0 +1,140 @@
+<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>打球の軌道を比べる • SIMPLEST BASEBALL</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#eef2f7;color:#102c47;font:15px/1.6 "Yu Gothic UI",sans-serif}header{background:#0b2843;color:white;padding:21px 5vw;border-bottom:4px solid #f6bd4c}header b{letter-spacing:.17em;color:#ffd381;font-size:12px}h1,h2,p{margin:0}h1{font-size:25px}
+main{margin:22px auto;display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1430px;width:96%;gap:22px}nav{display:grid;gap:2px;align-content:start}
+button,select{background:white;color:inherit;border:1px solid #ccdae7;border-radius:7px;font:inherit;font-weight:600;cursor:pointer;padding:6px 9px}button{text-align:left;background:transparent;border-color:transparent;font-size:14px}button:hover{background:white}button.on{background:#0c4574;color:white}button b{margin-right:9px;font-variant-numeric:tabular-nums;color:#668298}.on b{color:#ffcd6a}
+section{background:white;padding:24px 3%;border-radius:14px;border:1px solid #d7e1eb;align-self:start;box-shadow:0 6px 25px #102c4709}
+small,#note,label{color:#45627b;font-size:14px}#filters{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}select{display:block;margin-top:3px;color:#173859}svg{display:block;width:100%;min-width:630px}#chart{overflow:auto}#seek input{width:100%;accent-color:#0078b2;cursor:pointer}#seek label{display:block;margin-top:12px}#seek output{font-variant-numeric:tabular-nums;display:block}svg text{font-size:15px;fill:#183850;font-weight:600}#note{padding:14px;border-left:4px solid #3a86a5;background:#eff6fb;margin-top:14px}#legend{display:flex;gap:16px;flex-wrap:wrap;font-weight:650;margin-top:13px}.key:before{content:"";display:inline-block;margin-right:6px;border-radius:50%;width:11px;height:11px;background:currentcolor}footer{margin-top:16px;color:#486178;font-size:13px}a{color:#12639e}
+@media(max-width:850px){main{display:block}nav{display:flex;overflow:auto;margin-bottom:12px}button{white-space:nowrap}h2{font-size:19px}section{padding:15px}}
+</style>
+<header><b>SIMPLEST BASEBALL　 /　 04–B</b><h1>打球の軌道を比べる</h1></header><main><nav></nav><section><small id=no></small><h2></h2><div id=filters></div><div id=chart></div><div id=legend></div><div id=seek></div><p id=note></p><footer>大花火スタジアム　•　実測データ内蔵　 /　<a href="../../BATTING-STAGE4B.md">検証レポート</a>　<a href="comparison.png">F8 比較画面</a>　<a href="wall.jpg">フェンス直撃</a></footer></section></main>
+<script>
+const [data,traces,field]=/*DATA*/;
+const names="旧方式の処理 弾道設計の比較 角度分布 打球の構成 標準打者の軌道 巧打者の軌道 中距離打者の軌道 強打者とその他の軌道 速度と角度 品質と角度 品質と安打・塁打 品質と外野飛アウト 能力別の平均角度 パワーの効果 ミートの効果 中央と両端 着地点と捕球地点 タイミング誤差 CPUの試合成績 採用前後の比較".split(" ");
+const $=s=>document.querySelector(s),keys=Object.keys(data),types=["標準","巧打","中距離","強打","超一流","弱打","長距離","ミート","万能","上位"],pairs=["5/5","9/4","6/7","5/9","10/10","3/3","3/10","10/3","7/7","8/8"],colors=["#637798","#cd5f27","#25834e","#8855bc","#0078b2"],old=colors[0],fresh=colors[4],gold="#ce572b";
+let num=5,state={v:'D16',bat:pairs[0],ex:0,side:'全て',kind:'全て',lane:0,fix:5,q:0,metric:"bat",step:0};
+const label=k=>k==="D16"?"採用 D16":k==="A"?"旧 A":k;
+function menu(i){
+ num=i;if(i>=5&&i<=8)state.ex=i-5;
+ document.querySelectorAll("button").forEach((b,k)=>b.classList.toggle("on",k===i-1));render()
+}
+names.forEach((n,i)=>{let b=document.createElement('button');b.innerHTML='<b>'+String(i+1).padStart(2,'0')+'</b>'+n;b.onclick=()=>menu(i+1);$('nav').append(b)});
+const txt=(x,y,t,a='middle',c='')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'" style="'+c+'">'+t+'</text>';
+const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+c+'"/>';
+const dot=(x,y,c,r=3,t='',alpha=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" opacity="'+alpha+'"><title>'+t+'</title></circle>';
+const line=(arr,c,w=3)=>'<polyline points="'+arr.map(z=>z.join(',')).join(' ')+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round"/>';
+function render(){
+ const i=num,s=state,d=data[s.v],match=r=>r.M+'/'+r.P===s.bat,types3=['grounder','liner','fly'];
+ let svg='',note='',leg=[],H=460;
+ $('#filters').innerHTML='';$('#seek').innerHTML='';$('h2').textContent=names[i-1];$('#no').textContent='図 '+i+'　/　20';
+ function opt(key,title,values,names=values){
+  let lab=document.createElement("label");lab.textContent=title;
+  const sel=document.createElement('select');values.forEach((v,j)=>sel.add(new Option(names[j],v,false,v==s[key])));sel.onchange=()=>{s[key]=values[sel.selectedIndex];render()};lab.append(sel);$('#filters').append(lab)
+ }
+ if([3,4,9,10,11,12,13,14,15,16,17,18].includes(i))opt('v','方式',keys,keys.map(label));
+ if([3,9,16,17,18,20].includes(i))opt('bat','打者　M / P',pairs,pairs.map((b,j)=>types[j]+' '+b));
+ if([3,9,16,17].includes(i))opt('side','打席',['全て','R','L'],['左右','右','左']);
+ if([3,9,16,17].includes(i))opt('kind','打球',['全て',...types3],['全て','ゴロ','ライナー','飛球']);
+ const pass=(side,k)=>(s.side==='全て'||s.side===side)&&(s.kind==='全て'||s.kind===k);
+ function plot(x0,x1,y0,y1,xt,yt,xlabel,ylabel,series,scatter=false){
+  let X=x=>76+775*(x-x0)/(x1-x0),Y=y=>388-330*(y-y0)/(y1-y0);
+  svg+=txt(15,28,ylabel,'start')+txt(466,450,xlabel);
+  for(let t of yt)svg+=line([[76,Y(t)],[851,Y(t)]],'#dce6ed',1)+txt(61,Y(t)+5,t,'end');
+  for(let t of xt)svg+=txt(X(t),413,t);
+  for(let [a,c,n,endpoint] of series){
+   let path=a.filter(p=>Number.isFinite(p[1])).map(([x,y])=>[X(x),Y(y)]);
+   if(!scatter&&path.length)svg+=line(path,c);
+   if(endpoint&&path.length){
+    let [x,y]=path.at(-1);svg+=dot(x,y,c,6)+txt(x-6,y-12-(c===old?20:0),endpoint,x<170?'start':'end','fill:'+c);
+   }else a.forEach(([x,y])=>{if(Number.isFinite(y))svg+=dot(X(x),Y(y),c,scatter?3:4,n+'　'+x+' / '+Number(y.toFixed(3)),scatter?.45:1)});
+   leg.push([n,c])
+  }
+ }
+ function rows(list){
+   let h=55;H=35+h*list.length;
+   list.forEach(([n,a,b],j)=>{let y=j*h+10;svg+=rect(0,y,900,h-5,j%2?'#f1f5fa':'#e7f2f8')+rect(0,y,6,h-5,j%2?old:fresh)+txt(22,y+31,n,'start')+txt(235,y+31,a,'start')+txt(580,y+31,b,'start')})
+ }
+ const range=(a,b,step=1)=>Array.from({length:Math.round((b-a)/step)+1},(_,k)=>Number((a+k*step).toFixed(3)));
+ if(i<=2){
+ rows(i===1?[['01　投球とスイング','実座標で最初の接触を取る','T タイミング ・ S 芯 ・ Z 黄色 ・ D 深さ'],['02　初期品質','T、D、Z とゾーン倍率','球威・部位の損失、際の緩和'],['03　打球候補','初速指標、初期角度、方向','ファウル・バントを分ける'],['04　最終品質 Q','品質乱数と能力を反映','持ち上げ G は Q と表示評価を参照'],['05　種類','18° 以上などで飛球に寄る','さらに良好な非飛球を昇格'],['06　物理','距離と高さから表示角度を算出','球場・フェンス・着地・捕球'],['07　記録','走者・送球で決着','安打、野選、走塁死、PP']]:[['方式','角度の決め方','主な違い'],['A　旧方式','従来の初期角度と持ち上げ','好接触で飛球が集中'],['B　抑制','高品質の一部を低く戻す','旧ゴロ・ライナー物理を利用'],['C　分離','中心 20°、幅 19°','初速と角度を分離、共通の角度分布'],['D　能力別','中心と幅を M・P で変える','巧打者は低く、強打者は高く'],['D16　採用','連続角度と能力別の減衰','速度・到達時間・フェンス高も連動']]);
+ note='球種・接触・品質の計算は共通です。打球の行方は実際の守備と走塁で決まります。'
+ }else if(i>=5&&i<=8){
+ opt('ex','実測した同一入力の例',traces.map((_,j)=>j),traces.map(r=>r.name));
+ let {s:a,a:b,b:c}=traces[s.ex];
+ $('h2').textContent=traces[s.ex].name+'　｜　旧方式と採用版の軌道';
+ plot(0,160,0,45,range(0,160,20),range(0,45,5),'ホームからの水平距離（m）','地上高（m）',[[b,old,'旧 A'],[c,fresh,'採用 D16']].map(([o,k,n])=>[o.path.map(p=>p.slice(1)),k,n+'　'+o.angle+'°　'+o.speed+' km/h　'+o.path.at(-1)[0]+' 秒',o.stop]));
+ note='右打者 M'+a.meet+' / P'+a.power+'　投球位置（中心差） '+(a.targetX-640)+' px　入力 '+a.delay+' ms　シード '+a.seed+'。実更新時の水平位置と描画用高さを記録。点は捕球開始・最初の接地・壁到達等の最終観測。捕球後の延長なし。重なる軌道は青が手前。'
+ }else if(i===3||i===9){
+ opt('q','品質 Q 下限',[0,.6,.7,.75,.8]);
+ const pts=k=>data[k].pts.filter(([m,p,side,q,v,l,t])=>m+'/'+p===s.bat&&pass(side,t)&&q>=s.q);
+ let vs=s.v==='A'?['A']:['A',s.v];
+ let a=vs.map(k=>{const x=pts(k);return [i===9?x.map(p=>[p[5],p[4]]):range(-10,80,5).map(t=>[t,100*x.filter(p=>Math.floor(p[5]/5)*5===t).length/(x.length||1)]),colors[keys.indexOf(k)],label(k)+'　'+x.length+' 球']});
+ plot(-10,80,i===9?40:0,i===9?200:100,range(-10,80,10),i===9?range(40,200,20):range(0,100,20),i===9?'表示角度（°）':'角度階級の下限（°）・幅 5°',i===9?'初速（km/h）':'割合（%）',a,i===9);
+ note='中央、各打者560入力のうち指定条件を満たすフェア打球。0球の場合は条件を広げてください。'
+ }else if(i===4){
+ d.bat.forEach((r,j)=>{let y=18+j*43,x=110;svg+=txt(88,y+22,r.M+' / '+r.P,'end');
+ [r.grounder_settled,r.liner_settled,r.fly_settled].forEach((t,k)=>{let w=t*750;svg+=rect(x,y,w,32,[gold,fresh,old][k]);if(w>43)svg+=txt(x+w/2,y+22,(t*100).toFixed(1),'middle','fill:white');x+=w})});
+ leg=[['ゴロ',gold],['ライナー',fresh],['飛球',old]];note='M / P 別。ど真ん中・厳密成功のフェア打球に占める割合（%）。'
+ }else if(i<=12){
+ const vs=s.v==='A'?['A']:['A',s.v],y=i===10?50:i===11?2.5:100;
+ plot(0,90,0,y,[0,30,40,50,60,70,75,80,85,90],range(0,y,y/5),'Q 階級の下限（%）',i===10?'平均角度（°）':i===11?'全スイング当たり安打・塁打':'フェア打球当たり（%）',vs.flatMap(k=>(i===11?['hit_sw','tb_sw']:[i===10?'launch':'flyOut_settled']).map((key,j)=>[data[k].quality.map(r=>[r.bin,r[key]*(i===12?100:1)]),j?(k==='A'?colors[3]:gold):colors[keys.indexOf(k)],label(k)+(i===11?j?' 塁打':' 安打':'')])));note='17コースの固定・再探索入力と誤差を合算。Q記録ありのスイングで集計。Q85%以上は少数。90%以上の空の区分は非表示。'
+ }else if(i===13){
+ H=525;svg+=txt(20,24,'M ↓    P →','start');
+ range(1,10).forEach(x=>svg+=txt(60+80*x,25,x));
+ for(let r of d.matrix){let x=21+80*r.P,y=-7+47*r.M;svg+=rect(x,y,77,44,'hsl('+(207-r.launch*3.9)+' 59% 84%)')+txt(x+39,y+28,r.launch.toFixed(1)+'°');if(r.P===1)svg+=txt(61,y+28,r.M)}
+ note='中央・両75%・両端と8段階の入力ずれを含む。各セル80入力、M5またはP5は400入力。'
+ }else if(i<=15){
+ const p=i===14,k=p?'P':'M',other=p?'M':'P';
+ opt('fix',other+' 固定',range(1,10));let q=d.matrix.filter(r=>r[other]===s.fix);
+ const spec=p?[['v','初速 km/h'],['dist','距離 m'],['tb_sw','塁打/振 ×100']]:[['liner_settled','ライナー率 %'],['hit_sw','安打/振 %']];
+ plot(1,10,0,p?200:100,range(1,10),range(0,p?200:100,20),k,'混合コース',spec.map(([f,n],j)=>[q.map(r=>[r[k],r[f]*(f.includes('_')?100:1)]),[fresh,gold,old][j],n]));
+ note='図13と同じ母集団。平均初速・距離・ライナー率はフェア打球で集計。'
+ }else if(i<=17){
+ if(i===17)opt('lane','コース',[0,-9975,90,9975],['中央','内端','外90%','外端']);
+ const sets=i===16?[-9975,0,9975].map((l,j)=>[s.v,l,['内端','中央','外端'][j]]):[['A',s.lane,'旧 A'],[s.v,s.lane,label(s.v)]];
+ H=370;sets.forEach(([k,l,n],j)=>{
+ const w=900/sets.length,scale=w/4950,X=x=>w*(j+.5)+(x-640)*scale,Y=y=>310+(y-788)*scale;
+ const pts=data[k].spray.filter(([m,p,side,z,t])=>m+'/'+p===s.bat&&l===z&&pass(side,t));
+ const f=field.fence.map(b=>[X(b.x),Y(b.y)]);
+ svg+=txt(X(640),36,n+'　'+pts.length+' 球')+line([[X(640),310],...f,[X(640),310]],'#b6cfd0',2);
+ for(const b of Object.values(field.bases))svg+=dot(X(b.x),Y(b.y),'#506578',3);
+ for(const [, , , ,t,c,lx,ly,fx,fy] of pts)svg+=dot(X(c?fx:lx),Y(c?fy:ly),c?gold:fresh,3.2,t,.7)
+ });leg=[['初回接地・壁・柵越えの目標点',fresh],['捕球点',gold]];note='再探索・誤差0、フェアのみ。守備系の目標座標。直接捕球時は捕球座標を優先。柵越えは枠外に達することがあります。'
+ }else if(i===18){
+ opt('step','注目する入力差（ms）',d.time.filter(match).map(r=>r.step));
+ const x=d.time.filter(match),p=x.find(r=>r.step===s.step);
+ plot(-60,60,0,3,range(-60,60,15),range(0,3,.5),'入力の差（ms）　早い ← 0 → 遅い','全スイング当たり',[['hit_sw','安打'],['tb_sw','塁打']].map(([k,n],j)=>[x.map(r=>[r.step,r[k]]),j?gold:fresh,n]));
+ note='基準は通過予定 −165ms。選択点 '+s.step+' ms で安打/振 '+p.hit_sw.toFixed(3)+'、塁打/振 '+p.tb_sw.toFixed(3)+'。'
+ }else if(i===19){
+ rows([['方式','打率　長打率　OPS','合計得点 / 試合　 本塁打 / 試合'],...keys.map(k=>{let c=data[k].cpu;return [label(k),[c.bat,c.slg,c.ops].map(x=>x.toFixed(3)).join('　 '),c.runs.toFixed(3)+'　　　　　 '+c.hrGame.toFixed(3)]})]);note='各320試合、3回制、先攻後攻を交替。'
+ }else{
+ const a=data.A.bat.find(match),b=data.D16.bat.find(match),x=data.A.cpu,y=data.D16.cpu;
+
+ rows([['指標','旧 A','採用 D16'],...[['中央 安打/振','hit_sw'],['中央 塁打/振','tb_sw'],['中央 本塁打/振','hr_sw'],['中央 ライナー率','liner_settled'],['中央 飛球率','fly_settled'],['中央 平均角度 °','launch'],['試合 打率','bat'],['試合 長打率','slg'],['試合 平均得点','runs']].map(([n,k])=>[n,(a[k]??x[k]).toFixed(3),(b[k]??y[k]).toFixed(3)])]);note='中央は指定打者の正確な操作。試合は打者設定にかかわらず全320試合。'
+ }
+ $('#chart').innerHTML='<svg role="img" aria-label="'+names[i-1]+'" viewBox="0 0 910 '+H+'">'+svg+'</svg>';
+ $('#legend').innerHTML=leg.map(([n,c])=>'<span class="key" style="color:'+c+'">'+n+'</span>').join('');
+ $('#note').textContent=note;
+ if(i>=5&&i<=8){
+   const {a,b}=traces[s.ex],end=Math.max(a.path.at(-1)[0],b.path.at(-1)[0]);
+   $('#seek').innerHTML='<label>時刻を動かして実測点を比較<input aria-label="打球発生からの秒数" type=range min=0 step=0.01 value=0 max="'+Math.ceil(end*100)/100+'"></label><output></output>';
+   const slider=$('#seek input'),canvas=$('#chart svg');
+   const markers=[old,fresh].map(c=>{
+     let mark=document.createElementNS('http://www.w3.org/2000/svg','circle');
+     mark.setAttribute('r',6);mark.setAttribute('fill',c);mark.setAttribute('stroke','white');mark.setAttribute('stroke-width',2);
+     canvas.append(mark);return mark;
+   });
+   slider.oninput=()=>{
+     const time=+slider.value;
+     $('#seek output').textContent=time.toFixed(2)+' 秒　'+[a,b].map((r,j)=>{
+       const p=r.path.findLast(v=>v[0]<=time)||r.path[0];
+       markers[j].setAttribute('cx',76+775*p[1]/160); markers[j].setAttribute('cy',388-330*p[2]/45);
+       return (j?'採用':'旧')+'　距離 '+p[1].toFixed(1)+' m ／ 高さ '+p[2].toFixed(1)+' m'+(time>=r.path.at(-1)[0]?'（'+r.stop+'）':'');
+     }).join('　　');
+   };
+   slider.value=String(Math.min(a.path.at(-1)[0],b.path.at(-1)[0])/2);
+   slider.oninput();
+ }
+}
+menu(5);
+</script></html>
