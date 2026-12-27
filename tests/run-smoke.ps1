@@ -13,6 +13,7 @@ $suite = @(
   (Join-Path $root "tests\sweet-spot.js"),
   (Join-Path $root "tests\zone-timing.js"),
   (Join-Path $root "tests\stage4d2\direction.js"),
+  (Join-Path $root "tests\stage4d3\quality.js"),
   (Join-Path $root "tests\mvp.js"),
   (Join-Path $root "tests\audit-fixed.js"),
   (Join-Path $root "tests\gamepad-input.js"),

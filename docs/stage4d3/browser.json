@@ -1,0 +1,35 @@
+{
+  "modes": [
+    {
+      "m": "single",
+      "rank": "PERFECT!",
+      "official": "フライアウト"
+    },
+    {
+      "m": "versus",
+      "rank": "PERFECT!",
+      "official": "単打"
+    },
+    {
+      "m": "watch",
+      "rank": "PERFECT!",
+      "official": "ゴロアウト"
+    }
+  ],
+  "analysis": {
+    "transfer": 0.8591136899659998,
+    "liftGrade": 0.6774024104958182,
+    "solid": 0.6799999999999999,
+    "drive": true,
+    "grade": {
+      "score": 100,
+      "rank": "PERFECT!"
+    },
+    "course": "ど真ん中",
+    "effective": 52.789197933880246,
+    "confirmed": 11416.666666666615,
+    "legacy": 0.9213435767285583,
+    "direction": "引っ張り"
+  },
+  "errors": []
+}

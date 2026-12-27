@@ -928,6 +928,18 @@ window.battingAnalyzer = (() => {
         ["D16適用度 ／ 採用方式",percent(d.solid)+" ／ "+model],
         ["打球方向",d.direction||"―"]);
     }
+    const course=c?.swingTiming?.course;
+    if(course){
+      const {dx,w,f,tc,tq,gb,gz,outside,late}=course;
+      const lane=Math.abs(dx)<.01?"中央":dx<0?"内角":"外角";
+      const match=gz>gb?(dx<0?"引っ張り適合":"流し打ち適合"):"時間条件の追加なし";
+      rows.push(
+        ["コース適合 ／ 時間差",lane+" "+value(dx,2)+" ／ "+value(c.swingTiming.error,2)+" ms　"+match],
+        ["基本 Tb ／ 適方向 Tc ／ 品質 Tq",[c.timingScore,tc,tq].map(n=>value(n,4)).join(" ／ ")],
+        ["時間幅 W ／ 適合度",value(w,2)+" ms ／ "+percent(f)],
+        ["ゾーン時間条件 G → Gz",value(gb,4)+" → "+value(gz,4)],
+        ["境界外 ／ 時間差の残存率",percent(outside)+" ／ "+percent(late)]);
+    }
     if(m)rows.push(
       [m.isContact?"採用サンプル":"最接近サンプル",clock(m.sampleTime)+"（補間 "+percent(m.fraction)+"、進行 "+percent(m.progress)+"）"],
       ["ボール中心／最近接点",value(m.x)+", "+value(m.y)+" ／ "+value(m.nearest.x)+", "+value(m.nearest.y)],

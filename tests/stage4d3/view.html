@@ -1,0 +1,111 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>コースを読む打撃｜SIMPLEST BASEBALL 4-D.3</title>
+<style>/*CSS*/
+*{box-sizing:border-box}header,nav{flex-wrap:wrap}main{max-width:1440px;margin:auto;padding:16px}
+h1{font-size:clamp(21px,3vw,32px)}h2{font-size:19px}a{overflow-wrap:anywhere}
+.panel{background:white;border:1px solid #cfdfeb;border-radius:15px;padding:15px;margin:14px 0}
+#filters,.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-size:13px;color:#324d64;display:flex;flex-direction:column}
+select,button{border-radius:7px;background:#f4f8ff;color:#154365;font:inherit;font-weight:bold;padding:7px;border:1px solid #a4bcce;min-height:34px}
+button{cursor:pointer;background:#075497;color:white}
+.wide{grid-column:1/-1}article,.panel,.grid{min-width:0}
+.heat{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.heat>div{min-width:0}.scroller,details{overflow:auto;max-width:100%}
+.map{border-spacing:2px;border-collapse:separate;table-layout:fixed;width:100%;min-width:478px;font-size:11px}
+.map td,.map th{padding:0;text-align:center;height:15px;border:0;line-height:14px;white-space:nowrap}
+.map th{background:#ecf2f9;color:#173456;font-weight:600}
+.map td{cursor:pointer;border-radius:2px}
+.map td.on,.map td:hover,.map td:focus{outline:2px solid #fb9e07;outline-offset:-1px}
+.map th:first-child{width:34px}
+#stats table{white-space:nowrap;width:100%;margin-top:10px}
+#stats td:first-child{font-weight:bold}#stats td{padding:7px}
+details{max-height:360px}summary{cursor:pointer}
+#grid{grid-template-columns:repeat(2,minmax(0,1fr));display:grid;gap:14px}
+article svg{width:100%;height:auto}svg text{fill:#173456}
+.tip{background:#e6f1fa;padding:8px;border-radius:8px;font-size:13px;margin:7px 0;min-height:38px}
+@media(max-width:1100px){.heat{grid-template-columns:1fr}}
+@media(max-width:780px){#grid{grid-template-columns:minmax(0,1fr)}main{padding:8px}.panel,article{padding:10px}header{padding:12px}nav{position:static}h2{font-size:16px}}
+</style>
+<header><div><small>SIMPLEST BASEBALL　 /　4-D.3　打撃実験室</small><h1>コースを読む打撃</h1></div><a href="../../BATTING-STAGE4D3.md">検証報告書 ↗</a></header>
+<main><nav><a href="#lab">条件を試す</a><a href="#f1">時間幅</a><a href="#f9">打球品質</a><a href="#f12">分布</a><a href="#f21">減衰</a><a href="#f27">打ち分け</a><a href="#f31">CPU試合</a></nav>
+<section class="panel" id="lab"><h2>同じ投球で比べる</h2>
+<p>実測した単球の平均。内角は負、外角は正。スイングは早いほどマイナスです。下のマップのマスを押すと該当条件の数値を表示します。</p>
+<div id="filters"></div><div class="scroller" id="stats" aria-live="polite"></div>
+<p>右側の方式・打席・能力・芯・位置は図12〜16にも反映します。コースと時間は選択マスを示します。格子試験と能力試験の合算です。E-MIDとZONEは格子試験のみで、比較相手も同じ試験に限定します。率は 1 = 100%。空欄は未測定または分母なし。予測による補完はありません。</p>
+<div class="controls"><button id="reset">標準打者に戻す</button><a href="#f12">分布へ ↓</a><a href="nine.csv">9条件の数値</a><a href="league.csv">試合成績</a><a href="intervals.csv">95%区間</a></div></section>
+<div class="grid" id="grid"></div></main>
+<script>
+/*LIB*/
+const [keys,raw,figures]=/*DATA*/;
+const records=raw.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])));
+const classes={root:'根元',rootEdge:'根元境界',inside:'芯内側',core:'芯中心',outside:'芯外側',tipEdge:'先端境界',tip:'先端',none:'接触なし',near:'ベース寄り',away:'離れる',initial:'初期位置',R:'右',L:'左',BASE:'4-D.2',live:'正式版',MID:'E-MID',ZONE:'ZONE-ONLY'};
+function lane(i){return i==0?'中央':(i<0?'内':'外')+(Math.abs(i)<100?Math.abs(i)+'%':Math.abs(i)==9975?'端':'+'+((Math.abs(i)-10000)/1000)+'球')}
+const settings={variant:'比較方式',side:'打席',i:'コース',e:'時間差 ms',M:'ミート',P:'パワー',part:'芯上の位置',pos:'立ち位置'};
+const unique=k=>[...new Set(records.map(r=>r[k]))].sort((a,b)=>a-b);
+const get=k=>$(k).value;
+for(const [k,label] of Object.entries(settings)){
+ const select=el(el($('filters'),'label',label),'select');select.id=k;
+ if(k!=='variant')el(select,'option','すべて').value='';
+ for(const item of unique(k))el(select,'option',k==='i'?lane(item):classes[item]??item).value=item;
+ select.onchange=render;
+}
+const metrics={q:'打球品質 Q',dq:'改善量 ΔQ',hardFair:'強打／フェア',hitSw:'安打／振',tbFair:'塁打／フェア'};
+const maps=[];
+for(const args of figures){
+ if(typeof args!=='string'){graph(...args);continue}
+ const a=chart(metrics[args],(args==='dq'?'旧側は0基準。共通してQのある同一試行で計算。':'')+'  横は内角 → 外角、縦は早 → 遅。灰色は値なし。青緑は高く、橙は負。');
+ a.classList.add('wide');let tip=el(a,'div');tip.className='tip';let body=el(a,'div');body.className='heat';
+ maps.push({a,body,metric:args,tip});
+}
+function avg(a,k){const y=a.map(r=>r[k]).filter(Number.isFinite);return y.length?y.reduce((s,v)=>s+v,0)/y.length:null}
+function sum(a,k){return a.reduce((s,r)=>s+(r[k]||0),0)}
+const div=(x,y)=>y?x/y:null;
+function calc(a){
+ let b={};for(const k of 't tc tq plus q v dist theta dq'.split(' '))b[k]=avg(a,k);
+ b.N=a.length;b.fair=sum(a,'fair');b.nQ=a.filter(r=>r.q!=null).length;
+ b.hitSw=div(sum(a,'hit'),sum(a,'sw'));b.hardFair=div(sum(a,'hard'),b.fair);
+ b.hitFair=div(sum(a,'hit'),b.fair);b.tbFair=div(sum(a,'tb'),b.fair);return b;
+}
+const lanes=unique('i'),times=unique('e');
+function render(){
+ const v=get('variant'),active=Object.keys(settings).filter(k=>!['variant','i','e'].includes(k)&&get(k)!=='');
+ const grouped=variant=>records.filter(r=>r.variant===variant&&(!['MID','ZONE'].includes(v)||r.source==='grid')&&active.every(k=>String(r[k])===get(k)));
+ const base=grouped('BASE'),comp=grouped(v);
+ const cols=[base,comp].map((series,j)=>{
+  const cells={};
+  series.forEach((r,i)=>{
+   const ref=base[i]?.q;r.dq=r.q!=null&&ref!=null?r.q-ref:null;
+   (cells[[r.i,r.e]]??=[]).push(r);
+  });
+  return {title:classes[j?v:'BASE'],values:Object.fromEntries(Object.keys(cells).map(k=>[k,calc(cells[k])])),focus:calc(series.filter(r=>(!get('i')||r.i==get('i'))&&(!get('e')||r.e==get('e'))))};
+ });
+ const stats=$('stats');stats.replaceChildren();
+ const tbl=el(stats,'table'),tr=el(tbl,'tr');
+ for(const k of ['方式','試行','フェア','Q数','Tb','Tc','Tq','救済量','Q','ΔQ','km/h','飛距離 m','方向 °','安打/フェア','強打/フェア','安打/振'])el(tr,'th',k);
+ for(const c of cols){let row=el(tbl,'tr');el(row,'td',c.title);for(const k of 'N fair nQ t tc tq plus q dq v dist theta hitFair hardFair hitSw'.split(' '))el(row,'td',f(c.focus[k]))}
+ if(!cols[0].focus.N)el(stats,'p','この組み合わせは未測定です。能力・位置の絞り込みを解除してみてください。');
+ for(const {metric,body,tip} of maps){
+  body.replaceChildren();tip.textContent='マスにカーソルを合わせると値と試行数を表示します。';
+  for(const c of cols){
+   const panel=el(body,'div');el(panel,'b',c.title);const sc=el(panel,'div');sc.className='scroller';
+   const t=el(sc,'table');t.className='map';const head=el(t,'tr');el(head,'th','ms');
+   for(const i of lanes)el(head,'th',i===0?'中':Math.abs(i)<100?Math.abs(i):Math.abs(i)===9975?'端':'+'+String((Math.abs(i)-10000)/1000).replace(/^0/,''));
+   for(const e of times){
+    const row=el(t,'tr');el(row,'th',e);
+    for(const i of lanes){
+     const val=c.values[[i,e]],x=val?.[metric],td=el(row,'td');
+     if(x==null){td.style.background='#e6ebef';continue}
+     const z=Math.min(1,Math.abs(x)/(metric==='dq'?.15:metric==='tbFair'?2:1));
+     td.style.background='hsl('+(x<0?20:177)+' 65% '+(95-67*z)+'%)';
+     const msg=c.title+'　'+lane(i)+'　'+e+' ms　'+metrics[metric]+' = '+f(x)+'　試行 '+val.N+'／Q '+val.nQ+'／フェア '+val.fair;
+     td.title=msg;td.onmouseenter=()=>tip.textContent=msg;
+     if(get('i')==i&&get('e')==e&&get('i')&&get('e')){td.className='on';tip.textContent=msg}
+     td.onclick=()=>{$('i').value=i;$('e').value=e;render();$('lab').scrollIntoView()};
+    }
+   }
+  }
+ }
+}
+function reset(){for(const k in settings)$(k).value=({variant:'live',i:-9975,e:-30,M:5,P:5})[k]??'';render()}
+$('reset').onclick=reset;reset();
+</script></html>

@@ -9207,12 +9207,42 @@ function plateMarginAtContact(hit) {
   return (Math.max(Math.min(...offsets), -Math.max(...offsets)) - ball.radius) / (2 * ball.radius);
 }
 
-function contactZoneRelief(t, s, z, edge, rescue) {
-  const smooth = (a, b, x) => {
-    const u = clamp((x - a) / (b - a), 0, 1);
-    return u * u * (3 - 2 * u);
-  };
-  const mastery = smooth(.915, .995, t) * smooth(.88, 1, s);
+// 4-D.3: only the time gate of yellow-zone relief changes. Tq = Tb (α = 0).
+const courseTimingTuning = Object.freeze({
+  baseMs: 12, maxMs: 25, beta: .40, outsideBalls: .20, fadeMs: 30, stopMs: 50,
+  // Plate coordinates at 0/25/50/75% of the half-width and the strike edge.
+  distances: [0, 11.939311728, 23.878623456, 35.817935184, 52.339313388],
+  weights: [0, 3, 8, 13, 18]
+});
+
+function reliefSmooth(a, b, x) {
+  const u = clamp((x - a) / (b - a), 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+function getCourseTimingAdjustment(x, e, tb, edge) {
+  const {baseMs, maxMs, beta, outsideBalls, fadeMs, stopMs, distances, weights} = courseTimingTuning;
+  const dx = (x - field.plateX) * (activeBatterSide === "R" ? 1 : -1);
+  const d = Math.abs(dx), ms = Math.abs(e);
+  let f = 0;
+  if (dx * e > 0) {
+    let j = 1;
+    while (j < distances.length - 1 && d > distances[j]) j++;
+    const u = reliefSmooth(distances[j - 1], distances[j], d);
+    f = (weights[j - 1] + (weights[j] - weights[j - 1]) * u) / weights[weights.length - 1];
+  }
+  const w = baseMs + f * (maxMs - baseMs);
+  const tc = 1 / (1 + (Math.max(0, ms - w) / 52) ** 2);
+  const outside = 1 - reliefSmooth(0, outsideBalls, edge);
+  const late = 1 - reliefSmooth(fadeMs, stopMs, ms);
+  const gb = reliefSmooth(.915, .995, tb);
+  const gz = gb + beta * (outside * late) * (reliefSmooth(.915, .995, tc) - gb);
+  return {dx, w, f, tc, tq: tb, gb, gz, outside, late};
+}
+
+function contactZoneRelief(t, s, z, edge, rescue, gz) {
+  const smooth = reliefSmooth;
+  const mastery = (gz ?? smooth(.915, .995, t)) * smooth(.88, 1, s);
   const fade = smooth(-1.55, -.62, edge) * (1 - smooth(-.05, .60, edge)) * (1 - smooth(.71, .90, z));
   return (1 - z) * mastery * fade * (1 - smooth(.55, 1, rescue)) * .78;
 }
@@ -9262,7 +9292,10 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "
   // Keep the physical zone score for feedback, fouls and the depth/lift gate.
   if (swingTiming && isContact && mode !== "zoneTiming") {
     swingTiming.edge = plateMarginAtContact(bestHit);
-    swingTiming.relief = contactZoneRelief(timingScore, sweetSpotScore, zoneScore, swingTiming.edge, contactRescueUse);
+    if (mode === "stage4" && getCurrentSwingType() === "strong") {
+      swingTiming.course = getCourseTimingAdjustment(bestHit.x, timeDiff, timingScore, swingTiming.edge);
+    }
+    swingTiming.relief = contactZoneRelief(timingScore, sweetSpotScore, zoneScore, swingTiming.edge, contactRescueUse, swingTiming.course?.gz);
   }
   const scoringZone = zoneScore + (swingTiming?.relief ?? 0);
   const rawQuality = swingTiming
