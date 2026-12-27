@@ -481,6 +481,7 @@ duelMotion = (() => {
     ctx.save();
     ctx.translate(gripX, gripY);
     ctx.scale(1 / batting.scale, 1 / batting.scale);
+    window.battingAnalyzer?.sprite(f+1,angle,72-14*up+6*step);
     batShape(0, 0, angle, 72 - 14 * up + 6 * step);
     ctx.restore();
     draw(pose.top, dx, dy);
@@ -523,6 +524,7 @@ duelMotion = (() => {
       ctx.save();
       ctx.translate(hx, hy);
       ctx.scale(1 / s, 1 / s);
+      window.battingAnalyzer?.sprite(wrap>.13?6:lift>.84?5:4,angle,length);
       batShape(0, 0, angle, length, trail);
       ctx.restore();
     }

@@ -4678,6 +4678,7 @@ function updateMenuModeView(mode = selectedMenuMode) {
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
 function startGame(modeOverride = null) {
+  window.battingAnalyzer?.close();
   readMenu();
   if (modeOverride) gameMode = modeOverride;
   if (!isAnyPracticeMode() && (!isMenuTeamComplete("away") || !isMenuTeamComplete("home"))) {
@@ -4755,6 +4756,7 @@ function startGame(modeOverride = null) {
 }
 
 function showMenu() {
+  window.battingAnalyzer?.close();
   gameShow?.reset();
   matchEvents?.reset();
   clearMatchInput();
@@ -5402,7 +5404,12 @@ function startPitch(typeKey, options = {}) {
     targetX = field.plateX + (course.direction || -getPullSide()) * 24 * field.plateScale;
   }
   const targetY = getPitchVerticalTarget();
-  const speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(activePitcher) - getStaminaSpeedDrop(activePitcher)) * pitch.baseKmhFactor * randomBetween(0.9, 1.1)));
+  let speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(activePitcher) - getStaminaSpeedDrop(activePitcher)) * pitch.baseKmhFactor * randomBetween(0.9, 1.1)));
+  const analysisPitch = window.battingAnalyzer?.pitchInput(options);
+  if (analysisPitch) {
+    if (analysisPitch.speed) speedKmh = analysisPitch.speed;
+    if (analysisPitch.exact) targetX = intendedX;
+  }
   const framesToPlate = pitchTravelFrames(pitch, startY, speedKmh);
 
   resetSwing();
@@ -5439,6 +5446,7 @@ function startPitch(typeKey, options = {}) {
   duelMotion?.reset();
   matchEvents?.begin();
   pendingPitch = { releaseTime: now + pitchWindupDuration, typeKey, startX, startY, targetX, targetY, framesToPlate, speedKmh, controlMissType: controlMiss.type, staminaMistake, pitchAbilityMultiplier, courseDirection: course.direction || 0 };
+  window.battingAnalyzer?.begin(pendingPitch, intendedX);
   autoPitchTimer = Number.POSITIVE_INFINITY;
   if (isPlayerBatting() && isBuntButtonHeld()) startBuntStance(now);
   message = `${pitch.label}、モーション開始`;
@@ -5685,6 +5693,7 @@ function releasePendingPitch() {
   ball.crossedPlate = false;
   ball.touchedPlate = isBallTouchingHomePlate();
   ball.pitchStartTime = pendingPitch.releaseTime;
+  window.battingAnalyzer?.event("release");
   duelMotion?.release(pendingPitch);
   matchEvents?.release(pendingPitch.speedKmh);
   ball.plateTime = pendingPitch.releaseTime + pendingPitch.framesToPlate * (1000 / 60);
@@ -6356,6 +6365,7 @@ function startSwing(now = gameNow(), type = "strong") {
   swingState.madeContact = false;
   swingState.lastCheckProgress = 0;
   swingState.type = type === "weak" || type === "bunt" || type === "grounder" ? type : "strong";
+  window.battingAnalyzer?.event("swing", { time: now, type: swingState.type, duration: swingState.duration });
   if (swingState.type !== "bunt") {
     swingState.isBuntStance = false;
     swingState.buntAimX = 0;
@@ -8283,17 +8293,22 @@ function update(delta) {
   }
   releasePendingPitch();
   computerBendPitch();
+  const analysisBend = window.battingAnalyzer?.curveInput();
+  if (analysisBend) applyPitchBend(analysisBend,delta/(1000/60));
   if (ball.active) updateBall(delta);
   updateStealState(now);
   computerSwingBat();
   if (isPitching && ball.inPitch && !swingState.madeContact && isBallHittingBatter()) {
     if (swingState.didSwingThisPitch) {
+      window.battingAnalyzer?.body("swing");
       ball.crossedPlate = true;
       finishPitch("空振り", "strike", 0, gameNow() - ball.plateTime);
     } else if (isStrikePitchForHbp()) {
+      window.battingAnalyzer?.body("strike");
       ball.crossedPlate = true;
       finishPitch("ストライク", "strike", 0, gameNow() - ball.plateTime);
     } else {
+      window.battingAnalyzer?.body("hbp");
       finishPitch("デッドボール", "hbp");
     }
     return;
@@ -8480,6 +8495,7 @@ function updateBall(delta) {
   if (ball.inPitch) {
     if (prevY < field.plateY && ball.y >= field.plateY) {
       ball.plateCrossingX = prevX + (ball.x - prevX) * (field.plateY - prevY) / (ball.y - prevY);
+      window.battingAnalyzer?.event("plate", { x: ball.plateCrossingX, fraction: (field.plateY - prevY) / (ball.y - prevY) });
     }
     gameRecords?.sample(prevX, prevY);
     markPlateTouch(prevX, prevY, ball.x, ball.y);
@@ -8578,6 +8594,7 @@ function checkSwingContact() {
   const bestHit = findBestSwingContact();
   if (!bestHit) return;
   const contact = buildContactProfile(bestHit);
+  window.battingAnalyzer?.candidate(bestHit, contact);
   if (!contact.isContact) return;
 
   swingState.madeContact = true;
@@ -8951,6 +8968,7 @@ function findBestSwingContact() {
     const batContact = closestPointOnSegment(sampleX, sampleY, bat.x1, bat.y1, bat.x2, bat.y2);
     if (!bestHit || batContact.distance < bestHit.distanceToBat) {
       bestHit = { batContact, distanceToBat: batContact.distance, x: sampleX, y: sampleY, swingProgress: progress };
+      if (window.battingAnalyzer?.recording()) bestHit.analysis = { sampleRatio, samples, bat };
     }
   }
   swingState.lastCheckProgress = swingProgress;
@@ -9042,6 +9060,9 @@ function buildContactProfile(bestHit) {
   const goodContactEase = Math.max(0, rawQuality) * (goodContactEaseScale - 1) * (0.55 + hittableShape * 0.45);
   const quality = clamp(rawQuality + goodContactEase, 0, 1);
   const buntAim = isBuntStanceActive() ? getBuntAimForContact() : { x: 0, y: 0, magnitude: 0 };
+  if (window.battingAnalyzer?.recording()) window.battingAnalyzer.quality({ rawQuality, goodContactEase,
+    nearPlate, meetBonus, meetContactScale, baseContactRange, preExtensionContactRange, edgeStrikeReferenceRange,
+    zoneCenterBonus, zoneEdgePenalty, chasePenalty, stuffPenalty, edgePenalty, sweetSpotPenalty, lowMeetQualityDrag });
   return {
     isContact: nearPlate && distanceToBat <= contactRange,
     // 届く範囲は式が入り組んでいるので、判定に使った値をそのまま返す。
@@ -9234,7 +9255,9 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
           : zoneBand === "outside"
             ? 0.42
             : 0.24;
-  const quality = clamp(0.16 + rawQuality * zoneQualityScale + randomBetween(-0.09, 0.09), 0, 1);
+  const qualityRoll = randomBetween(-0.09, 0.09);
+  const quality = clamp(0.16 + rawQuality * zoneQualityScale + qualityRoll, 0, 1);
+  window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, qualityRoll, quality, roll, feedbackScore });
   const unifiedProfile = {
     ...profile,
     feedbackScore: quality,
@@ -10599,6 +10622,7 @@ function finishPitch(label, kind, power = 0, timeDiff = 0, hitDirection = null, 
     label = "空振り";
     kind = "strike";
   }
+  window.battingAnalyzer?.finish({ label, kind, power, timeDiff, direction: hitDirection, profile: battedProfile });
   gameRecords?.pitch(kind, label);
   matchEvents?.pitch(kind, label);
   cpuAI?.finish(kind, timeDiff, hitDirection);
@@ -11778,6 +11802,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   }
 
   const metricText = getBattedBallMetricText(battedBall);
+  window.battingAnalyzer?.flight(battedBall);
   const baseMessage = battedBall.fenceOver
     ? "大きな当たり、フェンス際へ"
     : battedBall.wallHit
@@ -11834,6 +11859,7 @@ function startFoulBallPlay(label, power, timeDiff, hitDirection = null, battedPr
   };
 
   const metricText = getBattedBallMetricText(battedBall);
+  window.battingAnalyzer?.flight(battedBall);
   const baseMessage = outcome.caught
     ? `${chosenFielder.role} ファールフライを追う`
     : `${chosenFielder.role} ファールボールを追う`;
@@ -18747,6 +18773,7 @@ function markPlateTouch(prevX, prevY, nextX, nextY) {
     const y = prevY + (nextY - prevY) * t;
     if (isBallTouchingHomePlate(x, y, ball.radius)) {
       ball.touchedPlate = true;
+      window.battingAnalyzer?.event("plateTouch", { x, y, fraction: t });
       return;
     }
   }
@@ -18805,14 +18832,16 @@ function getGoodContactZoneCenterMarkerRadius() {
 
 function getGoodContactZoneDistanceRate(x = ball.x, y = ball.y, radius = ball.radius) {
   const points = getGoodContactZonePoints();
-  const center = getPolygonCenter(points);
+  return zoneDistanceRateForPoints(x,y,radius,points,getPolygonCenter(points),getGoodContactZoneCenterMarkerRadius());
+}
+
+function zoneDistanceRateForPoints(x,y,radius,points,center,markerRadius) {
   const dx = x - center.x;
   const dy = y - center.y;
   const distance = Math.hypot(dx, dy);
   if (distance <= 0.0001) return 0;
   const boundaryDistance = getPolygonBoundaryDistanceFromCenter(points, center, dx / distance, dy / distance);
   const adjustedDistance = Math.max(0, distance - (isPointInPolygon(x, y, points) ? 0 : radius));
-  const markerRadius = getGoodContactZoneCenterMarkerRadius();
   const scoredDistance = Math.max(0, adjustedDistance - markerRadius);
   return Math.max(0, scoredDistance / Math.max(1, boundaryDistance - markerRadius) * 100);
 }
@@ -18882,18 +18911,23 @@ function getPitchProgress() {
 
 function getBatSegment(progress = getBatSwingProgress()) {
   if (isBuntStanceActive()) return getBuntBatSegment();
+  return trimBatJudgmentSegment(getRawBatSegment(progress));
+}
+
+function getRawBatSegment(progress) {
+  if (isBuntStanceActive()) return getRawBuntBatSegment();
   const side = activeBatterSide === "R" ? 1 : -1;
   const handleX = batter.x + side * 46;
   const handleY = batter.y - 2 - (36 * field.plateScale);
   const swingArc = getBatSwingArc(progress);
   const angle = activeBatterSide === "R" ? swingArc.angle : Math.PI - swingArc.angle;
   const length = 172 * batLengthMultiplier * getMeetBatLengthScale();
-  return trimBatJudgmentSegment({
+  return {
     x1: handleX,
     y1: handleY,
     x2: handleX + Math.cos(angle) * length,
     y2: handleY + Math.sin(angle) * length
-  });
+  };
 }
 
 function getBuntBatSegment() {
@@ -19029,7 +19063,13 @@ function draw() {
   drawGoodContactZone();
   drawPitcher();
   drawReliefCarEntrance();
-  drawBatter();
+  const analysisOpacity = window.battingAnalyzer?.opacity();
+  if (analysisOpacity != null && analysisOpacity < 1) {
+    ctx.save();
+    ctx.globalAlpha *= analysisOpacity;
+    drawBatter();
+    ctx.restore();
+  } else drawBatter();
   drawStealPlay();
   if (stealState.active) drawCloseBasePlay(stealState.runner, stealState.targetBase, stealState.throw,
     (gameNow() - stealState.startTime) / 1000, stealState.decision ? (stealState.decision.out ? "アウト" : "セーフ") : "");
@@ -25525,9 +25565,8 @@ function closestPointOnSegment(px, py, x1, y1, x2, y2) {
   return { distance: Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)), t };
 }
 
-function getSweetSpotScore(t) {
+function getSweetSpotScore(t, halfWidth = getSweetSpotHalfWidth("score") * 1.5) {
   const center = 0.68;
-  const halfWidth = getSweetSpotHalfWidth("score") * 1.5;
   const normalizedDistance = Math.abs(t - center) / Math.max(halfWidth, 0.0001);
   const contactFloor = 0.15;
   if (normalizedDistance <= 1) {
@@ -25773,6 +25812,11 @@ function pollResume() {
 function advanceGameFrame(time) {
   if (gameClock.suspended || time <= lastFrameTime) return;
   const elapsed = time - lastFrameTime;
+  if (window.battingAnalyzer?.frozen()) {
+    lastFrameTime = time;
+    gameClock.offset += elapsed;
+    return;
+  }
   if (gameShow?.active || matchReport?.active) {
     if (matchInProgress() && (elapsed > 600 || document.hidden)) return suspendMatch();
     lastFrameTime = time;
@@ -25800,6 +25844,12 @@ function advanceGameFrame(time) {
       // A freshly observed button must not be applied to earlier ticks.
       gameClock.pads = gameClock.remainder + 1e-7 < tickMs ? readGamepads() : gameClock.previousPads;
       update(tickMs);
+      window.battingAnalyzer?.tick();
+      if (window.battingAnalyzer?.frozen()) {
+        gameClock.offset += gameClock.remainder;
+        gameClock.remainder = 0;
+        break;
+      }
       if (gameClock.suspended) break;
       if (gameShow?.active || matchReport?.active) {
         gameClock.offset += gameClock.remainder;
@@ -25821,6 +25871,7 @@ function advanceGameFrame(time) {
 // Process historical ticks before mutating the input state. The browser
 // may deliver several key events between two animation callbacks.
 function beforeMatchInput(event) {
+  if (window.battingAnalyzer?.frozen()) return false;
   if (matchInProgress() && !gameClock.suspended && event.timeStamp > 0) {
     advanceGameFrame(Math.min(event.timeStamp, performance.now()));
   }
@@ -25828,6 +25879,7 @@ function beforeMatchInput(event) {
 }
 
 function gameLoop(time) {
+  if (window.battingAnalyzer?.worker) return;
   if (gameClock.suspended) pollResume();
   else advanceGameFrame(time);
   if (!gameClock.suspended) {
@@ -25835,6 +25887,7 @@ function gameLoop(time) {
     try {
       if (!gameShow?.active && !matchReport?.active) {
         draw();
+        window.battingAnalyzer?.render();
         gameShow?.live();
       }
     } finally { gameClock.sampled = null; }
@@ -25843,6 +25896,7 @@ function gameLoop(time) {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (window.battingAnalyzer?.key(event)) return;
   matchView?.input(false);
   if (gameClock.suspended && event.target?.closest?.("#stadiumOptions")) return;
   if (matchView && event.code==="Escape" && !event.repeat && matchInProgress() && !gameClock.suspended && !pauseMenuState.active) {

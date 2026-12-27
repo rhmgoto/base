@@ -1,0 +1,30 @@
+#battingAnalyzerToggle[hidden], #battingAnalyzerPanel[hidden], #battingAnalyzerPanel canvas[hidden] {display:none}
+#battingAnalyzerPanel {
+  grid-column:1/-1; min-width:0; padding:14px; color:#edf5ff; background:#101e3dfa;
+  border:1px solid #6ba9f2; border-radius:12px; box-shadow:0 8px 25px #030b2470;
+  font:13px/1.45 system-ui,sans-serif; text-align:left; max-height:78vh; overflow:auto;
+}
+main > #battingAnalyzerPanel {max-height:none}
+#battingAnalyzerPanel header {display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#battingAnalyzerPanel h2 {margin:0;font-size:22px;color:white}
+#battingAnalyzerPanel small {color:#8bc7ff;letter-spacing:.1em}
+#battingAnalyzerPanel details {margin:10px 0;border-top:1px solid #526d94;padding-top:6px}
+#battingAnalyzerPanel summary {cursor:pointer;font-weight:700;color:#d1eaff}
+#battingAnalyzerPanel fieldset {margin:6px 0;padding:5px;border:1px solid #426081}
+#battingAnalyzerPanel label {display:inline-flex;align-items:center;gap:4px;margin:2px;color:#edf5ff}
+#battingAnalyzerPanel button,#battingAnalyzerPanel select,#battingAnalyzerPanel input[type=number] {
+  font:inherit;color:#f4faff;background:#213d6b;border:1px solid #6e95c6;border-radius:5px;padding:4px 6px;min-width:0
+}
+#battingAnalyzerPanel button:hover {background:#32609b}
+#battingAnalyzerPanel header button,#battingAnalyzerPanel .ba-tools button {width:auto;flex:0 0 auto}
+#battingAnalyzerPanel header h2,#battingAnalyzerPanel header small {white-space:nowrap}
+#battingAnalyzerPanel :focus-visible {outline:2px solid #ffdc70;outline-offset:2px}
+#battingAnalyzerPanel input[type=number] {width:6em}
+.ba-tools,.ba-settings {display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.ba-status {margin:7px 0;background:#234579;color:#ffed9e;border-radius:5px;padding:7px;font-weight:700}
+.ba-metrics {display:grid;grid-template-columns:minmax(8em,1fr) minmax(0,1.5fr);font-variant-numeric:tabular-nums;margin:7px 0}
+.ba-metrics dt,.ba-metrics dd {padding:3px 2px;margin:0;border-bottom:1px solid #344864;overflow-wrap:anywhere}
+.ba-metrics dt {color:#9bd9ff}
+#battingAnalyzerPanel canvas {display:block;width:100%;height:auto;margin-top:6px;border:1px solid #5676a2;border-radius:6px}
+#battingAnalyzerPanel [data-ui=zoomCanvas] {touch-action:none;cursor:grab}
+
