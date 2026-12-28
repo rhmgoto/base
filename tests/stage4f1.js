@@ -63,6 +63,9 @@ function contacts({swing}){
   // Compare fielding changes with the same swing speed in both engines.
   // Only the isolated cd24d20 snapshot needs the new standard.
   if(swing!=null)battingProfiles.D.swing=swing;
+  // Only this historical pre-contact check predates the F.3 sweep.
+  // All path, fielding, timing and park checks below run the live rules.
+  else window.battingAnalyzer.legacyImpact=()=>true;
   const rows=[];
   for(const pitchType of ["fast","normal","slow","special"])for(const delay of [-195,-165,-150,-143,-135,-120,-105,-65]){
     const result=window.battingAnalyzer.runTrial({observe:true,exact:true,mode:"stage4",pitchType,speed:145,curve:0,meet:5,power:5,position:"initial",course:"x",targetX:640,batterId:"otani",pitcherId:"shohei",method:"strong",side:"R",delay,seed:946111,dt:5,trace:true});

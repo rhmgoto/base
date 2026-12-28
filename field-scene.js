@@ -293,11 +293,17 @@ fieldScene = (() => {
     if(recovery && recovery.originalRole===player.role) {
       const age=time-recovery.startTime;
       const missed=recovery.type==="drop" && Math.abs(recovery.start.x-m.x)>65;
+      if(recovery.type==="deflection" && age<.32){
+        m.side=Math.sign(recovery.start.x-m.x)||1;
+        m.target=local(m,projectedBall(recovery.start.x,recovery.start.y,recovery.initialHeight));
+        cue(m,play.hardImpact?.kind==="body"?"fumble":"drop",age);
+        return;
+      }
       if(age<.24 && recovery.type==="drop") {
         const h=recovery.initialHeight;
         m.target=local(m,projectedBall(recovery.start.x,recovery.start.y,h));
       }
-      if(age<(missed?.64:m.moving?.28:.7)) {
+      if(recovery.type!=="deflection" && age<(missed?.64:m.moving?.28:.7)) {
         m.side=Math.sign(recovery.start.x-m.x)||1;
         cue(m,missed?"missDive":recovery.type,age);
         return;

@@ -124,6 +124,32 @@ const FieldMotion = (() => {
     return m;
   }
 
+  function showHip(s,i) {
+    const v=vector(s.dir),sign=i?1:-1;
+    return pt(s.hip.x+sign*v.y*32,s.hip.y+30-sign*v.x*5);
+  }
+
+  // 演出の走り。進行方向と上下の平面で膝を前に曲げてから、画面に投影する。
+  // 接地中の足運びは塁間の歩数に同期。蹴り上げた靴は腰の下を通す。
+  function showStride(s,i,phase,sweep,f,depth) {
+    const sign=i?1:-1;
+    const swing=unit((phase-.375)/.625);
+    const lift=Math.sin(Math.PI*swing);
+    const step=phase<.375?sweep*(.5-phase/.375):sweep*(smooth(.08,.94,swing)-.5)-21*lift;
+    const y=-36-lift*(48+15*Math.cos(Math.PI*swing));
+    const forward=step-12;
+    const down=y-s.hip.y-30;
+    const length=Math.hypot(forward,down);
+    // 大股で脚が伸び切る瞬間にもわずかな屈曲を残し、腰の横揺れを両端で分ける。
+    const bend=Math.sqrt(Math.max(6**2,78**2-length**2/4))/length;
+    const hip=showHip(s,i);
+    const foot=pt(sign*depth*37+f*step,y+depth*step*.16-sign*f*5);
+    s.feet[i]=foot;
+    s.knees[i]=pt((hip.x+foot.x)/2+f*down*bend,
+      (hip.y+foot.y)/2-forward*bend+depth*down*bend*.16);
+    s.angles[i]=f*lift*(.44+.65*Math.cos(Math.PI*swing));
+  }
+
   // Joint coordinates are projected in the player's own forward/right axes.
   // A is the bare right arm, B is always the left arm, even in back views.
   function skeleton(m) {
@@ -174,8 +200,11 @@ const FieldMotion = (() => {
       const start=m.acceleration||0;
       const phase=m.stride%1;
       // In the sprint frames the ankle sits above the heel, behind the cleat's centre.
-      const sprinting=runner&&k==="sprint";
-      if(sprinting)s.cleatOffset=f*28;
+      const sprinting=(m.show||runner)&&k==="sprint";
+      if(sprinting){
+        s.showLegs=true;s.cleatOffset=f*24;
+        s.hip.y=-162;
+      }
       const bob=Math.sin(phase*tau*2);
       const len=(m.strideLength||(runner?126:114))/(m.worldHeight||sizes.field)*464;
       const sweep=len*.375;
@@ -188,16 +217,20 @@ const FieldMotion = (() => {
       for(let i=0;i<2;i++) {
         const sign=i===0?-1:1;
         const t=(phase+i*.5)%1;
-        const flight=unit((t-.375)/.625);
-        const heel=Math.sin(Math.PI*flight);
-        const knee=pulse(.44,.74,1,t);
-        const advance=t<.375 ? sweep*(.5-t/.375) : sweep*(smooth(0,.91,flight)-.5)-24*heel;
+        if(sprinting) {
+          showStride(s,i,t,sweep,f,depth);
+        } else {
+          const flight=unit((t-.375)/.625);
+          const heel=Math.sin(Math.PI*flight);
+          const knee=pulse(.44,.74,1,t);
+          const advance=t<.375 ? sweep*(.5-t/.375) : sweep*(smooth(0,.91,flight)-.5)-24*heel;
+          const x=sign*depth*59+advance*f;
+          const y=-36-(74+13*effort)*heel+depth*advance*.19;
+          s.feet[i]=between(s.feet[i],pt(x,y),weight);
+          s.knees[i]=between(s.knees[i],pt(sign*depth*49+f*(41+advance*.46+65*knee),s.hip.y+58-knee*81+depth*advance*.13),weight);
+          s.angles[i]=weight*f*(.97*heel*(1-flight)-.22*Math.cos(t*tau));
+        }
         const arm=-Math.cos(t*tau+.32)*(.52+effort*.47+start*.12);
-        const x=sign*depth*(sprinting?32:59)+advance*f;
-        const y=-36-(74+13*effort)*heel+depth*advance*.19;
-        s.feet[i]=between(s.feet[i],pt(x,y),weight);
-        s.knees[i]=between(s.knees[i],pt(sign*depth*(sprinting?37:49)+f*(41+advance*.46+65*knee),s.hip.y+58-knee*81+depth*advance*.13),weight);
-        s.angles[i]=weight*f*(.97*heel*(1-flight)-.22*Math.cos(t*tau));
         if(k!=="carry" || i===0) {
           // Keep the far fist above the belt on the backswing.
           const swing=sprinting?8+arm*32:arm*((runner?72:56)+depth*18);
@@ -298,14 +331,20 @@ const FieldMotion = (() => {
       const down=k==="bow", t=m.time, beat=t*7+m.seed;
       const power=m.cheer??1, hop=Math.max(0,Math.sin(beat*.79))**2*power;
       const lift=down?0:Math.max(0,Math.sin(beat*.94));
-      const rise=down?-24:hop*38;
-      s.hip.y-=rise;s.air=hop;s.shadow=1-hop*.32;
+      const rise=down?0:hop*38;
+      s.showLegs=true;s.cleatOffset=f*20;
+      s.hip.y=(down?-139:-164)+breath*3-rise;
+      s.air=rise;s.shadow=1-rise*.007;
       s.headTilt=down?.19*side:.077*Math.cos(beat);
       s.tilt=down?.29*side:.066*Math.sin(beat);s.open=k==="highFive";
       for(let j=0;j<2;j++) {
         const sign=j?1:-1, up=j?(k==="highFive"||m.seed%3!==1):m.seed%3!==2;
-        s.knees[j].y-=rise+hop*(j?21:4);
-        s.feet[j].y-=rise+hop*(j?17:0);
+        // 手前の足を少し後ろに引き、膝は股関節と爪先の間に置く。
+        const spread=down?75:k==="highFive"?73:80;
+        const liftFoot=rise*(j?1.25:1);
+        s.feet[j]=pt(sign*spread,-36-sign*f*8-liftFoot);
+        s.knees[j]=pt(sign*(spread*.73)+f*17,s.hip.y+64-sign*f*7-(liftFoot-rise)*.6);
+        s.angles[j]=0;
         if(down){s.hands[j]=pt(sign*105+side*31,-74+8*breath);continue}
         const high=up?power*(.77+.23*lift):.2;
         const reach=k==="highFive"?56:0;
@@ -479,15 +518,56 @@ const FieldMotion = (() => {
     cell(g,img,id*128,2176+201+end,128,suffix,-64,len,128,suffix);
     g.restore();
   }
+  // 大きく映る演出では、腰から膝までを一枚の布として描く。
+  // 関節を横断するパーツの縁を出さず、奥の脚にだけ陰を付ける。
+  function showLeg(g,img,s,i,near) {
+    const hip=showHip(s,i);
+    const knee=s.knees[i], foot=s.feet[i];
+    const shade=g.createLinearGradient(knee.x-42,knee.y-12,knee.x+40,knee.y+7);
+    shade.addColorStop(0,near?"#aaa9cb":"#8c8caf");
+    shade.addColorStop(.43,near?"#fffaff":"#e0e0f3");
+    shade.addColorStop(.78,near?"#f0eeff":"#c8c7e0");
+    shade.addColorStop(1,near?"#a29fc3":"#9290af");
+    const ink="#17162e";
+    g.save();
+    g.lineCap="round";g.lineJoin="round";
+    function stroke(a,b,width,color) {
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);
+      g.strokeStyle=color;g.lineWidth=width;g.stroke();
+    }
+    const calf=between(knee,foot,.62);
+    for(const outline of [true,false]){
+      const color=outline?ink:shade, extra=outline?9:0;
+      stroke(calf,foot,48+extra,outline?ink:"#292952");
+      stroke(knee,calf,59+extra,color);
+      stroke(hip,knee,70+extra,color);
+    }
+    const dir=Math.atan2(knee.y-hip.y,knee.x-hip.x);
+    piece(g,knee,dir-Math.PI/2,()=>{
+      g.fillStyle="#716b9e66";
+      g.beginPath();g.moveTo(-30,3);g.quadraticCurveTo(-13,21,19,16);
+      g.quadraticCurveTo(-7,28,-30,3);g.fill();
+      stroke(pt(-23,-14),pt(-22,-Math.max(16,Math.hypot(knee.x-hip.x,knee.y-hip.y)-5)),4,"#ffffffad");
+    });
+    g.restore();
+    cleat(g,img,s,i);
+  }
+
   function leg(g,img,s,i) {
     const hip=pt(s.hip.x+vector(s.dir).y*(i?37:-37),s.hip.y+18);
     const knee=s.knees[i],ankle=s.feet[i];
     segment(g,img,3,knee,ankle);
     segment(g,img,2,hip,knee);
+    cleat(g,img,s,i);
+  }
+  function cleat(g,img,s,i) {
+    const ankle=s.feet[i];
     // The left edge of the SE cell contains a sliver of the adjacent E cleat.
     const inset=s.dir===7?8:0;
-    piece(g,ankle,s.angles[i],()=>cell(g,img,s.dir*128+inset,2176,128-inset,128,
-      -64+inset+(s.cleatOffset||0),-64));
+    piece(g,ankle,s.angles[i],()=>{
+      if(s.showLegs && s.dir===0 && i===1)g.scale(-1,1);
+      cell(g,img,s.dir*128+inset,2176,128-inset,128,-64+inset+(s.cleatOffset||0),-64);
+    });
   }
   function arm(g,img,s,i,handOnly=false) {
     const hand=s.hands[i],joint=s.elbows[i]||elbow(s,i);
@@ -519,7 +599,7 @@ const FieldMotion = (() => {
     oval(g,x+5,y,160*r*s.shadow,30,"#1720331a");
     oval(g,x,y,137*r*s.shadow,22,"#1c112731");
     for(const foot of s.feet) {
-      if(foot.y>-55) oval(g,foot.x,foot.y+32,44,9,"#130c2636");
+      if(foot.y>-55) oval(g,foot.x+(s.cleatOffset||0),foot.y+32,44,9,"#130c2636");
     }
     if(s.dust>.02 && !m.dirt) {
       const v=vector(m.dir);
@@ -545,9 +625,28 @@ const FieldMotion = (() => {
   function drawRig(g,img,s) {
     const far=vector(s.dir).x<0?0:1,near=1-far;
     const front=[s.frontHand,s.frontGlove];
-    leg(g,img,s,far);leg(g,img,s,near);
-    arm(g,img,s,far);
-    piece(g,s.hip,s.tilt,()=>cell(g,img,512+s.bodyDir*192,2176+130,192,182,-96,-127));
+    if(s.showLegs) {
+      arm(g,img,s,far);
+      piece(g,s.hip,s.tilt,()=>{
+        g.fillStyle="#aaa9c6";g.strokeStyle="#17162e";g.lineWidth=4;
+        g.beginPath();g.moveTo(-55,-5);g.lineTo(-56,22);
+        g.quadraticCurveTo(0,60,56,22);g.lineTo(55,-5);g.closePath();g.fill();g.stroke();
+      });
+      showLeg(g,img,s,far,false);
+      showLeg(g,img,s,near,true);
+    } else {
+      leg(g,img,s,far);leg(g,img,s,near);
+      arm(g,img,s,far);
+    }
+    piece(g,s.hip,s.tilt,()=>{
+      if(s.showLegs) {
+        // アトラスの腰布はベルトの下端で切り、太ももに重なる横線をなくす。
+        const w=66*(1-.15*Math.abs(vector(s.bodyDir).x));
+        g.beginPath();g.moveTo(-96,-127);g.lineTo(96,-127);g.lineTo(96,2);g.lineTo(w,2);
+        g.quadraticCurveTo(0,18,-w,2);g.lineTo(-96,2);g.closePath();g.clip();
+      }
+      cell(g,img,512+s.bodyDir*192,2176+130,192,182,-96,-127);
+    });
     arm(g,img,s,near);
     const head=pt(s.hip.x+Math.sin(s.tilt)*88+s.headShift,s.hip.y-Math.cos(s.tilt)*76);
     piece(g,head,s.tilt+s.headTilt,()=>{

@@ -156,7 +156,7 @@ matchEvents = (() => {
     if(quality>=.68&&type!=="weak")return "hard";
     return "normal";
   }
-  function contact(c,best,direction){
+  function contact(c,best,direction,waitForFlight=false){
     if(!once("contact"))return;
     const id=classify(c,getCurrentSwingType(),best.batContact?.t);
     const opts={pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)};
@@ -167,7 +167,6 @@ matchEvents = (() => {
       opts.vol=(.68+.32*strength)*(1-.38*loss);
       opts.filter=15500*Math.exp(-3.4*jam-.6*loss);
     }
-    cue(id,opts);
     impact={x:best.x,y:best.y,at:gameNow(),id,direction};
     // 最初の数フレームに限り実際の打席を背景に残す。判定や守備入力は進める。
     if(typeof document!=="undefined"&&canvas.width&&gameShow){
@@ -176,6 +175,24 @@ matchEvents = (() => {
       savedFrame.width=canvas.width;savedFrame.height=canvas.height;
       savedFrame.getContext("2d").drawImage(canvas,0,0);
     }
+    // finishPitch builds the actual flight synchronously in this same tick.
+    // Choose a single bat sample after the speed and angle have been resolved.
+    if (!waitForFlight) {cue(id,opts);return;}
+    return h=>{
+      let sample=id;
+      if(h && !h.isFoulBall && !h.isBunt && h.battedProfile?.swingType==="strong"){
+        const speed=h.exitSpeedKmh, line=h.launchAngleDegrees>=8&&h.launchAngleDegrees<=22;
+        if(h.isGrounder && speed<101){
+          sample="jam";opts.filter=1400;opts.rate=.88;
+        }else if(speed>=157 && c.timingScore>=.90 && c.sweetSpotScore>=.90){
+          sample="perfect";opts.rate*=.92;
+        }else if(speed>=136){
+          sample="hard";opts.rate*=line?1.12:1.03;opts.filter=line?16800:11400;
+        }else if(id==="hard"||id==="perfect")sample="normal";
+      }
+      if(impact)impact.id=sample;
+      cue(sample,opts);
+    };
   }
   // Keep the historical scoring decision on its original event boundary.
   // It must never trigger a motion, a banner or a crowd sample.
@@ -260,7 +277,13 @@ matchEvents = (() => {
       const a=d.impact;
       cue(h.isFoulBall?"foul":a.power>.88?"bound":a.dirt?"dirt":"grass");
     }
-    if(d.livePath ? d.wallContactTime!=null : h.wallHit&&t>=h.ballTime)cue("fence");
+    if(d.livePath ? d.wallContactTime!=null : h.wallHit&&t>=h.ballTime)
+      cue("fence",h.wallHit&&h.exitSpeedKmh>=150?{vol:1.18,rate:.87}:{});
+    const shock=d.hardImpact?.kind;
+    if((shock==="glove"||shock==="body")&&once("deflection"))
+      play(shock==="body"?"dive":"pop",{vol:1.08,rate:shock==="body" ? .82:1.07});
+    if(h.exitSpeedKmh>=152 && h.launchAngleDegrees<=22 && t>.18 && !d.visualCatchShown && !d.unifiedCircleCatchComplete)
+      cue("gasp",{vol:.72,length:.84,fade:.23});
     if(d.impact&&t-d.impact.t>.14&&!d.visualCatchShown&&!d.throw?.active)cue("roll");
     if(d.visualCatchShown||d.unifiedCircleCatchComplete){
       if(d.outcome?.fieldingError)cue("error");else catchBall();

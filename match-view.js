@@ -12,6 +12,7 @@ matchView = (() => {
   const storage="simplest.match.display.v1";
   const config={
     feedback:["打撃チェック","シンプル","詳細","非表示"],
+    swingResponse:["手動の振り出し",...playerSwingAdvanceMs.map(ms=>ms ? ms+"ms短縮" : "従来通り")],
     names:["選手名","自動","全員","操作選手のみ","非表示"],
     guide:["操作ガイド","簡易","詳細","非表示"],
     camera:["カメラ","標準","安定重視","広角"],
@@ -21,7 +22,8 @@ matchView = (() => {
   let stored={};
   try{stored=JSON.parse(localStorage.getItem(storage))||{};}catch{}
   for(const [k,labels] of Object.entries(config)) {
-    prefs[k]=Number.isInteger(stored[k])&&stored[k]>=0&&stored[k]<labels.length-1?stored[k]:0;
+    const fallback=k==="swingResponse"?defaultSwingResponse:0;
+    prefs[k]=Number.isInteger(stored[k])&&stored[k]>=0&&stored[k]<labels.length-1?stored[k]:fallback;
   }
   let snapshot="",scoreAt=-Infinity,inningKey="",changeAt=-Infinity,batterKey="",newAt=0;
   let pitchAt=-Infinity, speed=0, pitch="", released=0, usePad=false;

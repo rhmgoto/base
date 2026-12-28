@@ -198,7 +198,7 @@ gameShow=(()=>{
   }
   const runStart=.18,stridesPerSecond=2.23;
   function player(team,x,y,height,dir,action,seed,t,cheer=1,runner=false,stride=t*stridesPerSecond+seed*.133){
-    FieldMotion.render(g,{team,x,y,height,worldHeight:height,dir,action,seed,time:t,cheer,runner,
+    FieldMotion.render(g,{team,x,y,height,worldHeight:height,dir,action,seed,time:t,cheer,runner,show:true,
       stride,speed:246,moving:action==="sprint",strideLength:height*(runner?1.16:.87),phase:0});
   }
   function title(str,y,size,t,width=1066){
@@ -538,7 +538,7 @@ gameShow=(()=>{
     if(!k&&!walk&&!e.runs&&e.level<3)return;
     const age=(gameNow()-cue.at)*.001;
     ctx.save();ctx.globalAlpha=unit((.89-age)*6);
-    const pose=(team,x,action,runner,dir=0)=>FieldMotion.render(ctx,{team,x,y:291,height:94,action,dir,runner,seed:3,
+    const pose=(team,x,action,runner,dir=0)=>FieldMotion.render(ctx,{team,x,y:291,height:94,action,dir,runner,seed:3,show:true,
       time:age,stride:age*2.1,worldHeight:94,speed:230,cheer:e.level>2?1:.71,moving:action==="sprint",phase:0});
     pose(other(e.team),475,k||cue.defense?"celebrate":"bow",false);
     pose(e.team,794+(walk?age*130:0),walk?"sprint":k||cue.defense?"bow":"celebrate",true,walk?6:1);
