@@ -5405,7 +5405,8 @@ function startPitch(typeKey, options = {}) {
   consumePitchStamina(activePitcher, pitch);
   const pitchAbilityMultiplier = pitch.abilityMultiplier ?? 1;
   const staminaFatigue = getStaminaFatigueScore(activePitcher);
-  const staminaMistake = isStaminaMistake(activePitcher);
+  const perfectControl = options.perfectControl === true;
+  const staminaMistake = !perfectControl && isStaminaMistake(activePitcher);
   const course = options.course || getHeldCourseAim();
   const effectiveControl = getStaminaAdjustedControl(activePitcher) * pitchAbilityMultiplier * pitcherAbilityTuning.globalMultiplier;
   const controlProfile = getPitchControlProfile(effectiveControl, staminaFatigue, {
@@ -5418,10 +5419,12 @@ function startPitch(typeKey, options = {}) {
   const intendedY = getPitchVerticalTarget();
   const baseSpread = options.targetSpread ?? sharedAim.targetSpread;
   const targetSpread = baseSpread * controlProfile.spread;
-  const controlMiss = staminaMistake
-    ? getStaminaMistakeTarget(intendedX, intendedY)
-    : getPitchControlMiss(controlProfile, intendedX, intendedY);
-  const lockTarget = options.lockTarget === true;
+  const controlMiss = perfectControl
+    ? { x: intendedX, y: intendedY, type: "none" }
+    : staminaMistake
+      ? getStaminaMistakeTarget(intendedX, intendedY)
+      : getPitchControlMiss(controlProfile, intendedX, intendedY);
+  const lockTarget = perfectControl || options.lockTarget === true;
   const fatigueDrift = lockTarget ? 0 : getStaminaFatigueDrift(activePitcher);
   let targetX = controlMiss.x + (lockTarget ? 0 : randomBetween(-targetSpread, targetSpread)) + fatigueDrift;
   if (options.avoidCenter && Math.abs(targetX - field.plateX) < 24 * field.plateScale) {
@@ -6130,17 +6133,14 @@ function choosePracticePitchPlan() {
     });
   }
   if (type === "B") {
-    const pitchType = Math.random() < 0.56 ? "fast" : "normal";
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const sharedAim = getSharedPitchCourseAim({ direction: side }, getPitchRadius(pitchType), pitchType, pitchTypes[pitchType]);
     return syncComputerPitchPlanLegacyFields({
-      type: pitchType,
-      course: { direction: side, offset: side * 42, intent: "plainEdge" },
-      targetX: sharedAim.targetX,
-      targetY: sharedAim.targetY,
-      targetSpread: sharedAim.targetSpread,
-      lockTarget: false,
-      avoidCenter: true,
+      type: "normal",
+      course: { direction: 0, offset: 0 },
+      pitcherX: field.centerX,
+      targetX: field.plateX,
+      targetY: field.plateY,
+      targetSpread: 0,
+      perfectControl: true,
       bendSegments: [],
       speedChangeSegments: []
     });
