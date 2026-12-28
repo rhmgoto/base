@@ -42,7 +42,8 @@ function verify(seeds) {
     assert.deepEqual(before.result,after.result);
     assert.deepEqual(before.contact,after.contact);
     for(const speed of [100,130,145,160]){
-      const hits=[-220,-160,-100].map(delay=>run({meet:10,speed,side,delay}).contact);
+      const ideal=-swingTimeAtProgress(.56);
+      const hits=[-60,0,60].map(offset=>run({meet:10,speed,side,delay:ideal+offset}).contact);
       assert(hits.every(m=>m?.swingTiming));
       const [early,good,late]=hits;
       assert(early.timeDiff < -35 && late.timeDiff > 35 && Math.abs(good.timeDiff)<12);

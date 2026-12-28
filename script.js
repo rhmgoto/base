@@ -427,7 +427,7 @@ const battingProfiles = Object.freeze({
   A:        { speed: .92, swing: 1, zone: "old" },
   B:        { speed: 1, swing: 1.15, zone: "old" },
   C:        { speed: 1, swing: 1, zone: "normal" },
-  D:        { speed: .95, swing: 1.10, zone: "normal" },
+  D:        { speed: .95, swing: 1.20, zone: "normal" },
   E:        { speed: .92, swing: 1.15, zone: "strong" },
   previous: { speed: 1 / battingEase.speed, swing: 1, zone: "old" }
 });

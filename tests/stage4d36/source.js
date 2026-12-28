@@ -13,8 +13,9 @@ module.exports=v=>{
      s=s.replace(re,()=>f.match(re)[0]);
    }
    const flag=ids=>ids.includes(v[1]);
-   s=E.replace(s,'D:        { speed: .95, swing: 1.10, zone: "normal" }',
-     'D:        { speed: '+(flag('267')?.95:1)+', swing: '+(flag('3468')?1.10:1)+', zone: "'+(flag('578')?'normal':'old')+'" }');
+   const [standard,swing]=s.match(/D: +\{ speed: \.95, swing: ([\d.]+), zone: "normal" \}/);
+   s=E.replace(s,standard,
+     'D:        { speed: '+(flag('267')?.95:1)+', swing: '+(flag('3468')?swing:1)+', zone: "'+(flag('578')?'normal':'old')+'" }');
    if(v==='T3')s=s.replace(/(function swingTimeAtProgress.*{)[^]*?\n}/,'$1 return p * duration / batJudgmentSpeedMultiplier / profile.swing; }')
      .replace(/(function swingProgressAtTime.*{)[^]*?\n}/,'$1 return ms * batJudgmentSpeedMultiplier * profile.swing / duration; }');
    return s;

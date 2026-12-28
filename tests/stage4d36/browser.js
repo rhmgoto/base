@@ -47,7 +47,7 @@ async function main(){
  const seq=await page.evaluate(()=>{
    fresh();startSwing(gameNow(),'strong');
    const frames=[];
-   for(const age of [0,40,80,112,128,143.18,157.5,176,214,275,360]){
+   for(const age of [0,40,80,112,128,131.25,143.18,157.5,176,214,275,360]){
      gameClock.sampled=swingState.startTime+age;draw();
      frames.push({age,p:getBatSwingProgress(),img:image36(330,field.plateY-190,530,300)});
    }
@@ -111,7 +111,7 @@ async function main(){
  log.stats=await page.evaluate(()=>Array.from(field36('easeDetail').rows,r=>Array.from(r.cells,c=>c.textContent)));
  console.log(log.stats[5]);
  assert(data.current.t>data.previous.t&&data.D.t>data.current.t&&data.E.t>data.D.t);
- assert.equal(data.D.profile.swing,1.1);
+ assert.equal(data.D.profile.swing,1.2);
  assert.deepEqual(log.stats.slice(1).map(r=>+r[1]),[1,1,1,1,4,1,1]);
  const repeat=await page.evaluate(()=>{
    const get=field36,panel=byId('battingAnalyzerPanel');
