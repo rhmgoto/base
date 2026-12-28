@@ -84,6 +84,72 @@ window.battingAnalyzer = (() => {
     } finally {shadow=null;}
   }
 
+  // 4-F.2。処理中の一球は常に正式版。比較側は接触情報のコピーと別の乱数列だけを使う。
+  function wantsRewardPair() {
+    return recording() && pitch && (trial ? !!pitch.test?.rewardPair : ui.rewardPanel?.open);
+  }
+
+  function rewardLine(result, unified) {
+    const profile=result.battedProfile;
+    return {unified, label:result.label, drive:!!profile?.driveArc, candidate:!!profile?.unifiedHomerCandidate};
+  }
+
+  function compareReward(contact,resolve) {
+    const key=trial ? pitch.test.rewardPair : ui.rewardMode.value;
+    const copyContact={...contact};
+    const fork=Math.random.fork?.();
+    try {
+      const pair=paired(()=>resolve(contact),()=>{
+        shadow={reward:key};
+        return resolve(copyContact);
+      },fork);
+      pitch.rewardPair={key,live:rewardLine(pair.result,pitch.unified),preview:rewardLine(pair.other,shadow.unified)};
+      alternate={result:pair.other,fork};
+      return pair.result;
+    } finally {shadow=null;}
+  }
+
+  function rewardFlight(f) {
+    return {...flightValues(f), fenceHeight:f.wallHit||f.fenceOver ? f.heightAtFence : null};
+  }
+
+  const rewardNames={before:"改修前",A:"A案",B:"B案",C:"C案",D:"D案"};
+  function drawRewardPair() {
+    const table=ui.rewardReport;
+    if (!table || !ui.rewardPanel.open) return;
+    const p=pitch?.rewardPair, c=pitch?.contact;
+    if(!p){
+      table.replaceChildren();
+      ui.rewardMessage.textContent="開いたまま標準判定の強振で打つと、同じ接触を比較できます。";
+      return;
+    }
+    const num=(x,n=3)=>Number.isFinite(x)?x.toFixed(n):"—";
+    const line=r=>{
+      const q=r.unified, f=r.flight;
+      return [num(c?.timingScore),num(c?.sweetSpotScore),num(c?.zoneScore),num(c?.barrelScore),
+        num(q?.before),num(q?.quality),num(q?.draw),num(q?.qualityRoll),num(q?.bonus),num(f?.exitSpeedKmh,0),
+        num(f?.launchAngleDegrees,0),num(f?.flightDistanceMeters,0),trajectoryLabel(f),r.label,r.drive?"有":"無",
+        r.candidate?"有":"無",num(f?.fenceHeight,1)];
+    };
+    const left=line(p.preview),right=line(p.live);
+    const labels=["タイミング","芯","ゾーン","深さ","補正前Q","補正後Q","元の乱数","乱数補正","品質加算",
+      "初速 km/h","角度 °","飛距離 m","弾道","打球分類","新弾道","本塁打候補","到達時の高さ*"];
+    const rows=[["同じ接触",rewardNames[p.key],"正式版"],...labels.map((k,i)=>[k,left[i],right[i]])];
+    const hash=JSON.stringify(rows);
+    if (table.dataset.last===hash && table.rows.length) return;
+    table.dataset.last=hash;
+    table.replaceChildren();
+    for (const [i,row] of rows.entries()){
+      const tr=table.insertRow();
+      for(const [j,value] of row.entries()){
+        const el=document.createElement(i&&j?"td":"th");
+        el.textContent=value;
+        tr.append(el);
+      }
+    }
+    ui.rewardMessage.textContent="比較側は弾道予測のみ。補正前Qは元の乱数込み。候補は従来経路の判定。*フェンス到達時の球の高さ（内部単位）。";
+  }
+
   function trajectoryLabel(flight) {
     return ({grounder:"ゴロ",liner:"ライナー",fly:"フライ"})[flight?.trajectory] ?? flight?.trajectory ?? "—";
   }
@@ -94,12 +160,17 @@ window.battingAnalyzer = (() => {
       maxHeightMeters,ballTime,liftGrade:battedProfile?.liftGrade};
   }
 
-  const pendingPair=()=>!!alternate && recording() && !!pitch?.comparison;
+  const pendingPair=()=>!!alternate && recording() && !!(pitch?.comparison||pitch?.rewardPair);
   function compareFlight(live) {
     const {result:r,fork}=alternate;
     alternate=null;
     const data=paired(live,()=> (r.kind==="foul"?createFoulBattedBall:buildBattedBall)(
       r.power,r.direction,r.label,r.battedProfile),fork);
+    if(pitch.rewardPair){
+      pitch.rewardPair.preview.flight=rewardFlight(data.other);
+      pitch.rewardPair.live.flight=rewardFlight(data.result);
+      return data.result;
+    }
     const pair=pitch.comparison;
     const arc=Boolean(pair.stage4b);
     (arc?pair.stage4:pair.stage3??pair.legacy).flight=flightValues(data.other);
@@ -558,6 +629,10 @@ window.battingAnalyzer = (() => {
       '<header><div><small>BATTING ANALYZER</small><h2>打撃解析</h2></div><button data-action="close">閉じる</button></header>'+
       '<div class="ba-tools"><label>表示 <select data-ui="preset">'+setOptions(presets.map(p=>p[0]),presets.map((_,i)=>i))+'</select></label>'+
       '<label>配置 <select data-ui="dock"><option value="side">サイドバー</option><option value="below">画面下</option></select></label></div>'+
+      '<details data-ui="rewardPanel"><summary>好ミートの打球比較　4-F.2</summary>'+
+      '<div class="ba-tools"><label>次の比較 <select data-ui="rewardMode">'+setOptions(Object.values(rewardNames),Object.keys(rewardNames))+'</select></label><b>対 正式版</b></div>'+
+      '<div class="ba-scroll"><table class="ba-comparison" data-ui="rewardReport"></table></div>'+
+      '<p data-ui="rewardMessage"></p></details>'+
       '<details data-ui="ease"><summary>打ち比べ　4-D.3.6</summary>'+
       '<div class="ba-tools"><label>次球 <select data-ui="easeMode">'+setOptions(Object.values(easeNames),Object.keys(easeNames))+'</select></label>'+
       '<select aria-label="比較用コース" data-ui="easeCourse">'+setOptions(Object.values(easeCourses),Object.keys(easeCourses))+'</select></div>'+
@@ -572,7 +647,7 @@ window.battingAnalyzer = (() => {
       '<div class="ba-tools">'+number("meet","ミート",0,0,40,.1)+'<span>0＝選手値 ・ 判定は次の投球から</span></div>'+
       '<div class="ba-range" data-ui="bar"><i></i><b></b><i></i><em hidden></em></div><div class="ba-legend" data-ui="legend"></div>'+
       '<div class="ba-note">白破線＝仮想バット　水色＝判定線　赤＝旧芯<br>白十字＝球　黄＝新評価点　中空＝投影前後の差</div></div>'+
-      '<details><summary>表示項目と自動停止</summary><fieldset><legend>重ね表示</legend>'+
+      '<details data-ui="overlayOptions"><summary>表示項目と自動停止</summary><fieldset><legend>重ね表示</legend>'+
       Object.entries(layers).map(([k,v])=>'<label><input type="checkbox" data-layer="'+k+'">'+v+'</label>').join("")+
       '</fieldset><fieldset><legend>自動停止</legend>'+
       Object.entries(stops).map(([k,v])=>'<label><input type="checkbox" data-stop="'+k+'">'+v+'</label>').join("")+
@@ -626,7 +701,7 @@ window.battingAnalyzer = (() => {
       if(key==="easeMode")drawComparisons();
       if(key==="preset"){
         shown.clear(); presets[Number(ui.preset.value)][1].forEach(k=>shown.add(k)); syncChecks();
-        if (ui.preset.value==="6") ui.panel.querySelectorAll("details")[2].open=true;
+        if (ui.preset.value==="6") ui.overlayOptions.open=true;
       }
       if(key==="dock") {
         const target=ui.dock.value==="below"?document.querySelector("main"):ui.open.parentElement;
@@ -1144,6 +1219,7 @@ window.battingAnalyzer = (() => {
     if(ui.open.hidden===available)ui.open.hidden=!available;
     if(!available&&enabled){close();return;}
     if(!recording())return;
+    drawRewardPair();
     if(speed && cursor>=0) {
       const now=performance.now(), interval=tickMs/speed;
       const elapsed=Math.floor((now-playedAt)/interval);
@@ -1617,6 +1693,7 @@ window.battingAnalyzer = (() => {
   mount();
   return {worker,recording,frozen,close,key,begin,event,finish,flight,candidate,body,tick,render,sprite,opacity,
     pitchInput,curveInput,runTrial,matrix,summarize,stats,mode,compare,pendingPair,compareFlight,
+    wantsRewardPair,compareReward,rewardPreview:()=>shadow?.reward,
     // Observe the live branch only. The comparison fork must never replace it.
     lift(transfer,grade){
       if (!shadow && recording() && pitch && !pitch.result) pitch.display={transfer,liftGrade:grade};
