@@ -8,6 +8,7 @@ const trials=[
   ["infield",190056],["outfield",79190],["fly",269246],["running",1465015],
   ["reach",1813451],["jump",2153968],["dive",3159681],["back",451383],
   ["scoop",55433],["liner",285084],["stretch",261327],["ground",166299],["throw",2573675],
+  ["pursuit",436645],["latePickup",753405],["lateThrow",1022651],["drop",682134],
   ["cutBefore",2153968],["cutAfter",2153968]
 ];
 function replay([name,seed]) {
@@ -19,7 +20,7 @@ function replay([name,seed]) {
   film.width=7*182;film.height=198;
   g.fillStyle="#0c2442";g.fillRect(0,0,film.width,film.height);
   const render=FieldMotion.render,history=[],views=new Set();
-  let actors=[],at,announcement,role,contact,pose,delta,paused=false;
+  let chased=false,actors=[],at,announcement,role,contact,pose,delta,paused=false;
   const runners=new Map(),errors=[],samples=[];
   // Measure the actual icon in field coordinates, including any canvas
   // translation added by the ball layer. Keep the camera transform out.
@@ -72,7 +73,23 @@ function replay([name,seed]) {
     }
     finally{isInfieldOverviewActive=overview}
     const cam=matchView.frame;
-    if(at && i-at<=1){
+    // Compare consecutive world positions, independent of the camera pan.
+    // Include the torso: a glove reaching for a distant predicted catch can
+    // drag the whole upper body away even when both feet still look steady.
+    for(const m of actors){
+      if(!["L","C","R"].includes(m.role))continue;
+      const prev=history.at(-1)?.actors.find(a=>a.key===m.key);
+      if(prev && m.height===prev.height){
+        if(Math.hypot(m.x-prev.x,m.y-prev.y)>m.height*.18)errors.push("fielder jumped at "+i);
+        if(Math.abs(m.pose.center-prev.pose.center)>m.height*.6)errors.push("torso jumped at "+i);
+      }
+      if(!d.unifiedCircleCatchComplete&&d.outfieldPursuit?.role===m.role){
+        chased=true;
+        if(fieldScene.attached()||d.visualCatchShown||FieldMotion.throws.includes(m.action))
+          errors.push("possession while pursuing at "+i);
+      }
+    }
+    if(at && contact!=="drop" && i-at<=1){
       const hand=fieldScene.attached(),glove=fieldScene.contact();
       if(!hand||!glove||Math.hypot(hand.x-glove.x,hand.y-glove.y)>.001)errors.push("lost ball after contact");
     }
@@ -82,6 +99,10 @@ function replay([name,seed]) {
     entry.image.width=canvas.width;entry.image.height=canvas.height;
     entry.image.getContext("2d").drawImage(canvas,0,0);
     history.push(entry);if(history.length>12)history.shift();
+    if(!at&&name==="drop"&&d.errorRecovery?.type==="drop"){
+      at=i;role=d.errorRecovery.originalRole;contact="drop";
+      if(!actors.some(a=>a.role===role&&a.action==="drop"))errors.push("missing drop animation");
+    }
     if(!at&&d.catchVisual){
       at=i;role=d.catchVisual.fielderRole;
       const p=fieldScene.presentation(d);
@@ -131,6 +152,7 @@ function replay([name,seed]) {
   FieldMotion.render=render;
   drawDefenseBall=drawLayer;
   if(!at)errors.push("no catch");
+  if(["pursuit","latePickup"].includes(name)&&!chased)errors.push("no outfield pursuit");
   if(name.startsWith("cut")&&(at!==18||views.size!==2))errors.push("missed camera cut");
   return {name,contact,role,views:[...views],delta,announcement,paused,errors,samples,frame:picture,strip:film.toDataURL().split(",")[1]};
 }
@@ -176,6 +198,7 @@ async function verify(browser){
       fs.writeFileSync(path.join(out,t[0]+"-strip.png"),Buffer.from(strip,"base64"));
     }
     assert.deepEqual(errors,[]);
+    assert(seen.delete('drop'));
     assert.equal(seen.size,11);
     await page.evaluate(()=>{audioSettings.soundEffects=true;StadiumAudio.unlock();StadiumAudio.pause(false)});
     await page.waitForFunction(()=>StadiumAudio.context?.state==="running" && StadiumAudio.buffers.cheer?.length,

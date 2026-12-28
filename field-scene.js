@@ -13,20 +13,21 @@ fieldScene = (() => {
   const clock=()=>pauseMenuState.active?pauseMenuState.startedAt:gameNow();
   const track=F.tracker();
   let owner,view;
-  const facing=new Map(), gaze=new Map();
+  const facing=new Map(), gaze=new Map(), catchSteps=new Map();
   function begin(play,camera) {
     const now=clock(),time=(now-play.startTime)/1000;
     if(owner!==play || time<view.time) {
-      track.reset();facing.clear();gaze.clear();owner=play;
+      track.reset();facing.clear();gaze.clear();catchSteps.clear();owner=play;
     }
     const steal=play===stealState;
     const overview=isInfieldOverviewActive();
     // Infinity is the uncommitted manual-throw sentinel, never a known target.
-    const toss=Number.isFinite(play.throw?.startTime) && !play.throw.manualWait ? play.throw : null;
+    const chasing=!steal && awaitingFieldingContact(play);
+    const toss=!chasing && Number.isFinite(play.throw?.startTime) && !play.throw.manualWait ? play.throw : null;
     const height=overview?F.sizes.infield:F.sizes.field;
     const scale=camera.scale||1;
     view={time,now,camera,scale,overview,height,steal,toss,players:[],labels:[],
-      secured:steal || hasFielderSecuredBall(time),surface:getCurrentStadium().surface,
+      secured:steal || (!chasing && hasFielderSecuredBall(time)),surface:getCurrentStadium().surface,
       from:null,to:null,held:null,contact:null,release:null};
     if(matchView)view.labels.push({x:12,y:12,w:316,h:171});
     if(toss) {
@@ -299,7 +300,7 @@ fieldScene = (() => {
     if(caught && (!toss || !view.released)) {
       const visual=play.catchVisual,point=visual?.point||play.target;
       const age=time-(visual?.startTime??play.outcome.fieldingTime);
-      const p=presentation(play);
+      const p=presentation(play) || (visual && hit.isFoulBall ? assess(play,visual,player) : null);
       const action=p?.action||"groundCatch";
       const full=action==="diveCatch"?.54:action==="linerCatch"?.24:.38;
       const gap=toss?toss.startTime-(visual?.startTime??play.outcome.fieldingTime):Infinity;
@@ -405,6 +406,32 @@ fieldScene = (() => {
     view.relay=m;
     if(time>=r.at && time<r.release)view.held=m;
   }
+  // Only the final step toward the glove is a drawing offset. A changed
+  // prediction, dropped ball or late throw must not reset it in one frame.
+  // Follow the true running position without filtering the run itself.
+  function settleCatchStep(m,x,y) {
+    const prev=catchSteps.get(m.role);
+    let dx=m.x-x,dy=m.y-y;
+    // A camera cut projects the same ball at a different height.
+    if(prev && prev.height===m.height) {
+      const distance=Math.hypot(dx-prev.x,dy-prev.y);
+      const returning=Math.hypot(dx,dy)<Math.hypot(prev.x,prev.y);
+      const limit=(view.time-prev.time)*m.height*(returning?3:6);
+      if(distance>limit) {
+        const fraction=limit/distance;
+        dx=prev.x+(dx-prev.x)*fraction;
+        dy=prev.y+(dy-prev.y)*fraction;
+        // Keep the glove on the original flight path at contact.
+        if(m.target && (view.contact===m || m.action==="drop")) {
+          const weight=1-smooth(0,.13,m.age);
+          m.target.x+=(m.x-x-dx)*464/m.height*weight;
+          m.target.y+=(m.y-y-dy)*464/m.height*weight;
+        }
+        m.x=x+dx;m.y=y+dy;
+      }
+    }
+    catchSteps.set(m.role,{x:dx,y:dy,time:view.time,height:m.height});
+  }
   function fielder(x,y,role,name,chosen,player) {
     const m=actor("defense:"+role,pt(x,y),toward({x,y},home));
     Object.assign(m,{role,name,chosen});
@@ -421,6 +448,7 @@ fieldScene = (() => {
       }
     }
     fieldBall(m,player);
+    settleCatchStep(m,x,y);
     if(toss?.relay?.role===role)relayAction(m,toss.relay);
     if(view.coverRole===role)coverAction(m,view.coverBase);
     if(chosen && (view.sourceAtCatch || defenseState.stealRundown && view.toss && length(m,view.toss.from)<5))send(m);

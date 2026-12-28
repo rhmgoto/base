@@ -13517,6 +13517,15 @@ function canManualDefenseThrow(targetBase) {
   return !isManualThrowInFlight(elapsedSeconds);
 }
 
+// A planned fielding time can elapse while the ball is still rolling.
+// Only show possession once the live catch has actually happened.
+function awaitingFieldingContact(play) {
+  const hit = play.battedBall;
+  return !!hit && !hit.wallHit && !hit.fenceOver && !hit.groundRuleDouble
+    && !play.unifiedCircleCatchComplete && !play.pickoff && !play.rundown
+    && !play.heldBallBase && !play.throw?.active;
+}
+
 function hasFielderSecuredBall(elapsedSeconds) {
   if (defenseState.rundown) return true;
   const outcome = defenseState.outcome;
@@ -16558,7 +16567,7 @@ function updateDefensePlay(now) {
   }
   ball.spin += 0.22;
   showImmediateCatchOutCall(elapsedSeconds);
-  if (!defenseState.visualCatchShown && hasFielderSecuredBall(elapsedSeconds)) {
+  if (!defenseState.visualCatchShown && !awaitingFieldingContact(defenseState) && hasFielderSecuredBall(elapsedSeconds)) {
     defenseState.visualCatchShown = true;
     addDefenseVisualEvent("捕球！", defenseState.target, "#aee7ff", 650);
   }
@@ -23525,7 +23534,7 @@ function drawInfieldPlayIndicators(camera, elapsed) {
     roundRect(r.x, r.y, width, 24, 5); ctx.fill();
     ctx.fillStyle = color; ctx.fillText(label, r.x + width / 2, r.y + 17);
   };
-  if (hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed)) {
+  if (!awaitingFieldingContact(defenseState) && hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed)) {
     const holder = defenseState.rundown || (defenseState.heldBallBase
       ? getDefenseBasePointByName(defenseState.heldBallBase)
       : defenseState.chosenFielder && getDefenseFielderDrawPosition(defenseState.chosenFielder));
@@ -24844,7 +24853,7 @@ function drawDefenseBall() {
     const scale = matchView?.frame?.scale ?? getInfieldOverviewCamera().scale;
     if (drawDefenseCatchBallTransition(elapsed, 6 / scale, 0.35)) return;
     const point = getDefenseBallPoint(0, 0, elapsed);
-    const held = hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed);
+    const held = !awaitingFieldingContact(defenseState) && hasFielderSecuredBall(elapsed) && !isManualThrowInFlight(elapsed);
     const throwing = defenseState.throw && elapsed >= defenseState.throw.startTime;
     const height = getDefenseBallHeightAtPoint(0, elapsed);
     const visualHeight = throwing ? height * 0.35 : getInfieldBallDisplayHeight(height);
