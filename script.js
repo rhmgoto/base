@@ -1572,6 +1572,7 @@ let computerPitchPlan = null;
 
 let swingState = {
   isSwinging: false,
+  motionProfile: null,
   startTime: 0,
   duration: 450,
   followHoldDuration: 200,
@@ -5327,6 +5328,7 @@ function releaseInactivePitchControlLockouts() {
 }
 
 function resetSwing() {
+  swingState.motionProfile = null;
   swingState.isSwinging = false;
   swingState.startTime = 0;
   swingState.cooldownUntil = 0;
@@ -5430,6 +5432,7 @@ function startPitch(typeKey, options = {}) {
   const targetY = getPitchVerticalTarget();
   let speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(activePitcher) - getStaminaSpeedDrop(activePitcher)) * pitch.baseKmhFactor * randomBetween(0.9, 1.1)));
   const analysisPitch = window.battingAnalyzer?.pitchInput(options);
+  ball.comparePractice = !!analysisPitch?.comparePractice;
   if (analysisPitch) {
     if (analysisPitch.speed) speedKmh = analysisPitch.speed;
     if (analysisPitch.exact) targetX = intendedX;
@@ -6375,14 +6378,27 @@ function swingBat(type = "strong") {
   const now = gameNow();
   if (isInputLocked(now)) return;
   if (gamePhase !== "playing" || !isPlayerBatting()) return;
-  startSwing(now, type);
+  startSwing(now, type, playerSwingProfile(type));
 }
 
-function startSwing(now = gameNow(), type = "strong") {
+// 手動入力の振り出しだけを短縮。押した時刻はそのままに、描画・接触・評価で同じ曲線を使う。
+// CPUとF8の方式比較は各方式の基準速度を保つ。
+const playerSwingAdvanceMs = [0, 10, 20, 30];
+const defaultSwingResponse = 2;
+function playerSwingProfile(type) {
+  if (type === "bunt" || ball.comparePractice || activeBatting !== battingProfiles.D) return null;
+  const ms = playerSwingAdvanceMs[matchView?.prefs?.swingResponse ?? defaultSwingResponse];
+  if (!ms) return null;
+  const base = swingTimeAtProgress(.56, swingState.duration, activeBatting);
+  return { ...activeBatting, swing: activeBatting.swing * base / (base - ms) };
+}
+
+function startSwing(now = gameNow(), type = "strong", motionProfile = null) {
   if (pauseMenuState.active) return;
   if (ball.crossedPlate && (isPitching || ball.inPitch || ball.active)) return;
   if (swingState.didSwingThisPitch && (isPitching || pendingPitch || ball.inPitch)) return;
   if (now < swingState.cooldownUntil || swingState.isSwinging) return;
+  swingState.motionProfile = motionProfile;
   swingState.isSwinging = true;
   swingState.startTime = now;
   swingState.firstReachMs = null;
@@ -6427,6 +6443,7 @@ function startBuntStance(now = gameNow()) {
     swingState.buntAimY = aim.y;
     return;
   }
+  swingState.motionProfile = null;
   swingState.isSwinging = true;
   swingState.startTime = now;
   swingState.cooldownUntil = 0;
@@ -8634,13 +8651,17 @@ function getPitchCrossingTime() {
 // SW-B: remove time smoothly during the load, with unchanged speed from .42 onward.
 // The positive root below inverts the same quadratic without cancellation near zero.
 const swingRampEnd = .42;
-function swingTimeAtProgress(p, duration = swingState.duration, profile = activeBatting) {
+function currentSwingProfile() {
+  return swingState.isSwinging && swingState.motionProfile ? swingState.motionProfile : activeBatting;
+}
+
+function swingTimeAtProgress(p, duration = swingState.duration, profile = currentSwingProfile()) {
   const x = Math.min(1, Math.max(0, p) / swingRampEnd);
   const advance = .56 * (1 - 1 / profile.swing);
   return duration / batJudgmentSpeedMultiplier * (p - advance * x * (2 - x));
 }
 
-function swingProgressAtTime(ms, duration = swingState.duration, profile = activeBatting) {
+function swingProgressAtTime(ms, duration = swingState.duration, profile = currentSwingProfile()) {
   const t = Math.max(0, ms) / (duration / batJudgmentSpeedMultiplier);
   const advance = .56 * (1 - 1 / profile.swing);
   if (t >= swingRampEnd - advance) return t + advance;

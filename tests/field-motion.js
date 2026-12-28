@@ -46,7 +46,7 @@ async function checks() {
   assert.equal(sample("SS",.7,53).action,"ready");
   t.reset();assert.equal(sample("SS",0,400).distance,0);
   let depth=0,draws=0,glove=false;
-  const g=new Proxy({save(){depth++;},restore(){depth--;},
+  const g=new Proxy({save(){depth++;},restore(){depth--;},createLinearGradient(){return {addColorStop(){}}},
     drawImage(img,...n) {
       draws++;assert(n.every(Number.isFinite));
       if(n[1]===2176*.625 && n[2]===160*.625)glove=true;
@@ -63,6 +63,37 @@ async function checks() {
       assert.equal(F.skeleton(F.cue(m,name,.7)).air,0);
     }
     const forward=F.vector(dir);
+    // Broadcast poses: separate planted legs and keep each knee below its hip.
+    if([0,1,7].includes(dir))for(const action of ["celebrate","highFive","bow"]) {
+      for(let j=0;j<32;j++) {
+        const m={...basic,action,show:true,time:j/24,cheer:1};
+        const s=F.skeleton(m);
+        for(const i of [0,1]) {
+          const side=i?1:-1;
+          assert(s.feet[i].x*side>60 && s.knees[i].x*side>25);
+          assert(s.knees[i].y>s.hip.y+44 && s.feet[i].y>s.knees[i].y+25);
+          if(action==="bow")assert(s.feet[i].y>=-43);
+        }
+        F.render(g,m);
+        assert.equal(depth,0);
+      }
+    }
+    // Around the bases, the lifted knee drives forward while the heel clears the waist.
+    if(Math.abs(forward.x)>.5)for(const runner of [false,true]) {
+      for(let j=0;j<64;j++) {
+        const m={...basic,action:"sprint",show:true,runner,stride:j/64,moving:true,
+          speed:246,worldHeight:119,strideLength:119*(runner?1.16:.87)};
+        const s=F.skeleton(m);
+        assert(s.cleatOffset*forward.x>0);
+        for(const i of [0,1]) {
+          const hipX=s.hip.x+(i?32:-32)*forward.y;
+          assert((s.knees[i].x-(hipX+s.feet[i].x)/2)*forward.x>0);
+          assert(s.feet[i].y>s.hip.y+55);
+        }
+        F.render(g,m);
+        assert.equal(depth,0);
+      }
+    }
     for(const name of F.throws){
       const m=F.cue({...basic},name,0);
       const s=F.skeleton(m);
