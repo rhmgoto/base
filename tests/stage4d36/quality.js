@@ -5,14 +5,21 @@ function test(){
  const pts=getHomePlatePoints(),[a,b,c,d,e]=pts,w=b.x-a.x;
  assert.equal(pts.length,5);
  near(a.x,e.x);near(b.x,c.x);near(a.y,b.y);near(e.y,c.y);
- near(c.y-a.y,w/2);near(d.x,field.plateX);near(d.y-a.y,w);
- near(b.x+c.y-d.y,d.x);near(a.y,field.plateY-12*.9*field.plateScale);
+ const originalWidth=72*.9*field.plateScale,depth=originalWidth*.70;
+ near(field.strikeZoneWidth,72*.90);near(w,originalWidth*.90);
+ near((a.x+b.x)/2,field.plateX);near(d.x,field.plateX);
+ near(c.y-a.y,depth/2);near(d.y-a.y,depth);
+ near(a.y,field.plateY-12*.9*field.plateScale);
  for(const p of pts)assert(isBallTouchingHomePlate(p.x,p.y,.01));
  for(const sign of [-1,1]){
-   const x=field.plateX+sign*(w/2+9);
-   assert(isBallTouchingHomePlate(x-.01*sign,field.plateY,9));
-   assert(!isBallTouchingHomePlate(x+.01*sign,field.plateY,9));
+   for(const type of Object.keys(pitchTypes)){
+     const r=getPitchRadius(type),x=field.plateX+sign*(w/2+r);
+     assert(isBallTouchingHomePlate(x-.01*sign,field.plateY,r));
+     assert(!isBallTouchingHomePlate(x+.01*sign,field.plateY,r));
+     assert(!isBallTouchingHomePlate(field.plateX+sign*(originalWidth*.95/2+r-.01),field.plateY,r));
+   }
    near(getHomePlateEdgeXAtY(c.y,sign),field.plateX+sign*w/2);
+   near(getHomePlateEdgeXAtY((c.y+d.y)/2,sign),field.plateX+sign*w/4);
  }
  ball.y=d.y+ball.radius-.01;assert(!hasBallPassedHomePlate());ball.y+=.02;assert(hasBallPassedHomePlate());
  near(actualPitchSpeedBoost/pitchSpeedBase,.6498);

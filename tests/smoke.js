@@ -3319,8 +3319,8 @@ const pitcherStaminaState = JSON.parse(runInGame(
     currentPitchType = "fast";
     ball.pitchAbilityMultiplier = pitchTypes.fast.abilityMultiplier ?? 1;
     const fastStuff = getEffectivePitcherStuff({ ...pitcherInfo, stuff: 10 });
-    const slowSpeedRatio = pitchTypes.slow.speedFactor / pitchTypes.normal.speedFactor;
-    const fastSpeedRatio = pitchTypes.fast.speedFactor / pitchTypes.normal.speedFactor;
+    const slowSpeedRatio = pitchTypes.slow.speedFactor / pitchTypes.fast.speedFactor;
+    const normalSpeedRatio = pitchTypes.normal.speedFactor / pitchTypes.fast.speedFactor;
     const fastSpeedFactor = pitchTypes.fast.speedFactor;
     const specialSpeedFactor = pitchTypes.special.speedFactor;
     const specialBaseKmhFactor = pitchTypes.special.baseKmhFactor;
@@ -3390,7 +3390,7 @@ const pitcherStaminaState = JSON.parse(runInGame(
       fastStuff,
       stuffEffectScale: pitcherAbilityTuning.stuffEffectScale,
       slowSpeedRatio,
-      fastSpeedRatio,
+      normalSpeedRatio,
       fastSpeedFactor,
       specialSpeedFactor,
       specialBaseKmhFactor,
@@ -3444,8 +3444,8 @@ assert(Math.abs(pitcherStaminaState.specialPendingMultiplier - 1) < 0.001, "spec
 assert(Math.abs(pitcherStaminaState.specialStuffMultiplier - 2) < 0.001, "special pitches should double pitcher stuff internally");
 assert(pitcherStaminaState.specialStuff > 10 && Math.abs(pitcherStaminaState.specialStuff / pitcherStaminaState.fastStuff - 2) < 0.001, "special pitch stuff should be allowed to exceed ten internally");
 assert(Math.abs(pitcherStaminaState.stuffEffectScale - 1.4) < 0.001, "pitcher stuff penalties should be increased to 1.4x");
-assert(Math.abs(pitcherStaminaState.slowSpeedRatio - 0.7) < 0.000001, "slow pitches should be seventy percent of normal actual speed");
-assert(Math.abs(pitcherStaminaState.fastSpeedRatio - 1.4) < 0.000001, "fast pitches should be 1.4x normal actual speed");
+assert(Math.abs(pitcherStaminaState.slowSpeedRatio - 0.60) < 0.000001, "slow pitches should travel at 60% of fast pitch speed");
+assert(Math.abs(pitcherStaminaState.normalSpeedRatio - 0.85) < 0.000001, "normal pitches should travel at 85% of fast pitch speed");
 assert(Math.abs(pitcherStaminaState.fastSpeedFactor - 1.15) < 0.000001, "fast pitch actual speed should keep its current factor");
 assert(Math.abs(pitcherStaminaState.specialSpeedFactor - pitcherStaminaState.fastSpeedFactor * 1.1) < 0.001, "special pitches should be ten percent faster than fast pitches");
 assert(Math.abs(pitcherStaminaState.specialBaseKmhFactor - 1.1) < 0.001, "special pitch displayed speed should be ten percent above the fast pitch base");
@@ -4254,7 +4254,7 @@ assert(stealStateCheck.normalStarted === true, "first-base runners should be abl
 assert(stealStateCheck.normalThrowStarted === true, "CPU catchers should automatically throw to the steal base after the ball reaches home");
 
 // 球種ごとのリードは「速い球ほど短い」順序を保つ。
-// ただし球速の差は投球の飛行時間 (遅い球0.82秒 / 速球0.41秒) としてすでに判定に効いているので、
+// ただし球速の差は投球の飛行時間としてすでに判定に効いているので、
 // ここで差を広げすぎると二重に不利になり、走力10でも速球を盗めなくなる。
 const stealLead = stealStateCheck.pitcherTypeLead;
 assert(

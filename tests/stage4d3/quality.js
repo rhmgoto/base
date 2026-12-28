@@ -48,7 +48,9 @@ function test({observe}){
   }
   return resolve(c,...args);
  };
- for(const side of ['L','R'])for(const method of ['strong','weak','grounder','bunt'])for(const dx of [-52,0,52])for(const e of [-30,0,30]){
+ // Keep the old wide targets and exercise both edges of the current plate.
+ const edge=getHomePlateEdgeXAtY(field.plateY,1)-field.plateX+getPitchRadius('normal');
+ for(const side of ['L','R'])for(const method of ['strong','weak','grounder','bunt'])for(const dx of [-52,-edge,0,edge,52])for(const e of [-30,0,30]){
   event=null;
   const u=window.battingAnalyzer.runTrial({observe,exact:true,mode:'stage4',pitchType:'normal',speed:145,curve:0,meet:5,power:5,position:dx<0?'away':dx>0?'near':'initial',course:'x',targetX:field.plateX+dx*(side==='R'?1:-1),batterId:'otani',pitcherId:'shohei',method,side,delay:-swingTimeAtProgress(.56)+e,seed:946111,dt:5,trace:true});
   output.push(event);

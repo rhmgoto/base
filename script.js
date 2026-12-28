@@ -155,13 +155,13 @@ const field = {
   plateScale: 1.3,
   strikeZoneTop: 702,
   strikeZoneBottom: 756,
-  strikeZoneWidth: 72,
+  strikeZoneWidth: 72 * 0.90,
   rightBox: { left: 452, right: 585, top: 649, bottom: 802 },
   leftBox: { left: 695, right: 828, top: 649, bottom: 802 }
 };
 
 const homePlateGeometry = {
-  topHalfWidth: 36,
+  halfDepth: 36 * 0.70,
   topOffsetY: -12,
   sizeScale: 0.9
 };
@@ -244,7 +244,7 @@ const computerBatterTuning = {
   escapeFullRead: 26,
   // 逃げる球でなくても、ゾーンを外れる見込みならある程度は見送る。
   escapeBaseWeight: 0.55,
-  // バットが左右に追従できる幅。ストライクゾーン幅は 72 なので、隅に届くにはこの程度が要る。
+  // バットが左右に追従できる幅。
   horizontalReach: 46,
   horizontalMeetBonus: 18
 };
@@ -409,8 +409,8 @@ const pitchers = [
 ];
 
 const pitchTypes = {
-  normal: { key: "5", label: "直球", speedFactor: 1.15 / 1.4, baseKmhFactor: 0.87, color: "#ffffff", targetSpread: 30, staminaCost: 1.5 },
-  slow: { key: "8", label: "遅い球", speedFactor: (1.15 / 1.4) * 0.7, baseKmhFactor: 0.73, color: "#ffe66b", targetSpread: 42, staminaCost: 1 },
+  normal: { key: "5", label: "直球", speedFactor: 1.15 * 0.85, baseKmhFactor: 0.87, color: "#ffffff", targetSpread: 30, staminaCost: 1.5 },
+  slow: { key: "8", label: "遅い球", speedFactor: 1.15 * 0.60, baseKmhFactor: 0.73, color: "#ffe66b", targetSpread: 42, staminaCost: 1 },
   fast: { key: "2", label: "速球", speedFactor: 1.15, baseKmhFactor: 1, color: "#aee7ff", targetSpread: 24, staminaCost: 2 },
   special: { key: "0", label: "決め球", speedFactor: 1.15 * 1.1, baseKmhFactor: 1.1, color: "#ffcf70", targetSpread: 16, staminaCost: 6, stuffMultiplier: 2 }
 };
@@ -541,7 +541,7 @@ const stealTuning = {
   catcherThrowBaseSpeed: 760,
   manualQuickThrowSpeedScale: 1.18,
   // 球種ごとに走者が稼げるリード秒。
-  // 球速の差は「投球が本塁に届くまでの時間」(遅い球0.82秒 / 速球0.41秒) として
+  // 球速の差は「投球が本塁に届くまでの時間」として
   // すでに判定に効いているので、ここで大きな差をつけると二重に不利になる。
   // 以前は速球0.58 / 決め球0.46 まで下げていて、走力10が完璧なスタートを切っても
   // 速球では刺される状態だった。差を薄くして「最高のスタートなら走れる」を残す。
@@ -5672,7 +5672,7 @@ function getHomePlateEdgeXAtY(y, direction = 1) {
     const t = (y - point.y) / (nextPoint.y - point.y);
     intersections.push(point.x + (nextPoint.x - point.x) * t);
   });
-  if (!intersections.length) return field.plateX + Math.sign(direction || 1) * 36 * field.plateScale;
+  if (!intersections.length) return direction < 0 ? points[0].x : points[1].x;
   return direction < 0 ? Math.min(...intersections) : Math.max(...intersections);
 }
 
@@ -19286,18 +19286,18 @@ function isBallInStrikeZone() {
 
 function getHomePlatePoints() {
   const scale = field.plateScale * homePlateGeometry.sizeScale;
-  const halfTop = homePlateGeometry.topHalfWidth * scale;
+  const halfTop = field.strikeZoneWidth * scale / 2;
   const topY = field.plateY + homePlateGeometry.topOffsetY * scale;
-  // 17 : 8.5 : 8.5. The strike reference remains field.plateY.
-  const shoulderHalfWidth = halfTop;
-  const shoulderY = topY + halfTop;
-  const pointY = shoulderY + halfTop;
+  // Anchor the front edge while scaling the depth independently of the width.
+  const halfDepth = homePlateGeometry.halfDepth * scale;
+  const shoulderY = topY + halfDepth;
+  const pointY = shoulderY + halfDepth;
   return [
     { x: field.plateX - halfTop, y: topY },
     { x: field.plateX + halfTop, y: topY },
-    { x: field.plateX + shoulderHalfWidth, y: shoulderY },
+    { x: field.plateX + halfTop, y: shoulderY },
     { x: field.plateX, y: pointY },
-    { x: field.plateX - shoulderHalfWidth, y: shoulderY }
+    { x: field.plateX - halfTop, y: shoulderY }
   ];
 }
 
@@ -21947,8 +21947,9 @@ function drawField() {
   drawSpaceStadiumFieldLights(field.centerX, 754, 405);
   ctx.strokeStyle = "rgba(255,255,255,0.76)";
   ctx.lineWidth = 5;
-  const plateTopY = field.plateY - 12 * field.plateScale;
-  const plateHalfTop = 36 * field.plateScale;
+  const [plateCorner] = getHomePlatePoints();
+  const plateTopY = plateCorner.y;
+  const plateHalfTop = field.plateX - plateCorner.x;
   const lineEndY = 92;
   const lineDx = Math.tan(55 * Math.PI / 180) * (plateTopY - lineEndY);
   if (stadium.hasSpaceStadium) {

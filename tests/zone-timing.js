@@ -58,8 +58,11 @@ function verify(seeds) {
       ["chase",{course:"outsideEdge",position:"near",offset:1}]
     ]){
       const old=[],current=[];
-      for(const side of ["R","L"])for(let i=0;i<seeds;i++)for(let delay=-220;delay<=-120;delay+=dt===5?5:10) {
-        const s={side,seed:820001+i*173,delay,dt,...settings};
+      // A single speed always crosses the new outside edge at the same
+      // point in a frame. Sample nearby speeds for both meet ratings.
+      const speeds=settings.course==="outsideEdge" ? [143,144,145,146,147] : [base.speed];
+      for(const speed of speeds)for(const side of ["R","L"])for(let i=0;i<seeds;i++)for(let delay=-220;delay<=-120;delay+=dt===5?5:10) {
+        const s={speed,side,seed:820001+i*173,delay,dt,...settings};
         const p=run({...s,mode:"threeRegion"}),q=run(s);
         assert.equal(q.mode,"zoneTiming");
         assert.equal(p.delivery.intendedX,q.delivery.intendedX);
