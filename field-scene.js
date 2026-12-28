@@ -126,10 +126,12 @@ fieldScene = (() => {
     const ordinary=air && !liner && (set || !moving && descending && edge<tune.reach ||
       travel<55 && edge<tune.slight && !fence);
     let action,reason;
-    if(ordinary) {
+    if(a.fenceJump) {
+      action="jumpCatch";reason="フェンス際で踏み切って捕球";
+    } else if(ordinary) {
       action=h>.78?"overheadCatch":"flyCatch";
       reason=set?"落下地点で待機":"正面に落ちるフライ";
-    } else if(over) {
+    } else if(over && a.fenceJump!==false) {
       action="jumpCatch";reason=liner?"頭上を抜ける速いライナー":"背後の高い打球にぎりぎり到達";
     } else if(lunge) {
       action="diveCatch";reason=side>.78?"低い打球に横っ飛び":"前進して落ち際に飛び込む";
@@ -160,6 +162,7 @@ fieldScene = (() => {
       else if(reaction || chase || lunge && (sprint||kmh>151))level=2;
       else if(air && (reach || sprint) || hard || over || lunge)level=1;
     }
+    if(a.fenceJump)level=Math.max(level,2);
     const text=level<2?null:level===3?"スーパーキャッチ！":action==="jumpCatch"?"ジャンピングキャッチ！":
       action==="diveCatch"?"ダイビングキャッチ！":"ファインプレー！";
     return {...a,action,level,text,reason};
@@ -178,7 +181,7 @@ fieldScene = (() => {
     const depth=-((v.fromX-point.x)*out.x+(v.shadowY-point.y)*out.y)/len/radius;
     // An untouched starting position on a fast reaction play isn't a wait under a fly.
     const wait=r && (r.travel>6 || !liner && v.caughtInAir || t>1.28)?Math.max(0,t-r.stop):0;
-    return classify({role,t,air:v.caughtInAir,hit:hit.trajectory,kmh:hit.exitSpeedKmh||0,liner,
+    return classify({role,t,fenceJump:v.fenceJump,air:v.caughtInAir,hit:hit.trajectory,kmh:hit.exitSpeedKmh||0,liner,
       height:v.heightAtContact,limit,h:v.heightAtContact/limit,descending:path?.vertical<0,
       edge:v.edgeCatchRatio,lateral:(v.fromX-point.x)/radius,depth,
       travel:r?.travel||0,wait,speed,effort:speed/Math.max(1,getFielderSpeed(player)),dx,dy,
@@ -259,7 +262,10 @@ fieldScene = (() => {
     const bx=ball.x-point.x,by=ball.y-point.y,dist=Math.hypot(bx,by);
     const ux=(path?.vx||0)-vx,uy=(path?.vy||0)-vy;
     const closing=-(ux*bx+uy*by)/Math.max(1,dist);
-    const limit=getLiveCircleCatchReachHeight(),vertical=path?.vertical||0;
+    const live=play.livePath,ready=live?.ready.get(player.role);
+    const near=air && live && getFenceBoundaryDistanceForPoint(ball)-getFenceDistance(ball)<live.warning;
+    const limit=near ? (live.jumpNeeded && ready!=null?live.jumpReach:live.normalReach) : getLiveCircleCatchReachHeight();
+    const vertical=path?.vertical||0;
     const lead=Math.max(.001,(dist-radius-(ball.radius||8))/Math.max(1,closing),
       (height-limit)/Math.max(1,-vertical));
     if(lead>.29 || height>limit && vertical>=0)return;
@@ -268,7 +274,9 @@ fieldScene = (() => {
     const edge=Math.hypot(x-pos.x,y-pos.y)/radius;
     if(edge>1.36)return;
     const h=clamp(height+vertical*lead,0,limit);
-    const p=assess(play,{point,fromX:x-vx*lead,shadowY:y-vy*lead,heightAtContact:h,
+    const fenceJump=near ? ready!=null && t+lead-ready>=liveBallTuning.jumpSetup &&
+      h>live.normalReach && edge<=.82 && t+lead<live.wallTime : undefined;
+    const p=assess(play,{point,fenceJump,fromX:x-vx*lead,shadowY:y-vy*lead,heightAtContact:h,
       edgeCatchRatio:edge,caughtInAir:air,catchRadius:radius,startTime:t,fielderRole:player.role},player);
     const span=p.liner?.18:.26;
     if(lead>=span)return;
@@ -280,7 +288,7 @@ fieldScene = (() => {
   function fieldBall(m,player) {
     const {time,overview,toss,secured}=view;
     const play=defenseState,hit=play.battedBall;
-    if(!hit || hit.fenceOver || play.pickoff)return;
+    if(!hit || play.pickoff || hit.fenceOver && (!play.livePath || time>=play.livePath.wallTime))return;
     const recovery=play.errorRecovery;
     if(recovery && recovery.originalRole===player.role) {
       const age=time-recovery.startTime;
@@ -318,7 +326,7 @@ fieldScene = (() => {
       view.held=m;
       return;
     }
-    if(play.unifiedCircleCatchComplete||play.rundown||secured||hit.wallHit)return;
+    if(play.unifiedCircleCatchComplete||play.rundown||secured||hit.wallHit&&!play.livePath)return;
     // 切り替え直後はまだ前フレームとの位置差がない。守備側の実際の目標へ踏み出す。
     if(overview && time<.1 && !m.distance && !recovery && isInfielderRole(player.role)) {
       const goal=getDefenseFielderMovementTarget(player,time);

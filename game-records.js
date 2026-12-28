@@ -409,6 +409,7 @@ const GameRecords = (() => {
     if(type==="sacrificeFly")return glove+"犠飛";
     if(type==="sacrificeBunt")return glove?glove+"犠":"犠打";
     if(!h)return "アウト";
+    if(d.surfaceContact || d.catchVisual?.caughtInAir===false)return glove?glove+"ゴ":"ゴロアウト";
     return glove?glove+(h.isGrounder?"ゴ":h.isLiner?"直":"飛"):play.contact.trajectory+"アウト";
   }
   // Some branches record the batter before the pitcher (walk, strikeout)

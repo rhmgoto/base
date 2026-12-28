@@ -130,7 +130,7 @@ function cases(){
   startTrial(41003);progress();assert(ev.last.dp);assert.equal(ev.book.length,1);
   assert.equal(ev.last.title,"ダブルプレー");
   startTrial(41010);progress();assert(!ev.last.close&&!ev.last.runs&&!ev.last.title.includes("セーフ"));
-  startTrial(41396);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
+  startTrial(41503);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){
     startTrial(seed);progress();
     assert.equal(scores.away,r);assert.equal(ev.last.type,"homer");

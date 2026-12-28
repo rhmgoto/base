@@ -6147,7 +6147,7 @@ assert(variedBattedBallState.builtFenceEdgeFlag === true, "fence-edge labels sho
 assert(variedBattedBallState.builtFenceEdgeTrajectory === "fly", "fence-edge balls should use a fly trajectory");
 assert(variedBattedBallState.builtFenceEdgeDistanceFromFence <= 520, "shortened fence-edge balls should still land in deep outfield range");
 assert(variedBattedBallState.builtFenceEdgeHeight >= 495, "fence-edge balls should have the boosted large fly-ball arc");
-assert(variedBattedBallState.fenceEdgeWallHit === true || variedBattedBallState.fenceEdgeWallOver === true, "stretched fence-edge flies should reach the wall area or clear it depending on their own carry");
+assert(!variedBattedBallState.fenceEdgeWallHit && !variedBattedBallState.fenceEdgeWallOver && variedBattedBallState.fenceEdgeWallFlightOverFence<0, "a short drive must land in front of the wall");
 assert(variedBattedBallState.fenceEdgeWallFlightOverFence >= -80, "fence-edge flies should stay in the fence area instead of becoming routine fly outs");
 assert(variedBattedBallState.fenceEdgeHomerOver || variedBattedBallState.fenceEdgeHomerWallHit, "strong fence-edge flies should threaten the wall or barely clear it");
 assert(variedBattedBallState.fenceEdgeHomerFlightOverFence >= -80, "stretched fence-edge fly distance should reach the fence area");
@@ -7088,25 +7088,13 @@ const powerSeparationState = JSON.parse(runInGame(
     });
     activeBatter = { ...findById(batters, "judge"), power: 10, meet: 5 };
     Math.random = originalRandom;
-    // フェンス際の壁当て変換は buildBattedBall が getNaturalFenceWallHitChance を
-    // 直接引いている。ここでは確率そのものが 0 と 1 の間に収まることを見る。
-    const powerHitterWallHitChance = getNaturalFenceWallHitChance({
-      powerProfile: getHomeRunPowerProfile(10),
-      contactScore: 0.72,
-      clearanceMeters: 2,
-      isDeepDrive: true
-    });
-    return JSON.stringify({
-      values,
-      powerHitterWallHitChance
-    });
+    return JSON.stringify({values});
   })()`
 ));
 
 assert(powerSeparationState.values[5].distanceMeters >= powerSeparationState.values[1].distanceMeters + 6, `power-5 hitters should clearly outdistance power-1 hitters (${JSON.stringify(powerSeparationState.values)})`);
 assert(powerSeparationState.values[10].distanceMeters >= powerSeparationState.values[5].distanceMeters + 5, `power-10 hitters should keep a clearly higher deep-outfield ceiling (${JSON.stringify(powerSeparationState.values)})`);
-assert(powerSeparationState.powerHitterWallHitChance > 0, "power-hitter fence-clearing drives should sometimes be pulled back to the wall");
-assert(powerSeparationState.powerHitterWallHitChance < 1, "wall-hit conversion should not remove every power-hitter homer");
+
 
 const hitDirectionState = JSON.parse(runInGame(
   context,
@@ -8088,7 +8076,14 @@ const runnerDecisionState = JSON.parse(runInGame(
     battingTeam = "away";
     defenseControlMode.home = "manual";
     gamePhase = "playing";
-    startDefensePlay(hitLabels.grounder, "hit", 0.42, 0, normalize({ x: 0.04, y: -1 }));
+    const savedGrounderRandom=Math.random;
+    Math.random=()=>.72;
+    startDefensePlay(hitLabels.grounder, "hit", .72, 0, normalize({x:0,y:-1}), {preserveUnifiedDirection:true});
+    if(defenseState.throw)throw Error("throw before actual pickup");
+    for(let i=1;i<=600 && !defenseState.unifiedCircleCatchComplete;i++){
+      updateDefensePlay(defenseState.startTime+i*tickMs);
+    }
+    Math.random=savedGrounderRandom;
     const realGrounderThrowWaitsManual = Boolean(
       defenseState.throw?.manualWait
       && !Number.isFinite(defenseState.throw.startTime)
@@ -8491,7 +8486,14 @@ const manualGrounderRollState = JSON.parse(runInGame(
     gamePhase = "playing";
     activeBatter = findById(batters, "suzuki");
     bases = createEmptyBases();
-    startDefensePlay(hitLabels.grounder, "hit", 0.82, 0, normalize({ x: 0.22, y: -1 }));
+    const savedGrounderRandom=Math.random;
+    Math.random=()=>.72;
+    startDefensePlay(hitLabels.grounder, "hit", 0.82, 0, normalize({ x: 0.22, y: -1 }), {preserveUnifiedDirection:true});
+    if(defenseState.throw) throw Error("throw before actual pickup");
+    for(let i=1;i<=600 && !defenseState.unifiedCircleCatchComplete;i++){
+      updateDefensePlay(defenseState.startTime+i*tickMs);
+    }
+    Math.random=savedGrounderRandom;
     return JSON.stringify({
       hasThrow: Boolean(defenseState.throw),
       throwWaitsManual: Boolean(

@@ -558,60 +558,133 @@ cpuAI = (() => {
     p.duration=Math.max(p.duration,(r.arrivalTime+.5)*1000);
     if(p.unifiedCircleCatchComplete&&cpu(fieldingTeam()))queueObservedRunnerChange(t);
   }
-  function airRead(r,t){
-    if(!r.readingFly||r.airRead||t<delay()*(defenseState.battedBall.isLiner?.72:1))return;
+  // Read only the observed track. Invert its horizontal easing to estimate
+  // carry, then account for a fielder getting underneath a descending ball
+  // before it reaches the ground. No planned out, error or throw is consulted.
+  const flyReadInterval=.14;
+  function readFlight(t){
     const p=defenseState,h=p.battedBall;
-    const q=projection(t);
-    if(!q.speed)return;
-    const first=getDefenseBasePointByName(r.startBase),next=bagName(baseIndexByName[r.startBase]+1);
-    // Ballistic projection from launch and the observed travel velocity,
-    // without reading the engine's intended landing or catch location.
-    const flight=2*(h.exitSpeedKmh??100)/3.6*Math.sin((h.launchAngleDegrees??28)*Math.PI/180)/9.81;
-    const air=clamp(flight-t+q.height/1800,.23,4.5);
-    const at=q.point(Math.min(air,2.9)),near=nearest(at);
-    if(!near)return;
-    const depth=getFenceDistance(at),f=near.f;
-    const reach=near.seconds-air,liner=h.isLiner;
-    const relay=throwSeconds(f,at,r.startBase);
-    const tag=throwSeconds(f,at,next)+getAutoThrowSetSeconds(f);
-    const length=distance(first,getDefenseBasePointByName(next));
-    const back=Math.max(0,relay+getAutoThrowSetSeconds(f)-delay()-.36);
-    const tagCandidate=!liner&&(r.startBase==="third"||depth>1320&&tag>length/r.speed+.1);
-    const danger=h.isPopupFly||depth<930&&!liner;
-    r.airRead=true;
-    r.waitForTag=tagCandidate;
-    if(danger||tagCandidate){
-      runLog(r,next,"待機",danger?"内野フライを警戒":"捕球後のタッチアップに備える",
-        {runner:length/r.speed,receive:tag,gap:tag-length/r.speed,depth,arm:f.arm});
+    if(!p.flightRead || p.unifiedCircleCatchComplete || count.outs>=2)return;
+    const list=p.baseRunners.filter(r=>r.readingFly&&!r.isOut&&!r.manualTargetBase&&!r.manualControlled);
+    if(!list.length)return;
+    if(p.errorRecovery||p.surfaceContact){
+      for(const r of list.reverse())release(r,t);
       return;
     }
-    // Account for the time available to retouch as well as the force risk
-    // at the next base. A low liner gets a shorter check step.
-    const cap=clamp((liner?.16:.35)+air*.04+(r.cpuForced?.075:0)+clamp(reach*.08,-.08,.16),.07,.68);
-    const ratio=Math.min(cap,back*r.speed/length);
-    if(ratio<.055){runLog(r,next,"待機","帰塁時間が短い");return;}
-    const dest=getDefenseBasePointByName(next);
-    const point={x:lerp(first.x,dest.x,ratio),y:lerp(first.y,dest.y,ratio)};
-    const duration=distance(point,r)/r.speed;
-    runLog(r,next,"ハーフウェー",liner?"ライナーを確認":"捕球と落球の両方に備える",
-      {ratio,arm:f.arm,depth,runner:duration,receive:relay,gap:relay-duration});
-    r.route=[{x:r.x,y:r.y},point];r.routeStartTime=t;r.routeDuration=duration;
-    r.arrivalTime=t+duration;r.arrived=false;r.running=true;
-    r.explicitFlyDeparture=true;
+    if(t<(p.nextFlightRead??.12))return;
+    p.nextFlightRead=t+flyReadInterval;
+    const last=ball.trail.at(-1);
+    if(!last||last.elapsedSeconds<=0)return;
+    const elapsed=last.elapsedSeconds,flight=Math.max(.1,h.ballTime);
+    const u=clamp(elapsed/flight,.001,1),progress=getBattedBallTravelProgress(u);
+    const q=projection(t),height=last.height??last.heightOffset??0;
+    const reachHeight=getLiveCircleCatchReachHeight();
+    const descent=height>reachHeight?Math.min(1,reachHeight/height):1;
+    const remaining=Math.max(0,flight-elapsed);
+    const air=remaining-(u>.55?Math.min(remaining*descent,.32):.12);
+    const ratio=getBattedBallTravelProgress(clamp((elapsed+Math.max(0,air))/flight,0,1))/progress;
+    const at=clampPointInsideFence({x:p.origin.x+(last.x-p.origin.x)*ratio,y:p.origin.y+(last.y-p.origin.y)*ratio},24);
+    let near=null;
+    for(const f of p.fielders){
+      const loc=spot(f),d=distance(loc,at),speed=getFielderSpeed(f);
+      const closing=((at.x-loc.x)*(f.vx||0)+(at.y-loc.y)*(f.vy||0))/Math.max(1,d*speed);
+      const radius=getFielderCatchRangeRadius(f,h);
+      const set=d<radius*.84;
+      const eta=Math.max(0,d-radius)/speed+Math.max(0,getFielderReactionDelay(f)-t)
+        +(set?-.18:.08-.09*closing);
+      if(!near||eta<near.eta)near={f,eta,set};
+    }
+    if(!near)return;
+    const {f,eta,set}=near,depth=getFenceDistance(at);
+    const liner=h.isLiner||h.isLineLiner,shallow=h.isPopupFly||depth<930;
+    const margin=eta-air;
+    // A high drive may still be well above glove level when it reaches
+    // the wall. Estimate from recent observations, without reading wallHit.
+    const prior=ball.trail.at(-3);
+    const falling=prior && elapsed>prior.elapsedSeconds
+      ? Math.max(0,(prior.height-height)/(elapsed-prior.elapsedSeconds)) : 0;
+    const room=getFenceBoundaryDistanceForPoint(last)-getFenceDistance(last);
+    const above=u>.72 && room<q.speed*.44 && height-falling*room/Math.max(q.speed,1)>reachHeight*1.65;
+    const passed=above || !liner&&u>.56&&q.speed>0&&getFenceDistance(ball)>1470&&margin>.48&&
+      p.fielders.filter(z=>outfielderRoles.includes(z.role)).every(z=>
+        getFenceDistance(ball)-getFenceDistance(spot(z))>getFielderCatchRangeRadius(z,h)+65);
+    for(const r of list.reverse()){
+      const first=getDefenseBasePointByName(r.startBase),next=bagName(baseIndexByName[r.startBase]+1);
+      const dest=getDefenseBasePointByName(next),length=distance(first,dest);
+      const lead=distance(first,r)/length;
+      const receive=flyReturnTime(f,at,r.startBase);
+      const turn=r.returning?0:r.running?.14:.07;
+      const back=lead*length/r.speed+turn;
+      const cap=Math.max(0,(receive-turn-.16)*r.speed/length);
+      const tag=!passed&&!liner&&!shallow&&margin<.34&&openBase(r,next)&&tagWorthwhile(r,f,at,next,!set);
+      let ratio=shallow?.04:liner?.10:clamp(.18+margin*.23,.14,.46);
+      if(passed)ratio=.80;
+      else if(!shallow&&!liner&&margin>.54)ratio=.43;
+      if(!passed)ratio=Math.min(ratio,cap);
+      const retreat=tag||(!passed&&(back+.12>receive+air || (set||margin<-.15)&&air<back+.16));
+      if(retreat)ratio=0;
+      if(r.airRead && (r.leadGoal===ratio || Math.abs(r.leadGoal-ratio)<.045 && !retreat))continue;
+      if(r.leadChanged!=null && t-r.leadChanged<.34 && !retreat)continue;
+      r.waitForTag=tag;r.airRead=true;r.leadGoal=ratio;
+      if(Math.abs(lead-ratio)<.015 && !r.running)continue;
+      const point={x:lerp(first.x,dest.x,ratio),y:lerp(first.y,dest.y,ratio)};
+      const returning=ratio<lead;
+      if(r.running&&r.returning!==returning)r.turnUntil=t+.14;
+      r.route=[{x:r.x,y:r.y},point];r.routeStartTime=t;
+      r.routeDuration=distance(point,r)/r.speed;r.arrivalTime=t+r.routeDuration;
+      r.arrived=false;r.running=true;r.returning=returning;r.leadChanged=t;
+      runLog(r,next,returning?"帰塁":"ハーフウェー",tag?"タッチアップに備える":liner?"ライナーを警戒":passed?"頭上を越えた":"飛球と野手を再確認",
+        {ratio,depth,arm:f.arm,runner:back,receive,gap:receive-back});
+    }
+  }
+  function flyReturnTime(f,at,base){
+    // The game includes relay transit in the arm-dependent throw time.
+    // Add only preparation / cover delays, not a second full throw.
+    const relay=defenseState.coverage?.relay;
+    const exchange=relay && distance(at,getDefenseBasePointByName(base))>1720?.11:0;
+    return getAutoThrowSetSeconds(f)+throwSeconds(f,at,base)+Math.max(covering(base,at),exchange);
+  }
+  function tagWorthwhile(r,f,at,next,moving){
+    const i=baseIndexByName[r.startBase],depth=getFenceDistance(at);
+    if(depth<[0,1850,1530,1150][i]||!outfielderRoles.includes(f.role))return false;
+    const run=distance(getDefenseBasePoint(i),getDefenseBasePoint(i+1))/r.speed;
+    const receive=flyReturnTime(f,at,next)+(moving?.1:0);
+    const close=Math.abs(scores[battingTeam]-scores[fieldingTeam()])<=1;
+    return receive-run>[0,.55,.26,.08][i]-(i===3&&close&&count.outs===1?.14:0);
+  }
+  function tryTags(t){
+    const p=defenseState;
+    if(!p.flightRead||!p.unifiedCircleCatchComplete||!p.catchVisual?.caughtInAir||
+       count.outs>=2||isManualBaserunningControl()||p.errorRecovery||p.heldBallBase)return;
+    for(const r of [...p.baseRunners].reverse()){
+      if(!r.flightManaged||r.isOut||r.tagUp||r.flyReturnRequired||r.manualTargetBase||
+         r.manualControlled||!r.arrived||r.currentBase!==r.startBase||r.tagConsidered)continue;
+      const next=bagName(baseIndexByName[r.startBase]+1);
+      r.tagConsidered=true;
+      const f=p.chosenFielder,at=p.catchVisual.point;
+      const moving=Math.hypot(f.vx||0,f.vy||0)>getFielderSpeed(f)*.65;
+      if(!openBase(r,next)||!tagWorthwhile(r,f,at,next,moving))continue;
+      const receive=flyReturnTime(f,at,next);
+      if(t-p.catchVisual.startTime+distance(r,getDefenseBasePointByName(next))/r.speed>receive+.08)continue;
+      r.tagUp=true;r.retreatBase=r.startBase;
+      routeTo(r,next,t,{wait:.055});
+      runLog(r,next,"タッチアップ","捕球と再触塁を確認");
+    }
   }
   function onCatch(t){
     // Calls originate only at a confirmed catch or pickup. Rebuilding
     // animations from the original bases here would teleport lead runners.
     const p=defenseState;
-    if(!p.cpuRead)return;
+    if(!p.cpuRead&&!p.flightRead)return;
     const air=p.outcome.caught&&!p.outcome.needsThrow;
     for(const r of [...p.baseRunners].reverse()){
-      if(r.isOut)continue;
+      if(r.isOut||r.manualTargetBase||r.manualControlled)continue;
       if(air){
+        if(r.readingFly&&distance(r,getDefenseBasePointByName(r.startBase))>1)r.explicitFlyDeparture=true;
         r.readingFly=false;r.cpuForced=false;
         if(r.explicitFlyDeparture&&count.outs<2)runLog(r,r.startBase,"帰塁","捕球成立・元の塁へ");
       }else if(r.readingFly){
-        release(r,t,delay()*.75);
+        release(r,t);
       }
     }
     p.nextReadAt=0;
@@ -619,7 +692,9 @@ cpuAI = (() => {
   function release(r,t,wait=0){
     const base=bagName(baseIndexByName[r.startBase]+1);
     if(!openBase(r,base))return;
-    runLog(r,base,"進塁",r.cpuForced?"着地・フォース進塁":"着地を確認");
+    const p=defenseState;
+    const contact=p.errorRecovery?"落球":p.wallContactTime!=null?"フェンス直撃":"着地";
+    runLog(r,base,"進塁",contact+(r.cpuForced?"・フォース進塁":"を確認"));
     routeTo(r,base,t,{wait});
   }
   function reroute(r,t,src){
@@ -650,23 +725,7 @@ cpuAI = (() => {
     if(t<delay()*.7)return;
     const landed=h?.isGrounder||p.impact||p.landingMissVisual||p.errorRecovery||secured||
       (h&&t>=h.ballTime+.12&&ball.trail?.at(-1)?.heightOffset<15);
-    if(!landed&&!p.pickoff){
-      for(const r of all){
-        if(!r.readingFly)continue;
-        airRead(r,t);
-        // A visibly overrun outfielder is different from a forecast miss.
-        const depth=getFenceDistance(ball);
-        if(!r.waitForTag&&depth>1470&&p.fielders.filter(f=>outfielderRoles.includes(f.role))
-          .every(f=>getFenceDistance(spot(f))+105<depth||distance(spot(f),ball)>480)){
-          const base=bagName(baseIndexByName[r.startBase]+1);
-          if(!openBase(r,base))continue;
-          runLog(r,base,"進塁","外野手の頭上を通過");
-          r.explicitFlyDeparture=true;
-          routeTo(r,base,t);
-        }
-      }
-      return;
-    }
+    if(!landed&&!p.pickoff)return;
     const src=sourceAt(t);
     if(!src)return;
     for(const r of all){
@@ -683,7 +742,7 @@ cpuAI = (() => {
         routeTo(r,base,t,{wait:delay()*.7});
         continue;
       }
-      if(r.readingFly){release(r,t);continue;}
+      if(r.readingFly){if(!p.flightRead)release(r,t);continue;}
       if(r.retreatBase&&!r.arrived){reroute(r,t,src);if(r.aborted)continue;}
       if(r.scored||r.tagUp||r.returning)continue;
       const i=getBatterRunnerTargetIndex(r.targetBase);
@@ -691,6 +750,7 @@ cpuAI = (() => {
       const base=bagName(i+1),bag=getDefenseBasePoint(i),dist=distance(r,bag);
       if(!openBase(r,base))continue;
       if(caught){
+        if(r.flightManaged)continue;
         if(!r.arrived||r.targetBase!==r.startBase||t<p.outcome.fieldingTime+delay())continue;
         if(!outfielderRoles.includes(p.chosenFielder.role)&&getFenceDistance(src.at)<1120)continue;
         const read=runnerRace(r,base,src,null,i===1?.38:i===2?.08:0);
@@ -815,7 +875,7 @@ cpuAI = (() => {
   }
   reset();
   return {reset,live,cpu,pass,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
-    startRunners,onCatch,running,
+    startRunners,onCatch,running,readFlight,tryTags,
     runnerDelay(){return levels[battingTeam].reaction/1000;},
     throwDelay(){return levels[fieldingTeam()].reaction/1000;},
     buntWatch,batPlan(){return swing?.a},

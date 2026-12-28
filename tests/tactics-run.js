@@ -46,10 +46,11 @@ function scenarios(){
     const has=(action,reason)=>a.some(j=>j.action===action&&(!reason||j.reason.includes(reason)));
     return {d,a,has,play:d.plays[0],throws:samples};
   }
-  const single=replay(41115);
+  const single=replay(41151);
   assert.equal(single.play.result,"single"); // 26
   assert(single.has("進塁","着地"));
-  assert(replay(41089).has("進塁","頭上")); // 27
+  assert(replay(41089).has("帰塁","捕球成立")); // The short liner is now caught.
+  assert(replay(41095).a.some(r=>r.reason.includes("頭上")&&r.ratio>.5)); // 27
   const fly=replay(41093),drop=replay(41091);
   assert(fly.has("ハーフウェー")&&fly.has("帰塁")); // 28, 29
   assert(drop.has("ハーフウェー")&&drop.has("進塁","着地")); // 30
@@ -66,7 +67,7 @@ function scenarios(){
   const relay=replay(41043);
   assert(relay.throws.includes("home"));
   assert(relay.a.some(r=>r.action==="進塁"&&r.base==="second"&&r.via==="home")); // 37
-  const earnedDouble=replay(41001),earnedTriple=replay(41062);
+  const earnedDouble=replay(41017),earnedTriple=replay(41062);
   for(const [s,result,base,extra] of [[relay,"single","second",1],
       [earnedDouble,"double","third",1],[earnedTriple,"triple","third",0]]){
     const hit=s.d.players.find(p=>p.team===s.play.team&&p.id===s.play.batterId);

@@ -5,9 +5,9 @@ const {execFileSync}=require("node:child_process"),{chromium}=require("playwrigh
 const root=path.join(__dirname,".."),out=path.join(root,"backups","catch-frames");
 const url="http://127.0.0.1:8766/";
 const trials=[
-  ["infield",190056],["outfield",79190],["fly",269246],["running",1465015],
-  ["reach",1813451],["jump",2153968],["dive",3159681],["back",451383],
-  ["scoop",55433],["liner",285084],["stretch",261327],["ground",166299],["throw",2573675],
+  ["infield",190056],["outfield",79190],["fly",1987669],["running",1465015],
+  ["reach",1813451],["jump",2153968],["dive",1512529],["back",39595],
+  ["scoop",166299],["liner",285084],["stretch",261327],["ground",55433],["throw",1512529],
   ["pursuit",436645],["latePickup",753405],["lateThrow",1022651],["drop",682134],
   ["cutBefore",2153968],["cutAfter",2153968]
 ];
@@ -205,7 +205,7 @@ async function verify(browser){
       null,{polling:50,timeout:10000});
     const cues=await page.evaluate(()=>{
       const output={};
-      for(const [name,seed] of [["regular",79190],["jump",2153968],["dive",3159681],["drop",118785]]){
+      for(const [name,seed] of [["regular",79190],["jump",2153968],["dive",1512529],["drop",118785]]){
         startTrial(seed);
         StadiumAudio.history.length=0;
         for(let i=0;i<500;i++){
@@ -218,7 +218,7 @@ async function verify(browser){
       return output;
     });
     console.log("Web Audio",cues);
-    assert.deepEqual(cues,{regular:["fly"],jump:["liner","clap","cheer"],dive:["fly","dive","clap","cheer"],drop:[]});
+    assert.deepEqual(cues,{regular:["fly"],jump:["liner","clap","cheer"],dive:["ground","dive","clap","cheer"],drop:[]});
     return seen;
   }finally{await page.close()}
 }

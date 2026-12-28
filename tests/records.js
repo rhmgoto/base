@@ -254,12 +254,12 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   const held=trial(41005);
   assert.equal(held.play.after.bases.third,"greene");
   assert.equal(held.run("greene").outs,0);
-  const home=trial(41060);
+  const home=trial(41047);
   assert(home.play.tags.includes("本塁アウト"));
   assert.equal(home.field("kimhyesong").homeAssists,1);
   assert.equal(home.field("willsmith").putouts,1);
   assert.equal(home.run("greene").outs,1);
-  const ground=trial(41002);
+  const ground=trial(41010);
   assert.equal(ground.play.before.bases.second,"zaiahope");
   assert.equal(ground.play.after.outs-ground.play.before.outs,1);
   const err=trial(41014);
@@ -277,7 +277,8 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   const relay=trial(41043);
   assert.equal(relay.run("zaiahope").secondToHome,1);
   assert.equal(relay.run("dingler").firstToThird,1);
-  const extra=trial(41115);
+  assert.equal(trial(41115).play.code,"中ゴ"); // 落下後の送球アウト
+  const extra=relay;
   assert.equal(extra.run("zaiahope").extra,1);
   assert.equal(extra.run("zaiahope").secondToHome,1);
 

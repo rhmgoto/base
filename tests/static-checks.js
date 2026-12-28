@@ -395,7 +395,8 @@ assertIncludesAll(
   [
     "const homeRunVarietyTuning",
     "function getDeepDriveBallPaceScale",
-    "function getNaturalFenceWallHitChance",
+    "function wallRebound",
+    "function resolveLiveContact",
     "deepDriveTrajectory",
     "const clearsFenceNaturally",
     "const candidateCarryMeters",

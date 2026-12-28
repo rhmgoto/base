@@ -12,14 +12,14 @@ const ext=[
 // Also runnable on the before snapshot with AUDIT_ROOT and --throws.
 simulateWith(ext,41,function manual(trace){
   const times=[];
-  for(const seed of [166299,2573675,3159681]){
+  for(const seed of [55433,1512529,1773856]){
     for(const fast of [false,true]){
       startTrial(seed);
       const team=fieldingTeam(),d=defenseState;
       gameMode="versus";defenseControlMode[team]="manual";
       for(let tick=1;tick<=500&&!d.catchVisual;tick++){__advanceTime(tickMs);update(tickMs)}
       assert(d.catchVisual&&canManualDefenseThrow("first"));
-      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===166299?"groundCatch":"diveCatch");
+      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":"diveCatch");
       const directions=new Set(["right"]);
       gamepadState.lastDirectionPress[team]={directions,time:gameNow()-(fast?0:500)};
       gamepadState.lastThrowButtonPress[team]=gameNow();
@@ -105,9 +105,9 @@ simulateWith(ext,42,function scenarios(){
     }
     return {up,home,error,contact,outs:d.completedThrowOuts.length};
   }
-  const dp=play(2573675);
+  const dp=play(1512529);
   assert.equal(dp.contact.action,"diveCatch");assert.equal(dp.outs,2);
-  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[277165,"fumble"]]){
+  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[966118,"fumble"]]){
     const miss=play(seed);
     assert.equal(miss.error,type);assert.equal(miss.contact,null);
   }

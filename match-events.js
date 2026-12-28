@@ -260,7 +260,7 @@ matchEvents = (() => {
       const a=d.impact;
       cue(h.isFoulBall?"foul":a.power>.88?"bound":a.dirt?"dirt":"grass");
     }
-    if(h.wallHit&&t>=h.ballTime)cue("fence");
+    if(d.livePath ? d.wallContactTime!=null : h.wallHit&&t>=h.ballTime)cue("fence");
     if(d.impact&&t-d.impact.t>.14&&!d.visualCatchShown&&!d.throw?.active)cue("roll");
     if(d.visualCatchShown||d.unifiedCircleCatchComplete){
       if(d.outcome?.fieldingError)cue("error");else catchBall();

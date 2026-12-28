@@ -685,11 +685,7 @@ const homeRunVarietyTuning = {
   standardDeepDrivePaceMin: 0.88,
   standardDeepDrivePaceMax: 1.24,
   superDeepDrivePacePerPoint: 0.12,
-  maxDeepDrivePace: 2.2,
-  lowPowerLinerWallRate: 0.7,
-  highPowerLinerWallRate: 0.4,
-  lowPowerFlyWallRate: 0.28,
-  highPowerFlyWallRate: 0.1
+  maxDeepDrivePace: 2.2
 };
 const homerToStrongInfieldGrounderRate = 0.16;
 const batLengthMultiplier = 0.648 * 0.85 * 0.9;
@@ -1192,8 +1188,6 @@ const fielderCatchRangeDebugStyle = {
   fill: "rgba(255, 104, 180, 0.07)",
   stroke: "rgba(255, 104, 180, 0.2)"
 };
-// 接触時にこの高さ以上あれば、ノーバウンド捕球とみなす。
-const airCatchMinHeight = 12;
 
 // 直接捕球を狙ったライナーを弾く確率と、弾いてから拾い直すまでの硬直時間 (秒)。
 // 強い打球を捕り損ねて弾く仕組み。
@@ -11479,7 +11473,7 @@ function createDefenseBaseRunnerAnimations(outcome, battedBall, throwState = nul
 // すでに走った分・踏んだ塁・手動の指示が消え、生還済みの走者まで開始塁に戻ってしまう。
 // 走り出している走者はそのまま生かし、まだ塁で止まっている走者だけ新しい判断に差し替える。
 function refreshDefenseBaseRunnerAnimations(outcome, battedBall, throwState = null, fielder = null, fieldingTarget = null, hitAndRunState = null) {
-  if (defenseState.cpuRead) return defenseState.baseRunners;
+  if (defenseState.cpuRead || defenseState.flightRead) return defenseState.baseRunners;
   const rebuilt = createDefenseBaseRunnerAnimations(outcome, battedBall, throwState, fielder, fieldingTarget, hitAndRunState);
   const live = new Map(
     (defenseState.baseRunners || [])
@@ -11576,7 +11570,6 @@ function createDefenseBaseRunner(baseName, runnerInfo, outcome, battedBall, thro
 
 function getDefenseBaseRunnerAdvanceType(outcome, throwState = null) {
   if (!outcome) return null;
-  if (defenseState.battedBall?.groundRuleDouble) return "double";
   if (outcome.kind === "out" || (outcome.caught && !outcome.needsThrow)) return null;
   if (outcome.kind === "force") {
     if (!throwState) return "single";
@@ -12191,10 +12184,15 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   // Base runners read a ground ball, a line drive or a hanging fly. Shared
   // physics retains its catch forecast but the CPU doesn't receive it.
   const read = cpuAI?.cpu(battingTeam) && !isManualBaserunningControl() && !battedBall.fenceOver && !battedBall.groundRuleDouble;
+  const flightRead = Boolean(cpuAI?.readFlight && !isAnyPracticeMode() && !battedBall.isGrounder
+    && !battedBall.isBunt && battedBall.domeRule?.kind!=="homer" && !battedBall.groundRuleDouble);
   const hold = count.outs < 2 && !battedBall.isGrounder;
-  const initialRead = read ? {kind:hold?"out":"single",caught:false,cpuRead:true} : outcome;
+  const initialRead = read || flightRead ? {kind:hold?"out":"single",caught:false,cpuRead:true} : outcome;
   const baseRunners = createDefenseBaseRunnerAnimations(initialRead, battedBall, null, chosenFielder, fieldingTarget, hitAndRunState);
-  if (read && hold) for (const r of baseRunners) r.readingFly = true;
+  if ((read || flightRead) && hold) for (const r of baseRunners) {
+    if (r.explicitFlyDeparture) continue;
+    r.readingFly = r.flightManaged = true;
+  }
   demoteBatterRunnerTargetIfBaseTaken(runner, baseRunners, battedBall);
   const forceTargets = createForceTargetsForPlay(battedBall, outcome);
   const forceMapForPlay = new Map(forceTargets.map((target) => [target.startBase, target.targetBase]));
@@ -12259,6 +12257,9 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     homeRunFireworks: createHomeRunFireworks(battedBall),
     resolved: false
   };
+  defenseState.flightRead = flightRead;
+  defenseState.livePath = createLiveBallPath(battedBall);
+  if (defenseState.livePath) defenseState.throw = null;
   if (read) cpuAI.startRunners();
   if (battedBall.isGrounder && !battedBall.isBunt && !battedBall.wallHit && !battedBall.fenceOver) {
     defenseState.grounderFirstBounce = getDefenseBallPoint(0, 0, battedBall.ballTime);
@@ -13293,6 +13294,7 @@ function updateDefenseBaseRunnerPosition(runner, elapsedSeconds) {
 function setDefenseBaseRunnerManualDestination(runner, nextBase, elapsedSeconds) {
   if (!runner || runner.isOut) return false;
   if (runner.flyReturnRequired) return false;
+  runner.readingFly = runner.flightManaged = false;
   if (!defenseState.battedBall?.isGrounder && nextBase > baseIndexByName[runner.startBase]
     && (!defenseState.unifiedCircleCatchComplete || elapsedSeconds < (defenseState.outcome?.fieldingTime ?? Infinity))) {
     runner.explicitFlyDeparture = true;
@@ -13304,7 +13306,7 @@ function setDefenseBaseRunnerManualDestination(runner, nextBase, elapsedSeconds)
   runner.targetBase = targetBase;
   runner.manualTargetBase = targetBase;
   runner.commandUntil = gameNow() + 900;
-  if (defenseState.outcome?.kind === "out" && defenseState.outcome.caught) {
+  if (defenseState.unifiedCircleCatchComplete && defenseState.outcome?.kind === "out" && defenseState.outcome.caught) {
     runner.tagUp = true;
   }
   runner.scored = nextBase >= 4;
@@ -13321,10 +13323,12 @@ function isCaughtFlyThirdOutPending() {
     && count.outs >= 2;
 }
 
-function setDefenseBaseRunnerReturnDestination(runner, baseIndex, elapsedSeconds) {
+function setDefenseBaseRunnerReturnDestination(runner, baseIndex, elapsedSeconds, automatic = false) {
   if (!runner || runner.isOut) return false;
   const targetBase = baseNameByIndex[baseIndex];
   if (!targetBase) return;
+  runner.readingFly = false;
+  if (!automatic) runner.flightManaged = false;
   runner.routeStartTime = elapsedSeconds;
   runner.route = [{ x: runner.x, y: runner.y }, { ...getDefenseBasePoint(baseIndex) }];
   runner.targetBase = targetBase;
@@ -13446,6 +13450,11 @@ function updateRundown(elapsed, previousBatterPoint = null) {
 
 function handleDefenseThrowCommand(targetBase, options = {}) {
   if (!canManualDefenseThrow(targetBase)) return;
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete) {
+    defenseState.queuedThrow={targetBase,options};
+    defenseState.fieldingCommand={base:targetBase,label:"送球先",until:gameNow()+900};
+    return;
+  }
   const elapsedSeconds = (gameNow() - defenseState.startTime) / 1000;
   updateBatterRunner(elapsedSeconds);
   updateDefenseBaseRunners(elapsedSeconds);
@@ -13513,6 +13522,8 @@ function canManualDefenseThrow(targetBase) {
   const elapsedSeconds = (gameNow() - defenseState.startTime) / 1000;
   // 捕球前でも、捕球の瞬間に投げる指示は先出しできる
   if (defenseState.throw?.manualWait) return true;
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete && !defenseState.errorRecovery
+      && (defenseState.battedBall.isGrounder || defenseState.surfaceContact)) return true;
   if (!hasFielderSecuredBall(elapsedSeconds)) return false;
   return !isManualThrowInFlight(elapsedSeconds);
 }
@@ -13521,13 +13532,14 @@ function canManualDefenseThrow(targetBase) {
 // Only show possession once the live catch has actually happened.
 function awaitingFieldingContact(play) {
   const hit = play.battedBall;
-  return !!hit && !hit.wallHit && !hit.fenceOver && !hit.groundRuleDouble
+  return !!hit && (!hit.wallHit || !!play.livePath) && !hit.fenceOver && !hit.groundRuleDouble
     && !play.unifiedCircleCatchComplete && !play.pickoff && !play.rundown
     && !play.heldBallBase && !play.throw?.active;
 }
 
 function hasFielderSecuredBall(elapsedSeconds) {
   if (defenseState.rundown) return true;
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete && !defenseState.heldBallBase) return false;
   const outcome = defenseState.outcome;
   if (!outcome || outcome.pendingManualFielding) return false;
   if (!outcome.caught && !outcome.errorRecovered && !defenseState.pickoff && !defenseState.heldBallBase
@@ -14824,9 +14836,6 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   }
   const activeFenceHeight = fenceIntersection?.fenceHeight ?? defenseField.fenceHeight;
   const forceUnifiedWallHit = Boolean(battedProfile?.unifiedForceWallHit && fairDeepFlight && fenceIntersection);
-  if (forceUnifiedWallHit) {
-    distance = Math.max(distance, fenceTravelDistance + 18);
-  }
   let landingDistance = isLineLiner
     ? isHardOutfieldBounce
       ? distance * randomBetween(0.72, 0.84)
@@ -14961,6 +14970,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
       batterPowerRating: batterHomeRunPower.rating
     }
   );
+  // The older low-trajectory profile can shape the arc, but never extend its range.
   const possibleFenceOver = fairDeepFlight && fenceIntersection && possibleHomerFlightDistance > fenceTravelDistance;
   let possibleHomerHeight = driveArc ? distance * driveArc.heightRatio : isFenceEdgeFly
     ? randomBetween(330, 450) * bigOutfieldFlyHeightScale
@@ -14985,33 +14995,11 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? getBattedBallHeightAtDistance(fenceTravelDistance, {
         flightDistance: possibleHomerFlightDistance,
         maxHeight: possibleHomerHeight,
-        isLiner: driveArc && isLiner,
+        isLiner,
         trajectory
       })
     : 0;
-  const possibleHomerMeters = getBattedBallDistanceMeters(possibleHomerFlightDistance, {
-    direction,
-    fenceTravelDistance
-  });
-  const fenceMeters = getBattedBallDistanceMeters(fenceTravelDistance, {
-    direction,
-    fenceTravelDistance
-  });
-  const clearanceMeters = possibleHomerMeters - fenceMeters;
-  const clearsFenceNaturally = possibleFenceOver
-    && heightAtFence >= activeFenceHeight;
-  const possibleWallHit = !driveArc && clearsFenceNaturally
-    && Math.random() < getNaturalFenceWallHitChance({
-      powerProfile: batterHomeRunPower,
-      contactScore,
-      clearanceMeters,
-      isLiner: isLiner || isFenceLiner,
-      isDeepDrive,
-      isFenceLiner,
-      isFenceEdgeFly,
-      isToweringFly,
-      isChaseFly
-    });
+  const clearsFenceNaturally = possibleFenceOver && heightAtFence > activeFenceHeight + 1e-8;
   const domeRule = getNextDomeBattedBallRule({
     direction,
     trajectory,
@@ -15030,29 +15018,12 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     isDeepDrive,
     isFenceLiner
   });
-  let fenceOver = domeRule?.kind === "homer"
-    || (clearsFenceNaturally && !possibleWallHit);
-  if (forceUnifiedWallHit && domeRule?.kind !== "groundRuleDouble") {
-    fenceOver = false;
-  }
-  const cancelledHomerFallback = possibleWallHit ? "wall" : null;
-  const flyWallHit = driveArc ? false : trajectory === "fly"
-    ? distance >= fenceTravelDistance - (isFenceEdgeFly ? 38 : isDeepDrive ? 52 : 24)
-    : isFenceLiner
-      ? distance >= fenceTravelDistance - 70
-      : isExcellentLineLiner
-        ? distance >= fenceTravelDistance - 96
-      : distance >= defenseField.wallHitDistance;
   let groundRuleDouble = domeRule?.kind === "groundRuleDouble";
-  if (groundRuleDouble) fenceOver = false;
-  let wallHit = !groundRuleDouble
-    && !fenceOver
-    && fairDeepFlight
-    && fenceIntersection
-    && (cancelledHomerFallback === "wall" || distance >= fenceTravelDistance || flyWallHit || possibleWallHit);
-  if (forceUnifiedWallHit && !groundRuleDouble) {
-    wallHit = true;
-  }
+  const fenceOver = !groundRuleDouble && (domeRule?.kind === "homer" || clearsFenceNaturally);
+  const wallHit = Boolean(!groundRuleDouble && !fenceOver && possibleFenceOver);
+  // Never pin a short fly to the wall. Its roll can still hit the padding.
+  if (fairDeepFlight && fenceIntersection && !fenceOver && !wallHit && !groundRuleDouble)
+    landingDistance=Math.min(landingDistance,fenceTravelDistance);
   const flightDistance = fenceOver ? possibleHomerFlightDistance : wallHit ? fenceTravelDistance : groundRuleDouble ? Math.min(distance, fenceTravelDistance + 70) : landingDistance;
   const contactSpeedLift = getSolidContactSpeedLift(contactScore, profileExitVelocity);
   if (fenceOver) {
@@ -15074,7 +15045,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     && !fenceOver
     && landingDistance >= fenceDistance * 0.42
     && landingDistance <= fenceDistance * 0.78;
-  const maxHeight = driveArc || fenceOver
+  const maxHeight = driveArc || fenceOver || wallHit
     ? possibleHomerHeight
     : isPopupFly ? randomBetween(170, 230)
     : isRoutineFly ? randomBetween(320, 430) * 1.28
@@ -15092,7 +15063,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     // その場に立っている投手の捕球円に引っかかっていた。
     : isSoftDrop ? clamp(56 + Math.max(0, landingDistance - 620) * 0.14, 56, 210)
     : getBattedBallMaxHeight(trajectory, power, flightDistance) * (trajectory === "fly" ? 1.32 : 1);
-  const wallImpactHeight = wallHit ? clamp(heightAtFence || 74 + (power - 0.75) * 88, 18, activeFenceHeight - 8) : 0;
+  const wallImpactHeight = wallHit ? heightAtFence : 0;
   const rawTarget = {
     x: origin.x + direction.x * flightDistance,
     y: origin.y + direction.y * flightDistance
@@ -15101,29 +15072,13 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? fenceIntersection.point
     : fenceOver
       ? rawTarget
-      : clampPointInsideFence(rawTarget, 12);
+      : clampPointInsideFence(rawTarget, driveArc ? 0 : 12);
   const riverEntryPoint = !fenceOver && !wallHit && isPointInRiversideRiver(target)
     ? { ...target }
     : null;
   if (riverEntryPoint) {
     groundRuleDouble = true;
   }
-  const wallReboundDirection = wallHit && fenceIntersection?.normal
-    ? (() => {
-        const normal = fenceIntersection.normal;
-        const dot = direction.x * normal.x + direction.y * normal.y;
-        return normalize({
-          x: .82*(direction.x-dot*normal.x)-.58*dot*normal.x,
-          y: .82*(direction.y-dot*normal.y)-.58*dot*normal.y
-        });
-      })()
-    : { x: -direction.x, y: -direction.y };
-  const wallReboundTarget = wallHit
-    ? clampPointInsideFence({
-        x: target.x + wallReboundDirection.x * getWallReboundDistance(power),
-        y: target.y + wallReboundDirection.y * getWallReboundDistance(power)
-      }, 42)
-    : null;
   const lowGravityTimeScale = !isGrounder && !isBunt ? (getCurrentStadium().lowGravityTimeScale ?? 1) : 1;
   const ballTime = driveArc
     ? driveArc.seconds * (flightDistance / distance) * lowGravityTimeScale
@@ -15161,7 +15116,15 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ballTime,
     launchAngle: launchAngleDegrees
   }));
-  return { origin, direction, target, wallReboundTarget, distance, landingDistance, flightDistance, flightDistanceMeters, maxHeightMeters, launchAngleDegrees, exitSpeedKmh, battedProfile, power, trajectory, isGrounder, isLiner, isPopupFly, isRoutineFly, isLineLiner, isLineDrop, isFenceLiner, isFrontDrop, isLineEdge, isLineEdgeGrounder, isCenterReturnGrounder, isCenterReturnLiner, isCenterReturn: isCenterReturnGrounder || isCenterReturnLiner, isChaseFly, isToweringFly, isFenceEdgeFly, isDeepDrive, isSuperDeepDrive, isSoftDrop, isHardOutfieldHit, isHardOutfieldBounce, isDeep, isBunt, fenceOver, wallHit, cancelledHomerFallback, groundRuleDouble, riverEntryPoint, domeRule, ballTime, maxHeight, wallImpactHeight };
+  const hit = { origin, direction, target, wallReboundTarget:null, distance, landingDistance, flightDistance, flightDistanceMeters, maxHeightMeters, launchAngleDegrees, exitSpeedKmh, battedProfile, power, trajectory, isGrounder, isLiner, isPopupFly, isRoutineFly, isLineLiner, isLineDrop, isFenceLiner, isFrontDrop, isLineEdge, isLineEdgeGrounder, isCenterReturnGrounder, isCenterReturnLiner, isCenterReturn: isCenterReturnGrounder || isCenterReturnLiner, isChaseFly, isToweringFly, isFenceEdgeFly, isDeepDrive, isSuperDeepDrive, isSoftDrop, isHardOutfieldHit, isHardOutfieldBounce, isDeep, isBunt, fenceOver, wallHit, groundRuleDouble, riverEntryPoint, domeRule, ballTime, maxHeight, wallImpactHeight };
+  if (wallHit || fenceOver) {
+    hit.freeFlightDistance=possibleHomerFlightDistance;
+    if(wallHit){
+      hit.rebound=wallRebound(hit,fenceIntersection,flightDistance*(1-battedBallTravelEase)/ballTime,wallImpactHeight);
+      hit.wallReboundTarget=hit.rebound.end;
+    }
+  }
+  return hit;
 }
 
 function getNextDomeBattedBallRule({
@@ -15230,36 +15193,6 @@ function getDeepDriveBallPaceScale({ powerProfile = null, contactScore = 0.5, is
     standardPace + contactPace + superPace + (isSuperDeepDrive && resolvedPower.superPower > 0 ? 0.08 : 0),
     homeRunVarietyTuning.standardDeepDrivePaceMin,
     homeRunVarietyTuning.maxDeepDrivePace
-  );
-}
-
-function getNaturalFenceWallHitChance({
-  powerProfile = null,
-  contactScore = 0.5,
-  clearanceMeters = 0,
-  isLiner = false,
-  isDeepDrive = false,
-  isFenceLiner = false,
-  isFenceEdgeFly = false,
-  isToweringFly = false,
-  isChaseFly = false
-} = {}) {
-  if (!isDeepDrive && !isFenceLiner && !isFenceEdgeFly && !isToweringFly && !isChaseFly) return 0;
-  const resolvedPower = powerProfile || getHomeRunPowerProfile();
-  const baseRate = isLiner
-    ? homeRunVarietyTuning.lowPowerLinerWallRate
-      + resolvedPower.standardDrive
-        * (homeRunVarietyTuning.highPowerLinerWallRate - homeRunVarietyTuning.lowPowerLinerWallRate)
-    : homeRunVarietyTuning.lowPowerFlyWallRate
-      + resolvedPower.standardDrive
-        * (homeRunVarietyTuning.highPowerFlyWallRate - homeRunVarietyTuning.lowPowerFlyWallRate);
-  const clearanceRelief = clamp(clearanceMeters / 28, 0, 1) * (isLiner ? 0.2 : 0.08);
-  const contactRelief = clamp((contactScore - 0.62) / 0.38, 0, 1) * (isLiner ? 0.08 : 0.04);
-  const superPowerRelief = clamp(resolvedPower.superPower * 0.035, 0, 0.32);
-  return clamp(
-    baseRate - clearanceRelief - contactRelief - superPowerRelief,
-    resolvedPower.superPower > 0 ? 0.01 : 0.06,
-    0.72
   );
 }
 
@@ -16253,55 +16186,10 @@ function makeStrictCircleMissOutcome(fielder, battedBall, fieldingPoint, fielder
   return { kind: "single", label: hitLabels.single, scoreType: "single", caught: false, fieldingTime: Math.max(fieldingPointBallTime, fielderTime) };
 }
 
-function clearWallHitFlagsForCatch(battedBall) {
-  battedBall.wallHit = false;
-  battedBall.wallReboundTarget = null;
-  battedBall.wallImpactHeight = 0;
-  battedBall.cancelledHomerFallback = null;
-}
-
-function resolveReachableWallHitCatchOutcome(fielder, battedBall, runner = null) {
-  if (!fielder || !battedBall?.wallHit || battedBall.fenceOver || battedBall.groundRuleDouble) return null;
-  if (isInfielderRole(fielder.role)) return null;
-  const fieldingPoint = fielder.fieldingPoint || battedBall.target;
-  const routeProgress = getBattedBallRouteProgressForPoint(fieldingPoint, battedBall);
-  if (routeProgress < 0.72) return null;
-
-  const speed = getFielderSpeed(fielder);
-  const fielderReach = getStableFielderCatchRangeRadius(fielder);
-  const distanceToTarget = Number.isFinite(fielder.distanceToTarget)
-    ? fielder.distanceToTarget
-    : Math.hypot(fieldingPoint.x - fielder.x, fieldingPoint.y - fielder.y);
-  const runDistance = Math.max(0, distanceToTarget - fielderReach);
-  const reactionDelay = getFielderReactionDelay(fielder);
-  const fielderTime = runDistance <= 0
-    ? 0
-    : reactionDelay + runDistance / speed;
-  const ballTime = battedBall.ballTime ?? getBattedBallRouteArrivalTime(fieldingPoint, battedBall);
-  const fielding = getFielderFieldingRating(fielder);
-  const catchGrace = 0.02 + fielding * 0.004;
-  if (fielderTime > ballTime + catchGrace) return null;
-
-  const ballHeight = getWallHitFlightHeight(routeProgress, battedBall);
-  const maxCatchHeight = getLiveCircleCatchMaxHeight(battedBall) + 14;
-  if (ballHeight < airCatchMinHeight || ballHeight > maxCatchHeight) return null;
-
-  clearWallHitFlagsForCatch(battedBall);
-  return makeStrictCircleCatchOutcome(
-    fielder,
-    battedBall,
-    fieldingPoint,
-    Math.max(ballTime, fielderTime),
-    runner
-  );
-}
 function resolveDefenseOutcome(fielder, battedBall, runner = null) {
   if (battedBall.fenceOver) return { kind: "homer", label: hitLabels.homer, scoreType: "homer", caught: false };
-  if (battedBall.wallHit) {
-    const reachableCatch = resolveReachableWallHitCatchOutcome(fielder, battedBall, runner);
-    if (reachableCatch) return reachableCatch;
-    return { kind: "double", label: "\u30d5\u30a7\u30f3\u30b9\u76f4\u6483", scoreType: "double", caught: false };
-  }
+  // Only the live trajectory can award a catch. A carom has no base award.
+  if (battedBall.wallHit) return { kind:"single", label:hitLabels.single, scoreType:"single", caught:false, fieldingTime:battedBall.ballTime };
 
   const fieldingPoint = fielder.fieldingPoint || battedBall.target;
   const fielderReach = getStableFielderCatchRangeRadius(fielder);
@@ -16365,31 +16253,36 @@ function updateFlyReturnRequirements(elapsed) {
       else {
         runner.scored = false;
         message = "フライ捕球：ボタン0で全走者帰塁、塁指定＋1で個別帰塁";
-        if (!isPlayerRunning()) {
-          const brake = defenseState.cpuRead ? cpuAI.runnerDelay() * .74 : 0;
-          setDefenseBaseRunnerReturnDestination(runner, baseIndexByName[runner.startBase], elapsed + brake);
-          if (defenseState.cpuRead) {
+        if (runner.flightManaged || !isPlayerRunning()) {
+          // A runner already retreating keeps his route and pays no second reaction cost.
+          if (!runner.returning || runner.leadGoal !== 0) {
+            const brake = runner.flightManaged ? (runner.running ? .09 : .045) : defenseState.cpuRead ? cpuAI.runnerDelay() * .74 : 0;
+            setDefenseBaseRunnerReturnDestination(runner, baseIndexByName[runner.startBase], elapsed + brake, true);
             runner.running = runner.returning = true;
             runner.manualTargetBase = null;
-            runner.turnUntil = elapsed + brake + .18;
+            runner.turnUntil = elapsed + brake + .14;
           }
         }
         if (count.outs < 2 && cpuAI?.cpu(fieldingTeam())) queueObservedRunnerChange(elapsed);
       }
     }
-    if (runner.flyReturnRequired && runner.arrived && runner.targetBase === runner.startBase) {
+    if (runner.flyReturnRequired && runner.arrived && runner.targetBase === runner.startBase && Math.hypot(runner.x-base.x,runner.y-base.y)<=1) {
       runner.flyRetouchTime = Math.max(runner.flyCatchTime, runner.arrivalTime);
       runner.flyReturnRequired = false;
       runner.currentBase = runner.startBase;
       runner.tagUp = false;
     }
   }
+  if (defenseState.flightRead) cpuAI.tryTags(elapsed);
   if (hasPendingFlyReturns() && !cpuAI?.cpu(fieldingTeam())) retargetCpuDefenseThrowToAdvancingRunner(elapsed);
 }
 
-// Re-evaluate from observed positions every 180 ms. No access to the
-// precomputed out/hit result, catch time, error roll or stopping point.
+// The current flight reader checks the outcome only on actual contact.
 function releaseRunnersAfterLanding(t) {
+  if (defenseState.flightRead) {
+    cpuAI.readFlight(t);
+    return;
+  }
   if (defenseState.cpuRead) return;
   const p=defenseState,hit=p.battedBall;
   if(!p.baseRunners?.some(r=>r.readingFly)||!hit||p.unifiedCircleCatchComplete||
@@ -16553,15 +16446,16 @@ function updateDefensePlay(now) {
     ball.trail = [];
     defenseState.trailResetAtLanding = true;
   }
-  const heightOffset = getDefenseBallVisualHeightOffset(getDefenseBallHeightAtPoint(progress, elapsedSeconds), defenseState.battedBall);
+  const height = getDefenseBallHeightAtPoint(progress, elapsedSeconds);
+  const heightOffset = getDefenseBallVisualHeightOffset(height, defenseState.battedBall);
   const trail=ball.trail;
   const last=trail.at(-1);
   const velocity=last?Math.hypot(ball.x-last.x,ball.y-last.y)/Math.max(.001,elapsedSeconds-last.elapsedSeconds):0;
   const lifetime=defenseState.throw?.active ? .115 : clamp(velocity/4600,.045,.155);
-  trail.push({x:ball.x,y:ball.y,progress,elapsedSeconds,heightOffset});
+  trail.push({x:ball.x,y:ball.y,progress,elapsedSeconds,heightOffset,height});
   while(trail.length>26 || trail[0]?.elapsedSeconds<elapsedSeconds-lifetime)trail.shift();
   const hit=defenseState.battedBall;
-  if(!defenseState.impact && hit && !hit.fenceOver && !hit.wallHit && !defenseState.unifiedCircleCatchComplete
+  if(!defenseState.livePath && !defenseState.impact && hit && !hit.fenceOver && !hit.wallHit && !defenseState.unifiedCircleCatchComplete
       && !defenseState.throw?.active && elapsedSeconds>=getBattedBallFirstLandingTime(hit)) {
     defenseState.impact={x:ball.x,y:ball.y,t:elapsedSeconds,dirt:isFieldDirt(ball),power:hit.power??.4};
   }
@@ -16572,8 +16466,8 @@ function updateDefensePlay(now) {
     addDefenseVisualEvent("捕球！", defenseState.target, "#aee7ff", 650);
   }
 
+  const previousFielders=defenseState.fielders;
   const previousMovementElapsed = defenseState.lastMovementElapsedSeconds ?? 0;
-  matchEvents?.defense(elapsedSeconds, heightOffset);
   const movementDeltaSeconds = clamp(elapsedSeconds - previousMovementElapsed, 0, 0.08);
   defenseState.outfieldPursuit = getLiveOutfieldPursuit(elapsedSeconds);
   updateFieldAssignments(elapsedSeconds);
@@ -16595,13 +16489,16 @@ function updateDefensePlay(now) {
   defenseState.lastMovementElapsedSeconds = elapsedSeconds;
 
   fieldScene?.observe?.(defenseState, elapsedSeconds);
-  resolveUnifiedFielderCircleCatch(elapsedSeconds);
+  if(defenseState.livePath)updateLiveBall(elapsedSeconds,previousMovementElapsed,previousFielders);
+  else resolveUnifiedFielderCircleCatch(elapsedSeconds);
+  matchEvents?.defense(elapsedSeconds, heightOffset);
   if (defenseState.unifiedCircleCatchComplete) matchEvents?.catchFeedback?.();
   updateFlyReturnRequirements(elapsedSeconds);
-  resolveUnifiedCircleMissAfterArrival(elapsedSeconds);
+  if (!defenseState.livePath) resolveUnifiedCircleMissAfterArrival(elapsedSeconds);
   updateDefenseLandingMissVisual(elapsedSeconds);
   showImmediateCatchOutCall(elapsedSeconds);
 
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete && !hit.fenceOver) return;
   if (shouldResolveDefensePlayNow(elapsedSeconds)) {
     finishDefensePlay();
     return;
@@ -16622,6 +16519,7 @@ function updateDefensePlay(now) {
 }
 
 function getCompletedInfieldCatchHoldPoint(fielder, elapsedSeconds) {
+  if(defenseState.livePath && !defenseState.unifiedCircleCatchComplete)return null;
   if (!fielder || fielder.role !== defenseState.chosenFielder?.role) return null;
   if (defenseState.coverage?.jobs[fielder.role]?.kind==="back") return null;
   if (!isInfielderRole(fielder.role) && !defenseState.unifiedCircleCatchComplete) return null;
@@ -16630,6 +16528,140 @@ function getCompletedInfieldCatchHoldPoint(fielder, elapsedSeconds) {
   const fieldingTime = outcome.fieldingTime ?? defenseState.battedBall?.ballTime ?? 0;
   if (elapsedSeconds + 0.001 < fieldingTime) return null;
   return outcome.fieldingPoint;
+}
+
+// Check the relative motion over one simulation tick. Split at the ground
+// and fence so a carom never creates a chord through the wall.
+function resolveLiveContact(t,previousTime,previousFielders) {
+  const p=defenseState,h=p.battedBall,path=p.livePath;
+  const start=Math.max(0,previousTime);
+  const stop=h.fenceOver?Math.min(t,path.wallTime):t;
+  if(start>=stop)return false;
+  const times=[start,stop];
+  for(const event of [path.groundTime,path.wallTime])
+    if(event>start && event<=stop)times.push(event-1e-7,event);
+  times.sort((a,b)=>a-b);
+  const radius=ball.radius||8;
+  const pos=time=>liveBallPoint(h,path,time);
+  const flightEnd=Math.min(path.groundTime,path.wallTime);
+  const moves=p.fielders.map((f,i)=>{
+    const current=getDefenseFielderSimulationPosition(f);
+    const old=getDefenseFielderSimulationPosition(previousFielders[i]||f);
+    return {f,current,old,r:getFielderCatchRangeRadius(f,h)};
+  });
+  let best=null;
+  for(let k=1;k<times.length;k++){
+    const a=times[k-1],b=times[k];
+    if(b<=a)continue;
+    const left=pos(a),right=pos(b);
+    const air=!h.isGrounder && a<flightEnd;
+    const nearFence=air && path.nearFence && getFenceBoundaryDistanceForPoint(right)-getFenceDistance(right)<path.warning;
+    const height=liveBallHeight(h,path,b);
+    const highest=nearFence?path.jumpReach:path.reach;
+    if(height>highest && liveBallHeight(h,path,a)>highest)continue;
+    for(const {f,old,current,r} of moves){
+      const at=time=>{
+        const u=(time-start)/(t-start);
+        return {x:lerp(old.x,current.x,u),y:lerp(old.y,current.y,u)};
+      };
+      const A=at(a),B=at(b);
+      const x=left.x-A.x,y=left.y-A.y;
+      const dx=right.x-B.x-x,dy=right.y-B.y-y;
+      const u=clamp(-(x*dx+y*dy)/Math.max(.000001,dx*dx+dy*dy),0,1);
+      const reach=r+radius;
+      if(Math.hypot(x+dx*u,y+dy*u)>reach+.1)continue;
+      // Test the closest approach even when both samples missed the circle.
+      const candidates=[b];
+      if(u>0&&u<1)candidates.push(lerp(a,b,u));
+      if(liveBallHeight(h,path,a)<=highest && height>highest)candidates.push(a);
+      for(const time of candidates){
+        if(h.fenceOver && time>=path.wallTime)continue;
+        const point=at(time),v=pos(time);
+        const d=Math.hypot(v.x-point.x,v.y-point.y);
+        if(d>reach)continue;
+        const z=liveBallHeight(h,path,time);
+        if(z>highest)continue;
+        const track=nearFence && time<flightEnd;
+        const jump=track && z>path.normalReach;
+        if(track){
+          if(!outfielderRoles.includes(f.role)||isPastOutfieldFence(point))continue;
+          const ready=path.ready.get(f.role);
+          if(jump && (!path.jumpNeeded || ready==null || time-ready<liveBallTuning.jumpSetup || d>r*.82))continue;
+          if(!jump && d>reach*.94)continue;
+        }
+        if(!best||time<best.time||time===best.time&&d<best.d)
+          best={f,point,v,time,d,jump,track,z};
+      }
+    }
+    if(best)break;
+  }
+  if(!best)return false;
+  const {f,point,v,time,jump,track,z}=best;
+  ball.x=v.x;ball.y=v.y;
+  if(time<path.wallTime && (h.wallHit||h.fenceOver)){
+    // Retire only an intercepted prediction. Keep the sampled path intact.
+    h.wallHit=false;h.fenceOver=false;p.homeRunFireworks=null;
+  }
+  completeUnifiedCircleCatch(f,point,time,z);
+  if(p.catchVisual && track){
+    p.catchVisual.fenceJump=jump;
+    if(jump)p.catchVisual.catchStyle="jump";
+    else if(p.catchVisual.catchStyle==="jump")p.catchVisual.catchStyle="stretch";
+  }
+  return true;
+}
+
+function updateLiveBall(t,previousTime,previousFielders){
+  const p=defenseState,path=p.livePath,h=p.battedBall;
+  if(!path||p.unifiedCircleCatchComplete||p.errorRecovery)return;
+  // A player needs time to plant before a jump. Being somewhere inside
+  // the ordinary fielding circle on the last tick is not enough.
+  if(path.nearFence && t<Math.min(path.wallTime,path.groundTime)){
+    const aim=h.fenceOver?path.fence?.point:h.target;
+    if(aim){
+      for(const f of p.fielders){
+        if(!outfielderRoles.includes(f.role))continue;
+        const loc=getDefenseFielderSimulationPosition(f);
+        if(Math.hypot(loc.x-aim.x,loc.y-aim.y)>getFielderCatchRangeRadius(f,h))
+          path.ready.delete(f.role);
+        else if(!path.ready.has(f.role))path.ready.set(f.role,t);
+      }
+    }
+  }
+  const caught=resolveLiveContact(t,previousTime,previousFielders);
+  const until=caught?(p.catchVisual?.startTime??p.errorRecovery?.startTime??t):t;
+  if(until>=path.groundTime && !p.surfaceContact){
+    p.surfaceContact="ground";
+    const point=liveBallPoint(h,path,path.groundTime);
+    p.impact={...point,t:path.groundTime,dirt:isFieldDirt(point),power:h.power??.4};
+  }
+  if(path.rebound && until>=path.wallTime){
+    p.surfaceContact ||= "wall";
+    p.wallContactTime=path.wallTime;
+  }
+  if(caught){
+    const command=p.queuedThrow;
+    p.queuedThrow=null;
+    if(command && p.outcome.needsThrow)handleDefenseThrowCommand(command.targetBase,command.options);
+    return;
+  }
+  if(h.fenceOver && t>=path.wallTime && !p.clearedFence){
+    p.clearedFence=true;
+    for(const r of p.baseRunners){
+      if(!r.readingFly)continue;
+      const route=createBaseRunnerRoute(baseIndexByName[r.startBase],4);
+      route[0]={x:r.x,y:r.y};
+      const duration=getRunnerRouteDistance(route)/r.speed;
+      Object.assign(r,{readingFly:false,returning:false,arrived:false,running:true,scored:true,
+        targetBase:"home",route,routeStartTime:t,routeDuration:duration,arrivalTime:t+duration});
+    }
+  }
+  // A missed prediction cannot retire a batter, launch a throw, or change
+  // the endpoint. Keep defending the free ball until actual pickup.
+  if(p.surfaceContact && p.outcome.caught){
+    p.throw=null;
+    p.outcome={kind:"single",scoreType:"single",label:hitLabels.single,caught:false,needsThrow:false,fieldingTime:t};
+  }
 }
 
 function resolveUnifiedFielderCircleCatch(elapsedSeconds) {
@@ -16661,15 +16693,15 @@ function resolveUnifiedFielderCircleCatch(elapsedSeconds) {
   return true;
 }
 
-function completeUnifiedCircleCatch(fielder, fieldingPoint, elapsedSeconds) {
+function completeUnifiedCircleCatch(fielder, fieldingPoint, elapsedSeconds, sampledHeight = null) {
   const battedBall = defenseState.battedBall;
-  const contactHeight = getDefenseBallHeightAtPoint(
+  const contactHeight = sampledHeight ?? getDefenseBallHeightAtPoint(
     clamp((gameNow() - defenseState.startTime) / defenseState.duration, 0, 1),
     elapsedSeconds
   );
   const caughtInAir = isCaughtAirBattedBallAtTime(battedBall, elapsedSeconds, contactHeight);
 
-  startDefenseCatchVisual(fielder, fieldingPoint, elapsedSeconds, caughtInAir);
+  startDefenseCatchVisual(fielder, fieldingPoint, elapsedSeconds, caughtInAir, contactHeight);
   defenseState.unifiedCircleCatchComplete = true;
   defenseState.throw = null;
 
@@ -16692,11 +16724,10 @@ function completeUnifiedCircleCatch(fielder, fieldingPoint, elapsedSeconds) {
   completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSeconds, caughtInAir);
 }
 
-function startDefenseCatchVisual(fielder, fieldingPoint, elapsedSeconds, caughtInAir) {
+function startDefenseCatchVisual(fielder, fieldingPoint, elapsedSeconds, caughtInAir, sampledHeight=null) {
   const battedBall = defenseState.battedBall;
   if (!battedBall || !fieldingPoint) return;
-  const progress = clamp((gameNow() - defenseState.startTime) / defenseState.duration, 0, 1);
-  const height = getDefenseBallHeightAtPoint(progress, elapsedSeconds);
+  const height = sampledHeight ?? getDefenseBallHeightAtPoint(0,elapsedSeconds);
   const visualHeight = getDefenseBallVisualHeightOffset(height, battedBall);
   const catchRadius = getFielderCatchRangeRadius(fielder, battedBall);
   const catchDistance = Math.hypot(ball.x - fieldingPoint.x, ball.y - fieldingPoint.y);
@@ -16863,7 +16894,7 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
     ? { ...entry, currentX: fieldingPoint.x, currentY: fieldingPoint.y, fieldingPoint }
     : entry);
   defenseState.baseRunners = refreshDefenseBaseRunnerAnimations(outcome, battedBall, null, chosenFielder, fieldingPoint);
-  if (defenseState.cpuRead) cpuAI.onCatch(elapsedSeconds);
+  if (defenseState.cpuRead || defenseState.flightRead) cpuAI.onCatch(Math.max(elapsedSeconds,defenseState.lastMovementElapsedSeconds??0));
   demoteBatterRunnerTargetIfBaseTaken(defenseState.runner, defenseState.baseRunners);
   defenseState.forceTargets = createForceTargetsForPlay(battedBall, outcome);
   if (outcome.needsThrow) {
@@ -16982,14 +17013,14 @@ function isCaughtAirBattedBall(battedBall) {
   return Boolean(battedBall && !battedBall.isGrounder);
 }
 
-// 落下時刻だけで判定すると、描画上まだ浮いているボールが地面扱いになり、
-// 「ノーバウンド捕球に見えるのにゴロ処理」という食い違いが出る。
-// 接触時の高さが分かる場合はそちらを優先する。
+// A rebound can be high but it can never restore a fly out.
 function isCaughtAirBattedBallAtTime(battedBall, elapsedSeconds, contactHeight = null) {
   if (!isCaughtAirBattedBall(battedBall)) return false;
-  if (Number.isFinite(contactHeight) && contactHeight >= airCatchMinHeight) return true;
-  const firstLandingTime = Math.max(0, battedBall.ballTime ?? 0);
-  return elapsedSeconds <= firstLandingTime + 0.08;
+  const p=defenseState.battedBall===battedBall?defenseState:null;
+  if(p?.surfaceContact || p?.errorRecovery)return false;
+  const path=p?.livePath;
+  // Foul pops and bunts retain their dedicated animation clock.
+  return elapsedSeconds < (path?Math.min(path.groundTime,path.wallTime):getBattedBallFirstLandingTime(battedBall));
 }
 
 // 直接捕球を狙ったライナーは一定確率で弾く。
@@ -17354,7 +17385,7 @@ function getLiveOutfieldPursuit(elapsedSeconds) {
     || (defenseState.throw && elapsedSeconds >= defenseState.throw.startTime)
     || hit.fenceOver || hit.groundRuleDouble || hit.isFoulBall) return null;
   if (elapsedSeconds <= (hit.ballTime ?? 0)) return null;
-  if (defenseState.outcome?.caught && !defenseState.outcome.needsThrow) return null;
+  if (!defenseState.livePath && defenseState.outcome?.caught && !defenseState.outcome.needsThrow) return null;
   const origin = defenseState.origin;
   const distance = Math.hypot(ball.x - origin.x, ball.y - origin.y);
   if (distance < 620) return null;
@@ -17454,6 +17485,12 @@ function showImmediateCatchOutCall(elapsedSeconds) {
 }
 
 function getDefenseFielderChaseTarget(elapsedSeconds) {
+  if(defenseState.livePath && !defenseState.unifiedCircleCatchComplete){
+    const h=defenseState.battedBall;
+    if(h.fenceOver)return defenseState.livePath.fence?.point || defenseState.target;
+    if(defenseState.surfaceContact)return liveBallPoint(h,defenseState.livePath,elapsedSeconds+.08);
+    if(h.wallHit)return h.target;
+  }
   if (defenseState.battedBall?.fenceOver) return defenseState.target;
   const ballTime = Math.max(0.1, defenseState.battedBall?.ballTime ?? 1);
   if (isOutfieldFlyChaseToLanding(defenseState.battedBall, elapsedSeconds, ballTime)) {
@@ -17787,6 +17824,10 @@ function updateDefenseBaseRunners(elapsedSeconds) {
     updateDefenseBaseRunnerTouchedBase(runner, runnerProgress);
     runner.arrived = runnerProgress >= 1;
     if (runner.arrived) {
+      if (runner.readingFly) {
+        runner.running = runner.returning = false;
+        return;
+      }
       runner.currentBase = runner.targetBase || runner.startBase;
       runner.reachedBaseTime = runner.arrivalTime;
       runner.running = false;
@@ -17971,6 +18012,8 @@ function getDefenseThrowOutResults(throwState) {
 function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
   if (defenseState.rundown) return { x: defenseState.rundown.x, y: defenseState.rundown.y };
   if (defenseState.errorRecovery) return getFieldingErrorBallPoint(elapsedSeconds);
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete)
+    return liveBallPoint(defenseState.battedBall,defenseState.livePath,elapsedSeconds);
   if (defenseState.outcome?.errorRecovered && (!defenseState.throw || elapsedSeconds < defenseState.throw.startTime)) {
     return defenseState.outcome.fieldingPoint;
   }
@@ -18058,6 +18101,134 @@ function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
     x: landing.x + (defenseState.target.x - landing.x) * t,
     y: landing.y + (defenseState.target.y - landing.y) * t
   };
+}
+
+// 4-F.1. The fielder's predicted interception is never the free ball's
+// endpoint. Build one track per fair ball, sampled by simulation and drawing.
+const liveBallTuning = {
+  normalReachMeters: 2.25, jumpReachMeters: 2.95, jumpSetup: .16,
+  warningTrackMeters: 6, wallNormal: .54, wallTangent: .80,
+  maxRollTime: 5.2, grassCarry: .96, dirtCarry: 1.04
+};
+
+function flightFraction(t) {
+  const u=clamp(t,0,1);
+  return lerp(u,u*u*(3-2*u),battedBallTravelEase);
+}
+
+function timeAtFraction(fraction,curve) {
+  let lo=0,hi=1;
+  for(let i=0;i<24;i++) {
+    const mid=(lo+hi)/2;
+    if(curve(mid)<fraction)lo=mid;else hi=mid;
+  }
+  return (lo+hi)/2;
+}
+
+function wallRebound(hit,intersection,speed,height) {
+  const {point}=intersection;
+  const center=getFenceCenter();
+  const n=intersection.normal || normalize({x:point.x-center.x,y:point.y-center.y});
+  const v=hit.direction,dot=v.x*n.x+v.y*n.y;
+  const normal=liveBallTuning.wallNormal*dot;
+  const tangent=liveBallTuning.wallTangent;
+  const reflected={x:tangent*(v.x-dot*n.x)-normal*n.x,y:tangent*(v.y-dot*n.y)-normal*n.y};
+  const dir=normalize(reflected);
+  const outgoing=speed*Math.hypot(reflected.x,reflected.y);
+  const drop=clamp(Math.sqrt(height/300),0,.84);
+  // More time above the turf means less loss to rolling friction.
+  const carry=outgoing*clamp(.24+outgoing/850+drop*.45,.24,1.35);
+  const end=clampPointInsideFence({x:point.x+dir.x*carry,y:point.y+dir.y*carry},0);
+  const distance=Math.hypot(end.x-point.x,end.y-point.y);
+  return {point,end,drop,height,duration:Math.max(.02,2*distance/Math.max(1,outgoing))};
+}
+
+function createLiveBallPath(hit) {
+  if(!hit || hit.isBunt || hit.isFoulBall || hit.groundRuleDouble || hit.domeRule?.kind==="homer")return null;
+  const {origin,target,ballTime:t,direction}=hit;
+  const fence=getFenceIntersectionFromPoint(origin,direction);
+  const travel=Math.hypot(target.x-origin.x,target.y-origin.y);
+  const path={start:target,startTime:t,groundTime:t,end:target,duration:0,wallTime:Infinity,
+    fence,ready:new Map(),reach:getLiveCircleCatchReachHeight(),
+    warning:getFieldUnitsForMeters(liveBallTuning.warningTrackMeters,direction),
+    jumpReach:getFieldUnitsForMeters(liveBallTuning.jumpReachMeters,direction),
+    normalReach:getFieldUnitsForMeters(liveBallTuning.normalReachMeters,direction)};
+  // A low ball descending into a waiting glove needs no jump.
+  path.jumpNeeded=hit.fenceOver || (hit.wallHit && hit.wallImpactHeight>path.normalReach);
+  path.nearFence=hit.fenceOver || hit.wallHit || (fence && fence.travelDistance-travel<path.warning);
+  if(hit.fenceOver){
+    path.groundTime=Infinity;
+    path.wallTime=fence?t*timeAtFraction(fence.travelDistance/travel,flightFraction):t;
+    return path;
+  }
+  if(hit.wallHit && fence){
+    path.wallTime=t;
+    path.groundTime=Infinity;
+    path.rebound=hit.rebound || wallRebound(hit,fence,travel*(1-battedBallTravelEase)/t,hit.wallImpactHeight);
+    path.end=path.rebound.end;
+    path.duration=path.rebound.duration;
+    hit.wallReboundTarget=path.end;
+    return path;
+  }
+  const ground=hit.isGrounder;
+  const energy=getBattedBallRollSpeedRatio(hit);
+  const shape=getRollEndSpeedRatio(hit);
+  const integral=getRollingDistanceIntegral(1,shape);
+  const speed=ground ? lerp(defenseRollTuning.slowGrounderSpeed,defenseRollTuning.hardGrounderSpeed,energy)
+    : getAirBallRollAverageSpeed(hit)/integral;
+  const patch=isFieldDirt(target)?liveBallTuning.dirtCarry:liveBallTuning.grassCarry;
+  // Grounders already lose speed continuously from the bat. Do not apply
+  // a second impact multiplier or restart their motion at the first hop.
+  const strong=ground || hit.isLiner || hit.launchAngleDegrees<21;
+  const seconds=ground ? lerp(1.65,5.55,energy)
+    : strong ? lerp(1.65,liveBallTuning.maxRollTime,energy) : lerp(1.05,2.65,energy);
+  const distance=speed*integral*seconds*patch;
+  path.start=ground?origin:target;
+  path.startTime=ground?0:t;
+  path.duration=seconds*patch;
+  path.shape=shape;
+  path.end={x:path.start.x+direction.x*distance,y:path.start.y+direction.y*distance};
+  // A landing exactly at a polygon edge can be a few ulps past it.
+  // Treat this as immediate contact, never an open path into the stands.
+  const room=fence ? Math.max(0,fence.travelDistance-(ground?0:travel)) : Infinity;
+  if(distance>room){
+    const fraction=room===0?0:timeAtFraction(room/distance,u=>getRollingDistanceIntegral(u,shape)/integral);
+    const impactSpeed=speed*(1-(1-shape)*fraction-shape*fraction**12);
+    path.wallTime=path.startTime+fraction*path.duration;
+    const height=getPostLandingBounceHeight(Math.max(0,path.wallTime-t),hit,path.duration);
+    path.rebound=wallRebound(hit,fence,impactSpeed,height);
+  }
+  return path;
+}
+
+function liveBallPoint(hit,path,t) {
+  if(path.rebound && t>=path.wallTime) {
+    const {point,end,duration}=path.rebound;
+    const u=clamp((t-path.wallTime)/duration,0,1);
+    return {x:lerp(point.x,end.x,u*(2-u)),y:lerp(point.y,end.y,u*(2-u))};
+  }
+  if(t<path.startTime || hit.fenceOver){
+    const u=flightFraction(t/hit.ballTime);
+    return {x:lerp(hit.origin.x,hit.target.x,u),y:lerp(hit.origin.y,hit.target.y,u)};
+  }
+  const u=clamp((t-path.startTime)/Math.max(.001,path.duration),0,1);
+  const fraction=getRollingDistanceIntegral(u,path.shape)/getRollingDistanceIntegral(1,path.shape);
+  return {x:lerp(path.start.x,path.end.x,fraction),y:lerp(path.start.y,path.end.y,fraction)};
+}
+
+function liveBallHeight(hit,path,t) {
+  if(path.rebound && t>=path.wallTime){
+    const {height,drop,duration}=path.rebound,age=t-path.wallTime;
+    if(age<drop)return height*(1-(age/drop)**2);
+    return Math.min(1,height/40)*getPostLandingBounceHeight(age-drop,hit,Math.max(0,duration-drop));
+  }
+  if(t<path.groundTime){
+    if(hit.isGrounder)return getGrounderFlightHeight(t/hit.ballTime,hit);
+    if(path.rebound && path.wallTime<path.groundTime)return getWallHitFlightHeight(t/hit.ballTime,hit);
+    const u=t/hit.ballTime;
+    return getBattedBallFlightHeight(hit.fenceOver?flightFraction(u):u,hit);
+  }
+  return getPostLandingBounceHeight(t-path.groundTime,hit,path.duration+path.startTime-path.groundTime);
 }
 
 function isRollingPastLanding(hit, target) {
@@ -18162,9 +18333,10 @@ function getAirBallRollAverageSpeed(hit, landing = hit?.target) {
   // 空中軌道の終端では smoothstep の傾きが 0。残る直線成分が着地直前の水平速度。
   const incoming = distance * (1 - battedBallTravelEase) / hit.ballTime;
   const speedRatio = getBattedBallRollSpeedRatio(hit);
-  const retention = hit.isLiner || isDeepDriveFrontLandingBall(hit)
-    ? lerp(0.78, 0.93, speedRatio)
-    : lerp(0.66, 0.82, speedRatio);
+  const low=hit.isLiner || isDeepDriveFrontLandingBall(hit) || hit.launchAngleDegrees<21;
+  const high=hit.isToweringFly || hit.isPopupFly || hit.launchAngleDegrees>=49;
+  const retention=low ? lerp(.80,.94,speedRatio)
+    : high ? lerp(.28,.48,speedRatio) : lerp(.56,.70,speedRatio);
   const initialSpeed = Math.min(incoming * retention, defenseRollTuning.maxAirBallRollSpeed);
   return initialSpeed * getRollingDistanceIntegral(1, getRollEndSpeedRatio(hit));
 }
@@ -23744,6 +23916,7 @@ function getBattedBallFirstLandingPoint(battedBall) {
   if (!battedBall?.target) return null;
   if (defenseState?.active && defenseState.battedBall === battedBall) {
     if (defenseState.grounderFirstBounce) return defenseState.grounderFirstBounce;
+    if (defenseState.livePath) return battedBall.target;
     if (defenseState.outcome?.caught && !defenseState.outcome?.needsThrow && defenseState.target) {
       return defenseState.target;
     }
@@ -23753,6 +23926,7 @@ function getBattedBallFirstLandingPoint(battedBall) {
 }
 
 function getBattedBallFirstLandingTime(battedBall) {
+  if(defenseState.livePath && defenseState.battedBall===battedBall)return battedBall.ballTime;
   if (defenseState?.active && defenseState.battedBall === battedBall) {
     if (defenseState.outcome?.caught && !defenseState.outcome?.needsThrow) {
       return Math.max(0.1, defenseState.outcome.fieldingTime ?? battedBall?.ballTime ?? 1);
@@ -25042,11 +25216,13 @@ function getDefenseBallVisualHeightOffset(heightOffset, battedBall) {
 
 function drawWallImpactEffect(elapsedSeconds, heightOffset) {
   const battedBall = defenseState.battedBall;
-  if (!battedBall?.wallHit) return;
-  const impactTime = battedBall.ballTime ?? 0;
+  if (!battedBall?.wallHit && defenseState.wallContactTime==null) return;
+  const impactTime = defenseState.wallContactTime ?? battedBall.ballTime ?? 0;
   const impactAge = elapsedSeconds - impactTime;
   if (impactAge < 0 || impactAge > 0.5) return;
-  const impactPoint = defenseState.landingTarget || battedBall.target;
+  const rebound = defenseState.livePath?.rebound;
+  const impactPoint = rebound?.point || defenseState.landingTarget || battedBall.target;
+  if(rebound)heightOffset=getDefenseBallVisualHeightOffset(rebound.height,battedBall);
   const alpha = 1 - impactAge / 0.5;
   ctx.save();
   ctx.strokeStyle = `rgba(255, 242, 168, ${0.85 * alpha})`;
@@ -25066,6 +25242,8 @@ function drawWallImpactEffect(elapsedSeconds, heightOffset) {
 function getDefenseBallHeightAtPoint(progress, elapsedSeconds = 0) {
   if (defenseState.rundown) return 24;
   if (defenseState.errorRecovery) return getFieldingErrorBallHeight(elapsedSeconds);
+  if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete)
+    return liveBallHeight(defenseState.battedBall,defenseState.livePath,elapsedSeconds);
   if (defenseState.outcome?.errorRecovered && (!defenseState.throw || elapsedSeconds < defenseState.throw.startTime)) return 0;
   const throwState = defenseState.throw;
   if (throwState && elapsedSeconds >= throwState.startTime) {
@@ -25184,6 +25362,8 @@ function getPostLandingBounceHeight(seconds, battedBall, rollTime = Infinity) {
 
 function getWallHitFlightHeight(progress, battedBall) {
   const t = clamp(progress, 0, 1);
+  if(battedBall.freeFlightDistance)
+    return getBattedBallFlightHeight(flightFraction(t)*battedBall.flightDistance/battedBall.freeFlightDistance,battedBall);
   if (battedBall.battedProfile?.driveArc) {
     return getBattedBallFlightHeight(t * battedBall.flightDistance / battedBall.distance, battedBall);
   }

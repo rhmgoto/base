@@ -567,18 +567,18 @@ const liner = { isLiner: true, ballTime: 0.6 };
 const popup = { isPopupFly: true, ballTime: 2.0 };
 const grounder = { isGrounder: true, ballTime: 0.4 };
 
-// 落下時刻を過ぎていても、まだ浮いているなら空中で捕ったとみなす
+// 一度落ちた打球は、跳ねてもノーバウンド捕球に戻らない
 assert(
-  run(`return isCaughtAirBattedBallAtTime(${JSON.stringify(liner)}, 1.5, 36);`) === true,
-  "落下時刻を過ぎていても、高さが残っていればノーバウンド捕球とすべき"
+  run(`return isCaughtAirBattedBallAtTime(${JSON.stringify(liner)}, 1.5, 36);`) === false,
+  "ライナーのバウンド後に高さだけでアウトにしない"
 );
 assert(
   run(`return isCaughtAirBattedBallAtTime(${JSON.stringify(liner)}, 1.5, 0);`) === false,
   "地面に着いた打球はノーバウンド捕球にしないべき"
 );
 assert(
-  run(`return isCaughtAirBattedBallAtTime(${JSON.stringify(popup)}, 2.4, 20);`) === true,
-  "内野ポップフライも高さが残っていればノーバウンド捕球とすべき"
+  run(`return isCaughtAirBattedBallAtTime(${JSON.stringify(popup)}, 2.4, 20);`) === false,
+  "落ちた内野ポップフライを直接捕球にしない"
 );
 // ゴロは高さがあっても地面の打球として扱う
 assert(
