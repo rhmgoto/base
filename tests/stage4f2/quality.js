@@ -27,9 +27,15 @@ function check({cases,key}){
  return out;
 }
 const run=(key,source)=>E.simulate(ui,check,{cases,key},s=>source||s);
+// The F.2 panel compares rewards on the same contact. Keep the original
+// historical comparison on the pre-F.3 sweep, then verify the live sweep.
 const live=run(null), original=run(null,old);
+const src=E.read('script.js');
+const reward=(s,key)=>E.replace(s,'const defaultReward = "final";','const defaultReward = "'+key+'";');
+const historical=run(null,reward(E.replace(src,'const impactPreset = "final";','const impactPreset = "base";'),'before'));
+assert.deepStrictEqual(historical.map(r=>r.live.actual),original.map(r=>r.live.actual));
 for(const key of ['before','A','B','C','D']){
- const paired=run(key),single=key==='before'?original:run(null,E.replace(E.read('script.js'),'const defaultReward = "final";','const defaultReward = "'+key+'";'));
+ const paired=run(key),single=run(null,reward(src,key));
  let n=0;
  paired.forEach(({live:actual,other},i)=>{
   assert.deepStrictEqual(actual,live[i].live);

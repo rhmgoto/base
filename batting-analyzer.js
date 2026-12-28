@@ -454,11 +454,13 @@ window.battingAnalyzer = (() => {
     } finally { pendingTest=null; }
   }
 
+  let priorImpact=false;
   function runTrial(settings) {
     if (mounted && !worker) throw new Error("解析専用の実行環境が必要です");
     const oldRandom=Math.random;
     Math.random=seedRandom(settings.seed);
     try {
+      priorImpact=worker && settings.impactVersion==="4-F.2";
       if(worker)audioSettings.bgm=audioSettings.soundEffects=false;
       startGame("practice");
       enabled=!!settings.observe; trial=true;
@@ -477,6 +479,7 @@ window.battingAnalyzer = (() => {
         if (!requested && ball.inPitch && settings.method!=="take" && time>=initialPlate+settings.delay) {
           requested=true;
           if (settings.method==="bunt") {keysDown.add("3");startBuntStance(time);}
+          else if(settings.impactVersion) startSwing(initialPlate+settings.delay,settings.method,playerSwingProfile(settings.method));
           else startSwing(time,settings.method);
           if (swingState.didSwingThisPitch) actualStart=swingState.startTime;
         }
@@ -508,6 +511,7 @@ window.battingAnalyzer = (() => {
       Math.random=oldRandom;
       gameClock.sampled=null;
       clearMatchInput();
+      priorImpact=false;
       enabled=false; trial=false; pendingTest=null;
     }
   }
@@ -629,7 +633,13 @@ window.battingAnalyzer = (() => {
       '<header><div><small>BATTING ANALYZER</small><h2>打撃解析</h2></div><button data-action="close">閉じる</button></header>'+
       '<div class="ba-tools"><label>表示 <select data-ui="preset">'+setOptions(presets.map(p=>p[0]),presets.map((_,i)=>i))+'</select></label>'+
       '<label>配置 <select data-ui="dock"><option value="side">サイドバー</option><option value="below">画面下</option></select></label></div>'+
-      '<details data-ui="rewardPanel"><summary>好ミートの打球比較　4-F.2</summary>'+
+      '<details data-ui="impactPanel"><summary>同一入力の比較　4-F.2 ／ 4-F.3</summary>'+
+      '<p>「投球の再現・自動計測」の条件を使用。60Hz・手動応答・投球目標固定。「現在」は初期位置で比較します。</p>'+
+      '<div class="ba-settings">'+
+      number("inputMs","到達予定からの入力差 ms",-96.2,-400,0,.1)+'</div>'+
+      '<button data-action="impactPair">2方式を独立に計測</button><p data-ui="impactStatus" role="status"></p>'+
+      '<div class="ba-scroll"><table class="ba-comparison" data-ui="impactTable"></table></div></details>'+
+      '<details data-ui="rewardPanel"><summary>好ミートの打球比較　4-F.2各案（同じ接触）</summary>'+
       '<div class="ba-tools"><label>次の比較 <select data-ui="rewardMode">'+setOptions(Object.values(rewardNames),Object.keys(rewardNames))+'</select></label><b>対 正式版</b></div>'+
       '<div class="ba-scroll"><table class="ba-comparison" data-ui="rewardReport"></table></div>'+
       '<p data-ui="rewardMessage"></p></details>'+
@@ -802,6 +812,7 @@ window.battingAnalyzer = (() => {
       return;
     }
     if (["zones","paired","sweep","speeds","meet","hbp","curve"].includes(action)) { startTest(action);return;}
+    if (action==="impactPair") {startTest(action);return;}
     if (action==="cancel") {stopTest();ui.testStatus.textContent="計測を中断しました。";return;}
     if (["csv","json","png"].includes(action)) {exportData(action);return;}
     if (!frames.length) {
@@ -1313,9 +1324,32 @@ window.battingAnalyzer = (() => {
     return rows;
   }
 
+  function renderImpactPair(pair) {
+    const show=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):"—";
+    const cause={extension:"補助帯",timing:"タイミング",direction:"方向",chance:"追加抽選"};
+    const columns=pair.map(({pitch:p,actualDelay})=>{
+      const c=p.contact, f=p.flight, g=getSwingExecutionGrade(c);
+      const why=p.fieldFoul?"着地・転がり":p.result.kind==="foul"?cause[p.result.profile?.foulCause]||"ファウル":"—";
+      return [show(actualDelay),c?show(c.x)+" / "+show(c.y):"接触なし",show(c?.timeDiff),
+        ...[c?.timingScore,c?.sweetSpotScore,c?.zoneScore,c?.barrelScore].map(show),
+        g?g.rank+" "+g.score:"—",show(p.unified?.quality),why,show(f?.exitSpeedKmh),
+        show(f?.launchAngleDegrees),show(f?.flightDistanceMeters),p.result.label];
+    });
+    const labels=["入力 ms","接触 X / Y","誤差 ms","タイミング","芯","黄色","深さ","ミート","品質 Q","ファウル","初速 km/h","角度 °","飛距離 m","種類"];
+    ui.impactTable.replaceChildren();
+    for (const cells of [["同一入力","4-F.2","4-F.3"],...labels.map((s,i)=>[s,columns[0][i],columns[1][i]])]){
+      const row=ui.impactTable.insertRow();
+      for(const value of cells)row.insertCell().textContent=value;
+    }
+    ui.impactStatus.textContent="両方式で投球開始から再計算しました。";
+  }
+
   async function startTest(kind) {
     stopTest();
-    const token=generation, tasks=matrix(kind,settingsFromPanel());
+    const token=generation, s=settingsFromPanel(), pair=kind==="impactPair";
+    const tasks=pair ? ["4-F.2","4-F.3"].map(impactVersion=>({...s,impactVersion,mode:"stage4",
+      position:s.position==="current"?"initial":s.position,observe:true,exact:true,dt:tickMs,delay:s.inputMs})) : matrix(kind,s);
+    if(pair) ui.impactStatus.textContent="計測中…";
     const child=document.createElement("iframe");
     child.hidden=true;
     child.title="打撃解析の隔離実行環境";
@@ -1324,6 +1358,7 @@ window.battingAnalyzer = (() => {
       if(token!==generation)return;
       try{
         const run=child.contentWindow.battingAnalyzer.runTrial;
+        if(pair){ renderImpactPair(tasks.map(task=>copy(run(task))));return; }
         results=[];
         ui.zoneSummary.replaceChildren();
         for(const task of tasks){
@@ -1344,7 +1379,7 @@ window.battingAnalyzer = (() => {
         ui.report.open=true;
         chart();
       }catch(err){
-        ui.testStatus.textContent="計測を停止しました。"+err.message;
+        (pair?ui.impactStatus:ui.testStatus).textContent="計測を停止しました。"+err.message;
       }finally{
         child.remove();
         if(iframe===child)iframe=null;
@@ -1693,7 +1728,7 @@ window.battingAnalyzer = (() => {
   mount();
   return {worker,recording,frozen,close,key,begin,event,finish,flight,candidate,body,tick,render,sprite,opacity,
     pitchInput,curveInput,runTrial,matrix,summarize,stats,mode,compare,pendingPair,compareFlight,
-    wantsRewardPair,compareReward,rewardPreview:()=>shadow?.reward,
+    legacyImpact:()=>priorImpact, wantsRewardPair,compareReward,rewardPreview:()=>shadow?.reward,
     // Observe the live branch only. The comparison fork must never replace it.
     lift(transfer,grade){
       if (!shadow && recording() && pitch && !pitch.result) pitch.display={transfer,liftGrade:grade};

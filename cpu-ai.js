@@ -693,7 +693,7 @@ cpuAI = (() => {
     const base=bagName(baseIndexByName[r.startBase]+1);
     if(!openBase(r,base))return;
     const p=defenseState;
-    const contact=p.errorRecovery?"落球":p.wallContactTime!=null?"フェンス直撃":"着地";
+    const contact=p.errorRecovery?.type==="deflection"?"強襲":p.errorRecovery?"落球":p.wallContactTime!=null?"フェンス直撃":"着地";
     runLog(r,base,"進塁",contact+(r.cpuForced?"・フォース進塁":"を確認"));
     routeTo(r,base,t,{wait});
   }

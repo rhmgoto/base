@@ -237,6 +237,8 @@ const GameRecords = (() => {
     const outCount=play.after.outs-play.before.outs;
     const isBall=play.kind==="pa"&&!["walk","strikeout","hbp"].includes(play.result);
     if(play.result==="strikeout")field(defender("CA"),"putouts","三振捕球");
+    if(isBall && ["glove","body"].includes(d.hardImpact?.kind) && ["single","double","triple"].includes(play.result))
+      play.tags.push("強襲安打");
     if(isBall&&(d.outcome?.fieldingError||d.throw?.dropped||play.result==="error"||misplay)){
       field(misplay?.id??d.chosenFielder?.id,"errors","失策");
       play.tags.push("失策");
