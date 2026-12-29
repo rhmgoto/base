@@ -1250,6 +1250,7 @@ const defenseRangeTuning = {
 // 夏の背景はこの点列をフィールド座標に変換して作成。新しい画像の寸法とは独立。
 const fireworksDefenseBackgroundLayout = Object.freeze({
   centerDepthIncrease: 0.15,
+  outfieldScale: 1.07,
   sourceFenceRadius: 840,
   sourceHomeX: 1966,
   sourceHomeY: 2468,
@@ -1321,7 +1322,9 @@ function outfielderStartPoint(side, depthRatio = outfieldStartDepthRatio) {
   const centerFenceMeters = Number.isFinite(getCurrentStadium().centerFenceMeters)
     ? getCurrentStadium().centerFenceMeters
     : realFieldMetrics.centerFieldFenceMeters;
-  const activeFenceDistance = getFenceTravelDistanceForDirection(direction);
+  // 守備開始位置は拡張前と、フェンスに比例して下げた位置の中間。
+  const scale = getOutfieldScale();
+  const activeFenceDistance = getFenceTravelDistanceForDirection(direction) * (1 + 1 / scale) / 2;
   const forwardUnits = 3 / Math.max(0.001, centerFenceMeters / Math.max(1, activeFenceDistance));
   const depth = Math.max(0, activeFenceDistance * activeDepthRatio - forwardUnits);
   return clampOutfielderBeyondRiversideRiver(clampPointInsideFence({
@@ -1346,8 +1349,9 @@ function infielderStartPoint(role) {
   };
 }
 
+// 守備範囲や投手の立ち位置は、外野の拡張前と同じ縮尺を使う。
 function getFieldUnitsForMeters(meters, direction = { x: 0, y: -1 }) {
-  const fenceTravelDistance = getFenceTravelDistanceForDirection(direction);
+  const fenceTravelDistance = getFenceTravelDistanceForDirection(direction) / getOutfieldScale();
   const metersPerUnit = getMetersPerBattedBallFieldUnit({
     direction,
     fenceTravelDistance
@@ -14885,10 +14889,14 @@ function getFireworksDefenseBackgroundTransform(distance = defenseField.fenceDis
   };
 }
 
-function getActiveFencePolyline() {
+function getOutfieldScale() {
+  return getCurrentStadium().id === "fireworks" ? fireworksDefenseBackgroundLayout.outfieldScale : 1;
+}
+
+function getActiveFencePolyline(scale = getOutfieldScale()) {
   if (getCurrentStadium().id !== "fireworks") return null;
   const layout = fireworksDefenseBackgroundLayout;
-  const transform = getFireworksDefenseBackgroundTransform();
+  const transform = getFireworksDefenseBackgroundTransform(defenseField.fenceDistance * scale);
   return fireworksFenceProfile.map(({ dx, depth, extra }) => ({
     x: transform.home.x + dx * transform.horizontalScale,
     y: transform.home.y - (depth + extra) * transform.verticalScale,
@@ -14912,7 +14920,10 @@ function getPolylineFenceIntersection(origin, direction, points = getActiveFence
     const offset = { x: start.x - origin.x, y: start.y - origin.y };
     const travelDistance = crossFenceVectors2d(offset, segment) / denominator;
     const segmentRatio = crossFenceVectors2d(offset, direction) / denominator;
-    if (travelDistance <= 0 || segmentRatio < -0.000001 || segmentRatio > 1.000001) continue;
+    // ポールの標本と白線の誤差（1ユニット未満）だけ、端の線分を延長する。
+    const lower = index === 0 ? -0.004 : -0.000001;
+    const upper = index === points.length - 2 ? 1.004 : 1.000001;
+    if (travelDistance <= 0 || segmentRatio < lower || segmentRatio > upper) continue;
     if (nearest && travelDistance >= nearest.travelDistance) continue;
     const segmentLength = Math.hypot(segment.x, segment.y) || 1;
     const normal = { x: -segment.y / segmentLength, y: segment.x / segmentLength };
@@ -15225,8 +15236,13 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   const fairDeepFlight = !isGrounder && isFairDirection(direction);
   const fenceIntersection = isFairDirection(direction) ? getFenceIntersectionFromPoint(origin, direction) : null;
   const fenceTravelDistance = fenceIntersection?.travelDistance ?? fenceDistance;
+  // 打球の原点は本塁より52ユニット前。方向ごとの実際の伸び率で水平距離だけを拡張する。
+  const referenceFence = getOutfieldScale() !== 1 && fenceIntersection
+    ? getPolylineFenceIntersection(origin, direction, getActiveFencePolyline(1)) : null;
+  const referenceTravel = referenceFence?.travelDistance ?? fenceTravelDistance;
+  const flightScale = referenceFence ? fenceTravelDistance / referenceTravel : 1;
   if (fenceIntersection && getCurrentStadium().id === "fireworks") {
-    distance *= getDirectionalFieldScale(direction);
+    distance *= getDirectionalFieldScale(direction) / getOutfieldScale();
   }
   const activeFenceHeight = fenceIntersection?.fenceHeight ?? defenseField.fenceHeight;
   const forceUnifiedWallHit = Boolean(battedProfile?.unifiedForceWallHit && fairDeepFlight && fenceIntersection);
@@ -15234,7 +15250,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? isHardOutfieldBounce
       ? distance * randomBetween(0.72, 0.84)
       : isExcellentLineLiner
-      ? Math.min(distance, fenceTravelDistance + 60) * randomBetween(0.78, 0.9)
+      ? Math.min(distance, referenceTravel + 60) * randomBetween(0.78, 0.9)
       : distance * randomBetween(0.48, 0.62)
     : isHardOutfieldBounce
     ? Math.min(distance, clamp(distance * randomBetween(0.82, 0.93), 1320, defenseField.fenceDistance * 0.62))
@@ -15247,9 +15263,9 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     : isLineDrop
     ? distance * randomBetween(0.94, 1.02)
     : isFenceLiner
-    ? distance < fenceTravelDistance - 48
+    ? distance < referenceTravel - 48
       ? distance * randomBetween(0.88, 0.96)
-      : Math.min(distance, fenceTravelDistance + 110) * randomBetween(0.985, 1.01)
+      : Math.min(distance, referenceTravel + 110) * randomBetween(0.985, 1.01)
     : isChaseFly
     ? distance * randomBetween(0.94, 1.03)
     : isFenceEdgeFly
@@ -15277,8 +15293,13 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     landingDistance = clamp(
       landingDistance * baseFlyDepthScale * depthVarietyScale * lineDepthTrim + randomBetween(15, 90),
       shallowFloor,
-      fenceTravelDistance + 90
+      referenceTravel + 90
     );
+  }
+  if (!driveArc && referenceFence && fairDeepFlight) {
+    // 従来方式の深い飛球もフェンスとの位置関係を保ち、内野の落下点は変えない。
+    const outfield = clamp((landingDistance / referenceTravel - 0.65) / 0.25, 0, 1);
+    landingDistance *= lerp(1, flightScale, outfield);
   }
   if (isBunt && !isPopupFly) {
     const buntQuality = clamp(battedProfile?.buntQuality ?? 0.4, 0, 1);
@@ -15343,9 +15364,9 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? (homeRunFrequencyMultiplier - 1) * 80 * clamp(homeRunQualityBoost + (isFenceLiner ? 0.12 : 0), 0.28, 1)
     : 0;
   const homeRunTestDistance = distance + homeRunFrequencyDistanceBonus;
-  const possibleHomerFlightDistance = driveArc ? distance : getPossibleHomeRunFlightDistance(
+  const possibleHomerFlightDistance = driveArc ? distance : flightScale * getPossibleHomeRunFlightDistance(
     homeRunTestDistance,
-    fenceTravelDistance,
+    referenceTravel,
     {
       isFenceEdgeFly,
       isToweringFly,
@@ -15366,7 +15387,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   );
   // The older low-trajectory profile can shape the arc, but never extend its range.
   const possibleFenceOver = fairDeepFlight && fenceIntersection && possibleHomerFlightDistance > fenceTravelDistance;
-  let possibleHomerHeight = driveArc ? distance * driveArc.heightRatio : isFenceEdgeFly
+  let possibleHomerHeight = driveArc ? distance / flightScale * driveArc.heightRatio : isFenceEdgeFly
     ? randomBetween(330, 450) * bigOutfieldFlyHeightScale
     : isToweringFly
     ? randomBetween(390, 540) * bigOutfieldFlyHeightScale
@@ -15376,13 +15397,13 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
       + batterHomeRunPower.superPower * 4
     : isFenceLiner
     ? randomBetween(116, 206) + Math.max(0, power - 1.18) * 340
-    : getBattedBallMaxHeight(trajectory, power, possibleHomerFlightDistance) * (isRoutineFly || isChaseFly || isDeepDrive ? bigOutfieldFlyHeightScale : 1);
+    : getBattedBallMaxHeight(trajectory, power, possibleHomerFlightDistance / flightScale) * (isRoutineFly || isChaseFly || isDeepDrive ? bigOutfieldFlyHeightScale : 1);
   if (forceUnifiedWallHit) {
     possibleHomerHeight = Math.min(possibleHomerHeight, activeFenceHeight * 0.88);
   }
   if (!driveArc && !isFenceLiner && !isLiner) {
     const homerQuality = getHomeRunQuality({ contactScore, profileExitVelocity, power });
-    const nearWallLift = clamp((132 - getBattedBallDistanceMeters(possibleHomerFlightDistance)) / 24, 0, 1);
+    const nearWallLift = clamp((132 - getBattedBallDistanceMeters(possibleHomerFlightDistance / flightScale)) / 24, 0, 1);
     possibleHomerHeight *= 1 + nearWallLift * (1 - homerQuality) * 0.22;
   }
   const heightAtFence = fenceIntersection
@@ -15486,7 +15507,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   });
   const maxHeightMeters = getBattedBallDistanceMeters(maxHeight, {
     direction,
-    fenceTravelDistance
+    fenceTravelDistance: referenceTravel
   });
   const launchAngleDegrees = driveArc ? Math.round(driveArc.angle)
     : impactTuning.drives && battedProfile?.yellow && battedProfile.groundSpeedKmh ? Math.round(battedProfile.launchAngle)
@@ -22650,7 +22671,7 @@ function buildFireworksOutfield(image) {
   const { horizontalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
   const left = Math.floor(homeX + fireworksFenceProfile[0].dx * horizontalScale / unit);
   const right = Math.ceil(homeX + fireworksFenceProfile[fireworksFenceProfile.length - 1].dx * horizontalScale / unit);
-  const bottom = homeY - 1400 / unit;
+  const bottom = homeY - 1600 / unit;
   const layer = document.createElement("canvas");
   layer.width = right - left;
   layer.height = bottom;
@@ -22679,7 +22700,8 @@ function buildFireworksOutfield(image) {
     const standLift = getFireworksStandLift(x, 2450, wall.extra, centerLift) / unit;
     drawTo(homeY - 2450 / unit, standLift);
     drawTo(top - 40, standLift);
-    drawTo(top, lift);
+    // 拡張後も壁の高さは衝突判定と同じに保つ。
+    drawTo(top, lift - (foot - top) * (1 - 1 / fireworksDefenseBackgroundLayout.outfieldScale));
     drawTo(foot, lift);
     drawTo(bottom, 0);
   }
@@ -22687,7 +22709,33 @@ function buildFireworksOutfield(image) {
     const wall = getFireworksArtworkDepth(x);
     return [x, wall ? y - getFireworksStandLift(x, -y, wall.extra, centerLift) : y];
   });
-  return { layer, left, centerLift, flagPosts };
+  const infield = buildFireworksInfield(image, bottom);
+  return { layer, left, centerLift, flagPosts, infield };
+}
+
+// 拡大した背景のうち内野を原寸で描き戻す。土と塁は固定し、外側の芝でつなぐ。
+function buildFireworksInfield(image, top) {
+  const { unitsPerPixel: unit, homeX, homeY } = fireworksArtwork;
+  const scale = fireworksDefenseBackgroundLayout.outfieldScale;
+  const half = Math.round(2180 / unit);
+  const patch = document.createElement("canvas");
+  patch.width = half * 2;
+  patch.height = image.naturalHeight - top;
+  const brush = patch.getContext("2d");
+  if (!brush) return null;
+  const fixed = Math.round(1250 / unit);
+  const transition = homeY - 1340 / unit - top;
+  for (let row = 0; row < patch.height; row++) {
+    const y = top + row;
+    const t = Math.min(1, row / transition);
+    const blend = t * t * (3 - 2 * t);
+    const srcY = lerp(y, homeY + (y - homeY) * scale, blend);
+    const srcHalf = fixed * lerp(1, scale, blend);
+    brush.drawImage(image, homeX - srcHalf, srcY, 2 * srcHalf, 1, half - fixed, row, 2 * fixed, 1);
+    brush.drawImage(image, homeX - half, srcY, half - srcHalf, 1, 0, row, half - fixed, 1);
+    brush.drawImage(image, homeX + srcHalf, srcY, half - srcHalf, 1, half + fixed, row, half - fixed, 1);
+  }
+  return { patch, top, half };
 }
 
 let fireworksChalkStrip = null;
@@ -22846,12 +22894,14 @@ function drawFireworksDefenseBackground(camera) {
   const home = defenseField.bases.home;
   ctx.save();
   ctx.translate(home.x, home.y);
+  const outfieldScale = fireworksDefenseBackgroundLayout.outfieldScale;
+  ctx.scale(outfieldScale, outfieldScale);
   const fieldLeft = -art.homeX * art.unitsPerPixel;
   const fieldTop = -art.homeY * art.unitsPerPixel;
   const scale = camera.scale ?? 1;
-  const top = -camera.y / scale - home.y;
-  const left = -camera.x / scale - home.x;
-  const right = left + canvas.width / scale;
+  const top = (-camera.y / scale - home.y) / outfieldScale;
+  const left = (-camera.x / scale - home.x) / outfieldScale;
+  const right = left + canvas.width / (scale * outfieldScale);
   if (top < fieldTop || left < fieldLeft || right > -fieldLeft) {
     drawFireworksHorizon(left, right, top, fieldLeft, fieldTop);
   }
@@ -22862,6 +22912,14 @@ function drawFireworksDefenseBackground(camera) {
     const { layer, left: offset } = fireworksOutfield;
     ctx.drawImage(layer, fieldLeft + offset * art.unitsPerPixel, fieldTop,
       layer.width * art.unitsPerPixel, layer.height * art.unitsPerPixel);
+  }
+  if (fireworksOutfield?.infield) {
+    const { patch, top: start, half } = fireworksOutfield.infield;
+    const patchTop = fieldTop + start * art.unitsPerPixel;
+    if (top + canvas.height / (scale * outfieldScale) > patchTop) {
+      ctx.drawImage(patch, -half * art.unitsPerPixel, patchTop,
+        patch.width * art.unitsPerPixel, patch.height * art.unitsPerPixel);
+    }
   }
   const boardY = art.boardY - (fireworksOutfield?.centerLift ?? 0);
   if (top < boardY - 180) {
@@ -24355,8 +24413,10 @@ function getDefenseCameraOffset() {
     focusY = defenseState.throw.from.y;
   }
   const homeY = field.plateY + 42;
-  let minX = field.plateX - defenseField.fenceDistance - 160;
-  let maxX = field.plateX + defenseField.fenceDistance + 160;
+  const lateralExtent = getActiveFencePolyline()?.reduce((r, p) => Math.max(r, Math.abs(p.x - field.plateX)), 0)
+    ?? defenseField.fenceDistance;
+  let minX = field.plateX - lateralExtent - 160;
+  let maxX = field.plateX + lateralExtent + 160;
   const centerDepth = getCurrentStadium().id === "fireworks"
     ? getFenceTravelDistanceForDirection({ x: 0, y: -1 }) : defenseField.fenceDistance;
   let minY = homeY - centerDepth - 180;

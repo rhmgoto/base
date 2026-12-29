@@ -115,7 +115,7 @@ simulateWith(ext,42,function scenarios(){
   const tag=play(79190);
   assert(tag.up&&tag.home&&tag.contact.level===0);
   // 41–42. Play the third out through the normal game-over transition.
-  for(const [seed,expected] of [[190160,"overheadCatch"],[2155832,"jumpCatch"]]){
+  for(const [seed,expected] of [[190208,"overheadCatch"],[2155832,"jumpCatch"]]){
     startTrial(seed);
     inning=maxInnings;half="top";scores.home=1;scores.away=0;count.outs=2;
     matchEvents.begin();played.length=0;

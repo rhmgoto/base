@@ -87,8 +87,11 @@ function scene({id,mode="watch",manual=false,outs=0,mask=1,run=5,arm=5,x=0,meter
   const rangeMeters=delta==null?meters:fence.travelDistance*scale+delta;
   const liner=angle<20;
   const fraction=fence.travelDistance*scale/rangeMeters;
+  // 高さ指定は拡張前と同じ鉛直縮尺を使用する。
+  const oldFence=getPolylineFenceIntersection(origin,dir,getActiveFencePolyline(1));
+  const verticalScale=scale*fence.travelDistance/oldFence.travelDistance;
   const heightRatio=top==null?Math.tan(angle*Math.PI/180)/4:
-    (fence.fenceHeight+top)*scale/rangeMeters/getBattedBallFlightHeight(fraction,{maxHeight:1,isLiner:liner});
+    (fence.fenceHeight+top)*verticalScale/rangeMeters/getBattedBallFlightHeight(fraction,{maxHeight:1,isLiner:liner});
   const driveArc={rangeMeters,heightRatio,trajectory:liner?"liner":"fly",angle,speedKmh:150,seconds};
   const profile={preserveUnifiedDirection:true,directionSweet:1/sprayTuning.flightDamping,driveArc};
   startDefensePlay(hitLabels.fly,"hit",1.28,0,dir,profile,lead?{active:true,startBase:"first",targetBase:"second",leadDistance:lead}:null);
@@ -147,14 +150,14 @@ function scene({id,mode="watch",manual=false,outs=0,mask=1,run=5,arm=5,x=0,meter
     bases:Object.values(bases).map(q=>q?.id).filter(Boolean)};
 }
 const cases=[{"id":1},
-  {"id":"2a","outs":1,"x":-0.31,"meters":88,"seconds":2.9,"depth":66},
+  {"id":"2a","outs":1,"x":-0.31,"meters":88,"seconds":2.9,"depth":68},
   {"id":"2b","outs":1,"x":-0.31,"meters":88,"seconds":2.9,"depth":60},
   {"id":3,"x":0.6,"meters":99,"mask":4,"run":7},
   {"id":4,"x":0.16,"meters":55,"angle":14,"seconds":1.05,"mask":3,"outs":1},
   {"id":5,"x":0.27,"outs":1,"delta":5,"seconds":2.9,"run":9,"arm":7},
   {"id":6,"mask":2,"delta":5,"top":-91,"depth":116,"run":7,"seed":1},
   {"id":7,"mask":7,"outs":2,"meters":95,"seconds":4.5},
-  {"id":8,"lead":450,"seconds":3},
+  {"id":8,"lead":450,"seconds":3.2,"meters":78},
   {"id":9,"mask":0,"x":0.16,"meters":40,"angle":17,"seconds":0.97},
   {"id":10,"delta":10,"top":0.05,"depth":116}];
 module.exports={scene,cases};
@@ -276,9 +279,9 @@ if(require.main===module){
     assert.deepEqual(frames[1],frames[2],"frame clock "+c.id);
   }
   console.log("Frame clock 30/60/120 passed");
-  const normal=test({id:"ordinary",seed:1,delta:-2,depth:114});
+  const normal=test({id:"ordinary",seed:1,delta:-1,depth:114});
   assert(normal.air&&normal.jump===false);
-  const arrival=[116,97,96,58].map(depth=>test({...cases[6],depth}));
+  const arrival=[116,99,98,58].map(depth=>test({...cases[6],depth}));
   assert.deepEqual(arrival.map(p=>!!p.jump),[true,true,false,false]);
   assert(arrival.slice(2).every(p=>p.wall&&p.caught>=p.wall));
   console.log("Arrival",arrival.map(v=>[v.ready,v.caught,v.wall]));
