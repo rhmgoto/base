@@ -367,7 +367,7 @@ cpuAI = (() => {
     return result.base;
   }
   // React to an actual running start, never to a pending direction button.
-  function chase(t,options){
+  function chase(t,options,throwTimeMultiplier=1){
     if(!options.length||!cpu(fieldingTeam())||!defenseState.chosenFielder||!defenseState.target)return null;
     const previous=defenseState.throw;
     if(previous&&previous.startTime<=t&&t<previous.endTime)return null;
@@ -379,7 +379,7 @@ cpuAI = (() => {
       const b=getDefenseBasePointByName(targetBase);
       const ready=exchange?.ready ?? (defenseState.outcome.fieldingTime+getAutoThrowSetSeconds(f,defenseState.outcome));
       const set=Math.max(0,ready-t);
-      const eta=set+throwSeconds(f,from,targetBase);
+      const eta=set+throwSeconds(f,from,targetBase)*throwTimeMultiplier;
       const run=Math.hypot(b.x-r.x,b.y-r.y)/Math.max(1,r.speed);
       return {targetBase,appeal:!!r.flyReturnRequired,margin:run-eta,runnerArrival:t+run,throwArrival:t+eta};
     });
@@ -886,6 +886,7 @@ cpuAI = (() => {
   return {reset,live,cpu,pass,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
     startRunners,onCatch,running,readFlight,tryTags,
     runnerDelay(){return levels[battingTeam].reaction/1000;},
+    quickThrow(){return Math.random() < levels[fieldingTeam()].quickThrowRate;},
     throwDelay(){return levels[fieldingTeam()].reaction/1000;},
     buntWatch,batPlan(){return swing?.a},
     startDelivery,lastPitch(){return completedPitch},

@@ -18,6 +18,30 @@ simulate(42, function defenseTiming(){
   near(getPickupExtraSeconds({...contact,moving:true,reach:true},hit),.15);
   near(getPickupExtraSeconds({...contact,moving:true,reach:true,action:"diveCatch"},hit),.35);
 
+  // Uniform samples on either side of every difficulty's cutoff.
+  const random=Math.random;
+  gameMode="single";battingTeam="away";playerTeam="away";
+  for(const [i,percent] of [15,35,60,80,95].entries()){
+    cpuAI.configure({home:i+1,away:1});cpuAI.reset();
+    let rolls=0,fast=0;
+    Math.random=()=> (rolls++ + .5)/100;
+    for(let j=0;j<100;j++){
+      const timing=cpuDefenseThrowTiming();
+      assert.equal(timing.throwTimingSuccess,j<percent);
+      if(timing.throwTimingSuccess)fast++;
+      near(timing.throwTimeMultiplier,1/(j<percent?1.1:.88));
+      near(timing.throwArcMultiplier,j<percent?1:1.25);
+      const retarget=cpuDefenseThrowTiming(timing);
+      assert.equal(retarget.throwTimingSuccess,timing.throwTimingSuccess);
+    }
+    assert.equal(rolls,100);assert.equal(fast,percent);
+  }
+  Math.random=random;
+  playerTeam="home";
+  assert.equal(cpuDefenseThrowTiming().throwTimeMultiplier,undefined);
+  cpuAI.configure({});cpuAI.reset();
+  const quickThrow=cpuAI.quickThrow;
+
   // Compare a queued manual throw and automatic play on the same one-hop grounder.
   for(const manual of [false,true])for(const arm of [3,9]){
     let seed=1100+18*7919;
@@ -38,6 +62,9 @@ simulate(42, function defenseTiming(){
       handleDefenseThrowCommand("second");
       assert.equal(p.queuedThrow.targetBase,"second");
     }
+    let rolls=0;
+    // The shortstop throws quickly. The second baseman gets a fresh roll.
+    cpuAI.quickThrow=()=>++rolls===1;
     let first,second,frames=0;
     for(let j=0;j<320 && gamePhase==="defense" && p===defenseState;j++){
       gameClock.sampled=clock+=tickMs;update(tickMs);
@@ -62,7 +89,11 @@ simulate(42, function defenseTiming(){
     near(second.startTime-first.endTime,.32);
     assert.equal(second.exchange.fielder.role,"2B");
     const {first:one,second:two}=defenseField.bases;
-    near(second.throwTime,getThrowProfile({arm},dist(one,two),{from:two,targetBase:"first"}).throwTime);
+    assert.equal(rolls,manual?0:2);
+    assert.equal(first.throwTimingSuccess,!manual);
+    assert.equal(second.throwTimingSuccess,false);
+    near(second.throwTime,getThrowProfile({arm},dist(one,two),{from:two,targetBase:"first"}).throwTime/.88);
+    cpuAI.quickThrow=quickThrow;
     assert.equal(p.completedThrowOuts.length,2);
   }
 
@@ -122,6 +153,7 @@ simulate(42, function defenseTiming(){
     assert(toss.throwTime>getThrowProfile(ordinary,distance,{from:toss.from,targetBase:"second"}).throwTime);
     return {arrival:toss.endTime,second:!!bases.second,first:!!bases.first,out:r.isOut};
   }
+  cpuAI.quickThrow=()=>false;
   const regular=centerDrive(5,false), strong=centerDrive(9,false);
   assert(regular.second && !regular.out);
   assert(strong.first && !strong.out && strong.arrival<regular.arrival);
@@ -130,6 +162,11 @@ simulate(42, function defenseTiming(){
   const queued=centerDrive(5,true,true);
   near(regular.arrival,queued.arrival);
   assert(queued.second && !queued.out);
+  cpuAI.quickThrow=()=>true;
+  const quick=centerDrive(5,false);
+  assert(quick.first && !quick.out && quick.arrival<regular.arrival);
+  assert(centerDrive(5,true).out);
+  cpuAI.quickThrow=quickThrow;
   console.log("Center wall returns and automatic/manual running passed");
 
   console.log("Fence rebound and manual/CPU double-play timing passed");

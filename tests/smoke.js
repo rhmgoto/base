@@ -11829,9 +11829,9 @@ assert(defenseThrowTimingState.quickSuccess === true, "simultaneous stick and bu
 assert(defenseThrowTimingState.humanChordSuccess === true, "a human-scale stick-first chord should still produce a quick throw");
 assert(defenseThrowTimingState.normalSuccess === false, "mistimed stick and button-2 input should produce a normal throw");
 assert(Math.abs(defenseThrowTimingState.quickMultiplier - (1 / 1.1)) < 0.0001, "quick throws should be ten percent faster than the base throw speed");
-assert(Math.abs(defenseThrowTimingState.normalMultiplier - (1 / 0.68)) < 0.0001, "normal throws should be fifteen percent slower than their previous eighty-percent speed");
-assert(Math.abs(defenseThrowTimingState.normalSpeedRatio - (0.68 / 1.1)) < 0.0001, "normal throws should be visibly slower than quick throws");
-assert(Math.abs(defenseThrowTimingState.normalArcHeight / defenseThrowTimingState.quickArcHeight - 1.5) < 0.0001, "normal throws should use a clearly higher arc");
+assert(Math.abs(defenseThrowTimingState.normalMultiplier - (1 / 0.88)) < 0.0001, "normal throws use 88 percent of base speed");
+assert(Math.abs(defenseThrowTimingState.normalSpeedRatio - 0.8) < 0.0001, "normal throws use 80 percent of quick speed");
+assert(Math.abs(defenseThrowTimingState.normalArcHeight / defenseThrowTimingState.quickArcHeight - 1.25) < 0.0001, "normal throws should use a clearly higher arc");
 assert(defenseThrowTimingState.quickLabel === "クイック送球", "successful timing should use the quick-throw label");
 assert(defenseThrowTimingState.normalLabel === "普通送球", "missed timing should use the normal-throw label");
 assert(defenseThrowTimingState.liveQuickThrow.success === true, "a real same-frame stick and button-2 input should preserve the quick-throw effect flag");

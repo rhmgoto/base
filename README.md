@@ -14,11 +14,20 @@ powershell -ExecutionPolicy Bypass -File tools/open-game.ps1 -NoOpen
 
 フォルダーの `index.html` を直接開いた場合にも音が鳴るよう、`audio/local-effects.js` を同梱しています。ブラウザーが自動再生を保留した場合は、タイトル画面の「BGM開始」を押してください。[音の仕組みと確認方法](AUDIO-SYSTEM.md)
 
-## 第4-D.3.6から開発を再開する
+## 別のPCで開発を再開する
 
 別PCの作業ツリーに未保存の変更がないことを `git status` で確認してから、`git switch main` と `git pull --ff-only origin main` を実行します。新規に取得する場合は `git clone https://github.com/rhmgoto/base.git` で履歴も取得してください。
 
-打撃の標準設定はD案です。起動後に「打撃練習」→ F8 →「打ち比べ 4-D.3.6」で、F7とA〜Eの6方式を比較できます。次回は青空グラウンドでの本塁打増加と、ライン際のライナーが安打になりやすい点を優先して確認します。
+### 野手の送球調整
+
+通常送球はクイック送球の速度の80％、弾道の高さの125％です。CPUのクイック送球率は「かんたん」15％、「ふつう」35％、「つよい」60％、「かなりつよい」80％、「最強」95％です。送球先を変更しても同じ一投の速度は変わりません。ダブルプレーの二投目は改めて抽選します。牽制と盗塁阻止は別の設定です。
+
+- 速度と弾道は [script.js](script.js) の `defenseThrowTiming`、難易度別の確率は [cpu-strategy.js](cpu-strategy.js) の `quickThrowRate`、抽選は [cpu-ai.js](cpu-ai.js) の `quickThrow` で確認できます。
+- `node tests/defense-timing.js` で難易度別の抽選、ダブルプレー、大花火スタジアムのセンターフェンス直撃時の返球と自動走塁を確認できます。
+
+### 第4-D.3.6の打撃調整
+
+打撃の標準設定はD案です。起動後に「打撃練習」→ F8 →「打ち比べ 4-D.3.6」で、F7とA〜Eの6方式を比較できます。この段階の確認項目は青空グラウンドでの本塁打増加と、ライン際のライナーが安打になりやすい点です。
 
 - [変更内容・計測結果・再現手順](BATTING-STAGE4D36.md) ／ [比較ページ](docs/stage4d36/index.html)
 - 基本動作の確認は `node tests/stage4d36/quality.js`、全体の確認は `powershell -ExecutionPolicy Bypass -File tests/run-smoke.ps1` を実行します。

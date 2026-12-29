@@ -7594,8 +7594,8 @@ function updateDefenseThrowDirectionTiming(team, directions) {
 }
 
 const quickDefenseThrowSpeedScale = 1.1;
-const normalDefenseThrowSpeedScale = 0.8 * 0.85;
-const normalDefenseThrowArcMultiplier = 1.5;
+const normalDefenseThrowSpeedScale = quickDefenseThrowSpeedScale * 0.8;
+const normalDefenseThrowArcMultiplier = 1.25;
 const quickDefenseThrowTimeMultiplier = 1 / quickDefenseThrowSpeedScale;
 const normalDefenseThrowTimeMultiplier = 1 / normalDefenseThrowSpeedScale;
 const quickDefenseThrowTimingWindowMs = 450;
@@ -7629,13 +7629,22 @@ function getDefenseThrowTimingOptions(team, activeDirections = null) {
   const timingSuccess = directionTime > 0
     && hasMatchingDirection
     && diff <= quickDefenseThrowTimingWindowMs;
-  const quick = timingSuccess;
+  return defenseThrowTiming(timingSuccess);
+}
+
+function defenseThrowTiming(quick) {
   return {
-    throwTimingSuccess: timingSuccess,
-    throwTimeMultiplier: timingSuccess ? quickDefenseThrowTimeMultiplier : normalDefenseThrowTimeMultiplier,
-    throwArcMultiplier: timingSuccess ? 1 : normalDefenseThrowArcMultiplier,
+    throwTimingSuccess: quick,
+    throwTimeMultiplier: quick ? quickDefenseThrowTimeMultiplier : normalDefenseThrowTimeMultiplier,
+    throwArcMultiplier: quick ? 1 : normalDefenseThrowArcMultiplier,
     throwTimingLabel: quick ? "クイック送球" : "普通送球"
   };
+}
+
+function cpuDefenseThrowTiming(preparing = null) {
+  if (!cpuAI?.cpu(fieldingTeam())) return {};
+  // 送球先を変えても同じ一投の速度は維持し、受球後の転送で再抽選する。
+  return defenseThrowTiming(preparing?.throwTimingSuccess ?? cpuAI.quickThrow());
 }
 
 function getStealCatcherThrowTimingOptions(team, activeDirections = null) {
@@ -12423,9 +12432,14 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     baseRunner.forceBase = forceMapForPlay.get(baseRunner.startBase) || null;
     baseRunner.forceObligation = Boolean(baseRunner.forceBase);
   });
+  const livePath = createLiveBallPath(battedBall);
+  // 通常は実際の捕球時に抽選する。バントなどの確定済みの送球だけここで選ぶ。
+  const timing = !livePath && outcome.needsThrow ? cpuDefenseThrowTiming() : {};
   let throwState = createThrowState(chosenFielder, fieldingTarget, outcome, runner, {
+    ...timing,
     manualWait: isManualThrowControl(),
     targetBase: getInitialDefenseThrowTargetBase(outcome, battedBall, runner, {
+      throwTimeMultiplier: timing.throwTimeMultiplier,
       fielder: chosenFielder,
       fieldingTarget,
       baseRunners,
@@ -12437,7 +12451,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   });
   if (!throwState && !isManualThrowControl()) {
     throwState = createTagUpVisualThrowState(chosenFielder, fieldingTarget, outcome, battedBall, baseRunners, {
-      live: true
+      live: true, preview: !!livePath
     });
   }
   if (outcome.caught && !outcome.needsThrow && !throwState) throwState = null;
@@ -12479,7 +12493,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     resolved: false
   };
   defenseState.flightRead = flightRead;
-  defenseState.livePath = createLiveBallPath(battedBall);
+  defenseState.livePath = livePath;
   if (defenseState.livePath) defenseState.throw = null;
   if (read) cpuAI.startRunners();
   if (battedBall.isGrounder && !battedBall.isBunt && !battedBall.wallHit && !battedBall.fenceOver) {
@@ -13163,7 +13177,7 @@ function estimateAutoThrowArrivalToBase(targetBase, outcome, options = {}) {
   return prepareStartTime + getAutoThrowSetSeconds(fielder, outcome) + getThrowProfile(fielder, distance, {
     targetBase,
     from: fieldingTarget
-  }).throwTime;
+  }).throwTime * (options.throwTimeMultiplier ?? 1);
 }
 
 function getLeadForceThrowTargetBase(outcome, battedBall) {
@@ -13671,7 +13685,7 @@ function updateRundown(elapsed, previousBatterPoint = null) {
   }
 }
 
-function handleDefenseThrowCommand(targetBase, options = {}) {
+function handleDefenseThrowCommand(targetBase, options = defenseThrowTiming(false)) {
   if (!canManualDefenseThrow(targetBase)) return;
   if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete) {
     defenseState.queuedThrow={targetBase,options};
@@ -13901,9 +13915,10 @@ function createTagUpVisualThrowState(fielder, fieldingTarget, outcome, battedBal
   });
   const prepareStartTime = Math.max(0, outcome.fieldingTime ?? battedBall.ballTime ?? 0);
   const startTime = prepareStartTime + Math.max(0.12, getAutoThrowSetSeconds(fielder) * 0.42);
-  const throwTime = throwProfile.throwTime;
-  const endTime = startTime + throwTime;
   const live = options.live === true;
+  const timing = live && !options.preview ? cpuDefenseThrowTiming() : {};
+  const throwTime = throwProfile.throwTime * (timing.throwTimeMultiplier ?? 1);
+  const endTime = startTime + throwTime;
   return {
     active: false,
     visualOnly: !live,
@@ -13918,7 +13933,9 @@ function createTagUpVisualThrowState(fielder, fieldingTarget, outcome, battedBal
     holdDeadline: endTime + defenseThrowResultHoldSeconds,
     manualWait: false,
     throwTime,
-    arcHeight: throwProfile.arcHeight,
+    throwTimingSuccess: Boolean(timing.throwTimingSuccess),
+    throwTimingLabel: timing.throwTimingLabel || "",
+    arcHeight: throwProfile.arcHeight * (timing.throwArcMultiplier ?? 1),
     bounce: throwProfile.bounce,
     baseLabel: getBaseLabel(targetBase),
     targetBase,
@@ -16744,7 +16761,8 @@ function estimateWallReturnToSecond(play, t) {
   if (play.unifiedCircleCatchComplete) {
     if (toss && t >= toss.startTime) return toss.targetBase === "second" ? toss.endTime : null;
     return estimateAutoThrowArrivalToBase("second", play.outcome, {
-      fielder: play.chosenFielder, fieldingTarget: play.target
+      // 離球前はクイック送球にも間に合うかで判断し、離球後は見えた球速を使う。
+      fielder: play.chosenFielder, fieldingTarget: play.target, throwTimeMultiplier: quickDefenseThrowTimeMultiplier
     });
   }
   const last = ball.trail.at(-1), prev = ball.trail.at(-3);
@@ -16763,7 +16781,7 @@ function estimateWallReturnToSecond(play, t) {
     const remaining = Math.hypot(p.x - from.x, p.y - from.y) - reach;
     const fieldingTime = t + Math.max(look, remaining / speed);
     const arrival = estimateAutoThrowArrivalToBase("second", { fieldingTime }, {
-      fielder: { ...f, wallReturn: true }, fieldingTarget: from
+      fielder: { ...f, wallReturn: true }, fieldingTarget: from, throwTimeMultiplier: quickDefenseThrowTimeMultiplier
     });
     earliest = Math.min(earliest, arrival);
   }
@@ -17424,9 +17442,12 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
   defenseState.forceTargets = createForceTargetsForPlay(battedBall, outcome);
   if (outcome.needsThrow) {
     // 実際に拾った時点で転がりは終了。停止予測を使い直すと送球準備が遅れる。
+    const timing = cpuDefenseThrowTiming();
     defenseState.throw = createThrowState(chosenFielder, fieldingPoint, outcome, defenseState.runner, {
+      ...timing,
       manualWait: isManualThrowControl(),
       targetBase: getInitialDefenseThrowTargetBase(outcome, battedBall, defenseState.runner, {
+        throwTimeMultiplier: timing.throwTimeMultiplier,
         fielder: chosenFielder,
         fieldingTarget: fieldingPoint,
         baseRunners: defenseState.baseRunners,
@@ -18150,19 +18171,20 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
       if (baseDifference !== 0) return baseDifference;
       return (a.arrivalTime ?? Number.POSITIVE_INFINITY) - (b.arrivalTime ?? Number.POSITIVE_INFINITY);
     });
-  const threatenedRunner = cpuAI?.chase(elapsedSeconds, candidates) || candidates[0];
-  if (!threatenedRunner || !defenseState.chosenFielder || !defenseState.target) return false;
+  if (!candidates.length || !defenseState.chosenFielder || !defenseState.target) return false;
+  const previousThrow = defenseState.throw;
+  const preparing = previousThrow && elapsedSeconds < previousThrow.startTime;
+  const inFlight = previousThrow && !preparing && elapsedSeconds < previousThrow.endTime;
+  const timing = inFlight ? {} : cpuDefenseThrowTiming(preparing ? previousThrow : null);
+  const threatenedRunner = cpuAI?.chase(elapsedSeconds, candidates, timing.throwTimeMultiplier) || candidates[0];
   const throwTargetBase = threatenedRunner.flyReturnRequired ? threatenedRunner.startBase : threatenedRunner.targetBase;
 
-  const previousThrow = defenseState.throw;
-  // endTime (ボール到着) ではなく startTime (野手が実際に投げた瞬間) を基準に、
   // まだ捕球・送球準備中で「投げてすらいない」送球先は差し替えられるようにする。
   // 以前は endTime 基準だったため、一塁への送球先を決めた直後、
   // 野手がまだボールにすら触れていない段階でも「もう一塁へ投げる予定だから」と
   // 差し替えを拒否し、打者走者が二塁・三塁へ向かっているのに無駄な一塁送球が
   // 確定してしまっていた。
-  const previousThrowReleased = previousThrow && Number.isFinite(previousThrow.startTime) && elapsedSeconds >= previousThrow.startTime;
-  if (previousThrowReleased && Number.isFinite(previousThrow.endTime) && elapsedSeconds < previousThrow.endTime) {
+  if (inFlight) {
     return previousThrow.targetBase === throwTargetBase;
   }
   if (
@@ -18187,6 +18209,7 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
     needsThrow: true
   };
   const nextThrow = createThrowState(thrower, from, throwOutcome, threatenedRunner, {
+    ...timing,
     targetBase: throwTargetBase,
     immediate: true,
     exchange,

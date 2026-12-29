@@ -141,8 +141,13 @@ function cases(){
   startTrial(41003);progress();assert(ev.last.dp);assert.equal(ev.book.length,1);
   assert.equal(ev.last.title,"ダブルプレー");
   startTrial(41010);progress();assert(!ev.last.close&&!ev.last.runs&&!ev.last.title.includes("セーフ"));
-  // A longer pivot at second makes the old run uncontested.
-  startTrial(41503);progress();assert.equal(ev.last.runs,1);
+  // The same runner scores against a normal throw, but a quick return gets the out.
+  const quickThrow=cpuAI.quickThrow;
+  for(const quick of [false,true]){
+    cpuAI.quickThrow=()=>quick;
+    startTrial(41503);progress();assert.equal(ev.last.runs,quick?0:1);
+  }
+  cpuAI.quickThrow=quickThrow;
   startTrial(42484);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){
     startTrial(seed);progress();

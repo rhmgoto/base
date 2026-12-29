@@ -4,14 +4,14 @@
 // All times are ms except field and run errors (seconds). Distances are canvas units.
 const BaseballStrategy = (() => {
   const levels = [
-    // name, reaction, jitter, observation, timing, aim, discipline, mix, adapt, field, run, tactics
-    ["かんたん",268,86,21,122,22,.30,.19,.05,.19,.22,.30],
-    ["ふつう",194,52,10,56,10,.64,.55,.40,.108,.137,.61],
-    ["つよい",169,42,7.5,42,7.5,.75,.69,.61,.083,.1,.74],
-    ["かなりつよい",146,31,5,28,5,.86,.82,.78,.063,.076,.85],
-    ["最強",124,22,2.5,14,2.5,.97,.98,.99,.037,.045,.98]
-  ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics])=>
-    Object.freeze({name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics}));
+    // name, reaction, jitter, observation, timing, aim, discipline, mix, adapt, field, run, tactics, quickThrowRate
+    ["かんたん",268,86,21,122,22,.30,.19,.05,.19,.22,.30,.15],
+    ["ふつう",194,52,10,56,10,.64,.55,.40,.108,.137,.61,.35],
+    ["つよい",169,42,7.5,42,7.5,.75,.69,.61,.083,.1,.74,.60],
+    ["かなりつよい",146,31,5,28,5,.86,.82,.78,.063,.076,.85,.80],
+    ["最強",124,22,2.5,14,2.5,.97,.98,.99,.037,.045,.98,.95]
+  ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate])=>
+    Object.freeze({name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate}));
   const types=["fast","normal","slow","special"];
   const clip=(v,min=0,max=1)=>Math.max(min,Math.min(max,v));
   const sign=rng=>2*rng()-1;

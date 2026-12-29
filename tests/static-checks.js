@@ -166,8 +166,8 @@ assertIncludesAll(
   script,
   [
     "const quickDefenseThrowSpeedScale = 1.1",
-    "const normalDefenseThrowSpeedScale = 0.8 * 0.85",
-    "const normalDefenseThrowArcMultiplier = 1.5",
+    "const normalDefenseThrowSpeedScale = quickDefenseThrowSpeedScale * 0.8",
+    "const normalDefenseThrowArcMultiplier = 1.25",
     "const quickDefenseThrowTimeMultiplier = 1 / quickDefenseThrowSpeedScale",
     "const normalDefenseThrowTimeMultiplier = 1 / normalDefenseThrowSpeedScale",
     "const quickDefenseThrowTimingWindowMs = 450",
