@@ -78,5 +78,59 @@ simulate(42, function defenseTiming(){
     near(dist(liveBallPoint(h,path,path.wallTime),fence.point),0);
     assert(Math.abs(dist(r.point,r.end)*scale-meters)<.02);
   }
+  // A direct liner to center: the runner reads the rebound before committing.
+  function centerDrive(arm, send, manualThrow = false) {
+    let seed=123;
+    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    gameClock.sampled=clock+=500;
+    stadiumSelect.value="fireworks";modeSelect.value="single";firstBatSelect.value="away";
+    startGame("single");gameShow?.reset();
+    battingTeam="away";playerTeam="away";defenseControlMode={home:"auto",away:"auto"};
+    bases=createEmptyBases();count.outs=0;
+    activeBatter={...activeBatter,power:6,meet:5,run:5};
+    selected.home.batters=selected.home.batters.map(e=>({...e,player:{...e.player,infieldDefense:5,outfieldDefense:5,arm}}));
+    const profile={direction,unifiedQuality:.95,liftGrade:.85,exitVelocity:1.18,preserveUnifiedDirection:true,
+      quality:.95,feedbackScore:.95,directionSweet:1/sprayTuning.flightDamping};
+    const contact=makeContactDrive(profile,18,false);
+    startDefensePlay(contact.label,contact.kind,contact.power,0,direction,contact.battedProfile);
+    const p=defenseState,r=p.runner;
+    assert(p.battedBall.wallHit && r.targetBase==="first");
+    if(send){
+      setBatterRunnerDestination(r,"second",0);
+      r.manualControlled=true;
+    }
+    if(manualThrow){
+      gameMode="versus";defenseControlMode.home="manual";
+    }
+    let toss, queued = false;
+    for(let frame=0;frame<1000 && p===defenseState && gamePhase==="defense";frame++){
+      gameClock.sampled=clock+=tickMs;update(tickMs);
+      if(manualThrow && p.surfaceContact && !p.unifiedCircleCatchComplete && !queued){
+        handleDefenseThrowCommand("second");
+        assert.equal(p.queuedThrow.targetBase,"second");
+        queued = true;
+      }
+      if(!send && !p.wallContactTime)assert.equal(r.targetBase,"first");
+      if(p.unifiedCircleCatchComplete && p.throw?.targetBase==="second")toss=p.throw;
+    }
+    assert.equal(queued,manualThrow);
+    assert(p.wallContactTime && p.chosenFielder.wallReturn && toss);
+    const ordinary={...p.chosenFielder,wallReturn:false};
+    const added=toss.startTime-p.catchVisual.startTime-getAutoThrowSetSeconds(ordinary,p.outcome);
+    assert(added>=.2 && added<=.3);
+    const distance=dist(toss.from,toss.to);
+    assert(toss.throwTime>getThrowProfile(ordinary,distance,{from:toss.from,targetBase:"second"}).throwTime);
+    return {arrival:toss.endTime,second:!!bases.second,first:!!bases.first,out:r.isOut};
+  }
+  const regular=centerDrive(5,false), strong=centerDrive(9,false);
+  assert(regular.second && !regular.out);
+  assert(strong.first && !strong.out && strong.arrival<regular.arrival);
+  const sent=centerDrive(9,true);
+  assert(sent.out && !sent.second);
+  const queued=centerDrive(5,true,true);
+  near(regular.arrival,queued.arrival);
+  assert(queued.second && !queued.out);
+  console.log("Center wall returns and automatic/manual running passed");
+
   console.log("Fence rebound and manual/CPU double-play timing passed");
 });

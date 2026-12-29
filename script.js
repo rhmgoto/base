@@ -12909,6 +12909,8 @@ function getBatterRunnerTargetBase(outcome, battedBall = null, fieldingTarget = 
   if (battedBall?.fenceOver || outcome?.scoreType === "homer") return "home";
   if (battedBall?.groundRuleDouble) return "second";
   if (cpuAI?.cpu(battingTeam) && (battedBall !== defenseState.battedBall || defenseState.cpuRead)) return runner?.targetBase || "first";
+  // 直撃前は一塁へ全力で走り、跳ね返りを見てから二塁を狙う。
+  if (isFireworksWallDrive(battedBall)) return "first";
   if (outcome?.targetBase) return outcome.targetBase;
   if (shouldCpuBatterRunnerTrySecond(outcome, battedBall, fieldingTarget, fielder, runner)) return "second";
   // 手動走塁では、この先の進塁と帰塁をプレイヤーが指示する。
@@ -13114,7 +13116,7 @@ function getAutomaticForceThrowTargetBase(outcome, battedBall, runner, options =
   const cutoff = cpuAI?.cpu(fieldingTeam()) && !options.baseRunners?.length
     && runner?.targetBase === "first" && options.fielder && outfielderRoles.includes(options.fielder.role)
     && evaluations.every(e => e.margin < -.65)
-    && (runner.arrived || Math.hypot(runner.x-defenseField.bases.first.x,
+    && (options.fielder.wallReturn || runner.arrived || Math.hypot(runner.x-defenseField.bases.first.x,
       runner.y-defenseField.bases.first.y) < runner.speed*.9);
   if (cutoff) {
     const runnerArrival = Math.max(outcome.fieldingTime, runner.arrivalTime)
@@ -14059,9 +14061,15 @@ const catchAssessment = (() => {
   return {approaches,observe,classify,assess};
 })();
 
+function isFireworksWallDrive(hit) {
+  return hit?.wallHit && getCurrentStadium().id === "fireworks";
+}
+
 function getAutoThrowSetSeconds(fielder, outcome = null) {
   const rating = clamp(getFielderFieldingRating(fielder), 1, 10);
-  return .8 - (rating - 1) * .05 + (outcome?.pickupExtra ?? 0);
+  // フェンスの跳ね返りを拾ってから内野へ向き直り、踏み込む時間。
+  const turn = fielder?.wallReturn ? lerp(.30, .20, (rating - 1) / 9) : 0;
+  return .8 - (rating - 1) * .05 + (outcome?.pickupExtra ?? 0) + turn;
 }
 
 function getPickupExtraSeconds(info, hit, path) {
@@ -14520,7 +14528,10 @@ function getThrowProfile(fielder, distance, options = {}) {
     ? getTeamCatcherArm(fieldingTeam())
     : fielder?.arm ?? 5);
   const legacyArm = clamp(arm, 1, 10);
-  const longThrowFactor = clamp((distance - 420) / 1180, 0, 1);
+  // 直撃後の二塁への遠投は、距離に応じた減速を早める。塁間の転送は通常どおり。
+  const wallThrow = fielder?.wallReturn && !fromBase && options.targetBase === "second";
+  const wallDistance = wallThrow ? clamp((distance - 900) / 400, 0, 1) : 0;
+  const longThrowFactor = clamp((distance - 420) / lerp(1180, 930, wallDistance), 0, 1);
   const longOutfieldHomeThrow = isLongOutfieldHomeThrow(fielder, distance, options);
   const baseSpeed = getArmThrowSpeed(arm);
   const minimumTimeScale = betweenBases && fromBase === "home" ? baseSpeed / getArmThrowSpeed(5) : baseThrowSpeedScale;
@@ -14544,7 +14555,9 @@ function getThrowProfile(fielder, distance, options = {}) {
   const bounceTimePenalty = needsBounce && longOutfieldHomeThrow
     ? clamp((9 - arm) * 0.12 + longThrowFactor * 0.28, 0.24, 1.12)
     : 0;
-  const throwTime = Math.max(distance / throwSpeed, (minimumTime + bounceTimePenalty) / minimumTimeScale) * (1 + bounceDrag);
+  const returnDrag = wallDistance * (.10 + (needsBounce ? .05 : 0));
+  const throwTime = Math.max(distance / throwSpeed, (minimumTime + bounceTimePenalty) / minimumTimeScale)
+    * (1 + bounceDrag) * (1 + returnDrag);
   const arcHeight = Math.max(28, 38 + longThrowFactor * (210 - arm * 7 + (longOutfieldHomeThrow ? 28 : 0)));
   const bounce = needsBounce
     ? {
@@ -16725,6 +16738,38 @@ function releaseRunnersAfterLanding(t) {
   }
 }
 
+// フェンス直撃後に見えている球と外野手から、二塁への返球時刻を見積もる。
+function estimateWallReturnToSecond(play, t) {
+  const toss = play.throw;
+  if (play.unifiedCircleCatchComplete) {
+    if (toss && t >= toss.startTime) return toss.targetBase === "second" ? toss.endTime : null;
+    return estimateAutoThrowArrivalToBase("second", play.outcome, {
+      fielder: play.chosenFielder, fieldingTarget: play.target
+    });
+  }
+  const last = ball.trail.at(-1), prev = ball.trail.at(-3);
+  // 直撃前の軌跡は混ぜず、反射後の観測がそろうまで一塁へ進む。
+  if (!prev || prev.elapsedSeconds < play.wallContactTime || last.elapsedSeconds <= prev.elapsedSeconds) return null;
+  const dt = last.elapsedSeconds - prev.elapsedSeconds;
+  const vx = (last.x - prev.x) / dt, vy = (last.y - prev.y) / dt;
+  let earliest = Infinity;
+  for (const f of play.fielders) {
+    if (!outfielderRoles.includes(f.role)) continue;
+    const p = getDefenseFielderSimulationPosition(f);
+    const speed = getFielderSpeed(f), reach = getFielderCatchRangeRadius(f, play.battedBall);
+    const gap = Math.hypot(p.x - ball.x, p.y - ball.y) - reach;
+    const look = clamp(gap / (speed + Math.hypot(vx, vy)), 0, .45);
+    const from = { x: ball.x + vx * look, y: ball.y + vy * look };
+    const remaining = Math.hypot(p.x - from.x, p.y - from.y) - reach;
+    const fieldingTime = t + Math.max(look, remaining / speed);
+    const arrival = estimateAutoThrowArrivalToBase("second", { fieldingTime }, {
+      fielder: { ...f, wallReturn: true }, fieldingTarget: from
+    });
+    earliest = Math.min(earliest, arrival);
+  }
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
 function readExtraBaseChance(t) {
   if (defenseState.cpuRead || (defenseState.pickoff && cpuAI?.cpu(battingTeam))) return cpuAI.running(t);
   const play=defenseState, hit=play.battedBall;
@@ -16771,22 +16816,26 @@ function readExtraBaseChance(t) {
     const bag=getDefenseBasePoint(i),next=getDefenseBasePoint(i+1),name=i===3?"home":baseNameByIndex[i+1];
     if (runners.some(a=>a!==r && a!==play.runner && a.targetBase===name && name!=="home"))continue;
     if (distance(r,bag)>r.speed*.85) continue;
+    const wallRace = r===play.runner && i===1 && !error && !play.outcome?.errorRecovered
+      && isFireworksWallDrive(hit) && play.wallContactTime!=null;
+    const wallArrival = wallRace ? estimateWallReturnToSecond(play,t) : null;
+    if (wallRace && wallArrival==null && !inFlight) continue;
     // A throw across the diamond is not a free extra base. Account for a
     // potential cutoff and require either a loose ball or a genuine gap.
     if (r===play.runner && !error && !play.outcome?.errorRecovered) {
       const gap=Math.abs(ball.x-field.centerX)/Math.max(1,depth);
       const distantCorner=ball.x>field.centerX && gap>.61 && depth>1700;
       const split=gap>.16 && (gap<.61 || distantCorner);
-      if(i>=3 || secured && !inFlight || (i>1 && !split) || depth<defenseField.fenceDistance*(i===1 ? .66 : .76))continue;
+      if(i>=3 || (secured && !inFlight && !wallRace) || (i>1 && !split) || depth<defenseField.fenceDistance*(i===1 ? .66 : .76))continue;
       if(i>1 && (r.run??5)<7)continue;
     }
     if(r!==play.runner && !error && (inFlight && (i<3 || t-toss.startTime<.15) || !inFlight && i<2))continue;
     if(inFlight && toss.targetBase===r.targetBase && !r.arrived && toss.endTime<r.arrivalTime+.12)continue;
-    if(inFlight && toss.targetBase===name)continue;
+    if(inFlight && toss.targetBase===name && !wallRace)continue;
     const advance=(distance(r,bag)+distance(bag,next))/r.speed+(r.arrived ? .11 : .056);
-    const eta=receive+getAutoThrowSetSeconds({arm,fielding:5})+
+    const eta=wallArrival ?? receive+getAutoThrowSetSeconds({arm,fielding:5})+
       getThrowProfile({arm,role:inFlight?"SS":"C"},distance(source,next),{targetBase:name,from:source}).throwTime;
-    const margin=.46-risk+(i===3 ? .19 : i===2 ? .24 : 0);
+    const margin=wallArrival!=null ? (secured ? .12 : .35) : .46-risk+(i===3 ? .19 : i===2 ? .24 : 0);
     const proceed=cpuAI?.extra(name,advance,eta-t,margin) ?? (eta-t-advance>=margin);
     if(!proceed)continue;
     if (r===play.runner) {
@@ -17347,6 +17396,8 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
   });
   const chosenFielder = {
     ...fielder,
+    wallReturn: !caughtInAir && isFireworksWallDrive(battedBall) && outfielderRoles.includes(fielder.role)
+      && elapsedSeconds >= defenseState.livePath?.wallTime,
     x: fieldingPoint.x,
     y: fieldingPoint.y,
     currentX: fieldingPoint.x,
@@ -22667,6 +22718,7 @@ function getFireworksStandLift(x, depth, extra, centerLift) {
 // フェンスは高さを保って移動し、内野の土より奥の芝だけを伸ばす。
 // 原画の該当範囲を一度だけ作成し、試合中は通常の画像として描く。
 function buildFireworksOutfield(image) {
+  if (typeof document.createElement !== "function") return null;
   const { unitsPerPixel: unit, homeX, homeY } = fireworksArtwork;
   const { horizontalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
   const left = Math.floor(homeX + fireworksFenceProfile[0].dx * horizontalScale / unit);

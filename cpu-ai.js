@@ -500,7 +500,11 @@ cpuAI = (() => {
     if(!a||!here)return null;
     // Do not assume an infielder missed a ball still within reach.
     const near=here.seconds<.19||here.seconds<a.seconds*.55;
-    const f=near?here.f:a.f;
+    const nearestFielder=near?here.f:a.f;
+    // 実際に壁で跳ね返ってから、外野手の向き直りと返球の減速を見込む。
+    const f=!loose && p.wallContactTime!=null && p.surfaceContact==="wall"
+      && getCurrentStadium().id==="fireworks" && outfielderRoles.includes(nearestFielder.role)
+      ? {...nearestFielder,wallReturn:true} : nearestFielder;
     const wait=near?here.seconds:Math.max(look,a.seconds);
     return {at:near?{x:ball.x,y:ball.y}:at,f,
       wait:wait+getAutoThrowSetSeconds(f)+(loose?.34:.08),
