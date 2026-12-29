@@ -17055,6 +17055,8 @@ function updateDefensePlay(now) {
   const previousFielders=defenseState.fielders;
   const previousMovementElapsed = defenseState.lastMovementElapsedSeconds ?? 0;
   const movementDeltaSeconds = clamp(elapsedSeconds - previousMovementElapsed, 0, 0.08);
+  // CPU input only. The movement ramp, speed limit and catch tests stay shared.
+  const fieldStart = cpuAI?.fieldStart?.() ?? 0;
   defenseState.outfieldPursuit = getLiveOutfieldPursuit(elapsedSeconds);
   updateFieldAssignments(elapsedSeconds);
   defenseState.fielders = defenseState.fielders.map((fielder) => {
@@ -17068,7 +17070,9 @@ function updateDefensePlay(now) {
     }
     const chaseTarget = getDefenseFielderMovementTarget(fielder, elapsedSeconds);
     if (!chaseTarget) return fielder;
-    return moveAssignedFielder(fielder, chaseTarget, elapsedSeconds, movementDeltaSeconds);
+    if (fieldStart && elapsedSeconds < fieldStart) return fielder;
+    const inputTime = fieldStart ? Math.min(movementDeltaSeconds, elapsedSeconds - fieldStart) : movementDeltaSeconds;
+    return moveAssignedFielder(fielder, chaseTarget, elapsedSeconds, inputTime);
   });
   defenseState.fielders = defenseState.fielders.map((fielder) =>
     smoothDefenseFielderRenderPosition(fielder, movementDeltaSeconds));
@@ -17941,7 +17945,7 @@ function updateFieldAssignments(t) {
     const f=fielders[relayRole], lane=jobs[relayRole].aim;
     const cut=dist(toss.from,lane)/dist(toss.from,toss.to);
     const at=toss.startTime+(toss.throwTime-.11)*cut;
-    if (at-t > dist(pos(f),lane)/getFielderSpeed(f)+.18) {
+    if (at-t > dist(pos(f),lane)/getFielderSpeed(f)+.18+(cpuAI?.relayBuffer?.() ?? 0)) {
       toss.relay={role:relayRole,point:lane,at,release:at+.11};
     }
   }

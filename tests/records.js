@@ -213,7 +213,12 @@ simulateWith(source,927,ledgerCases);
 
 // Feed fixed batted balls through update() and the actual throw / recovery
 // logic. Give trial runners real roster IDs so running credit is observable.
-const trials=fs.readFileSync(path.join(root,"tools/effects-trials.js"),"utf8")
+const trials=require("./field-fixture")(fs.readFileSync(path.join(root,"tools/effects-trials.js"),"utf8"),2)
+  // Keep the original first step and quick throw inputs in these scoring
+  // fixtures. Otherwise a home putout becomes a run before scoring begins.
+  .replace("const rating=", `const levels=cpuAI.inspect().levels;
+    levels.home={...levels.home,startMs:0,quickThrowRate:.35};
+    const rating=`)
   .replace('id:"r"+i,name:"走者"','...selected.away.batters[i+1].player')
   .replace("startDefensePlay(hitLabels", `
     GameRecords.prepare();

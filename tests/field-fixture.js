@@ -1,0 +1,19 @@
+"use strict";
+// Original fixed batted-ball fixtures. The random stream after startGame
+// also generates runner ratings, fielder arms and contact rolls. Restore
+// its recorded position (dab5804), independent of the unused opening pitch.
+const setupDraws={
+  2:11,41010:11,41017:11,41047:11,42738:11,79190:11,190208:11,2153968:11,
+  41003:12,41005:12,41089:12,41091:12,41099:12,55433:12,118785:12,1512529:12,
+  7919:13,41014:13,41032:13,41042:13,41062:13,41093:13,41115:13,41194:13,1773856:13,
+  41009:14,41043:14,41095:14,41104:14,41174:14,41180:14,41503:14,42484:14,966118:14,
+  41125:15,41151:15,2155832:15
+};
+module.exports=(source,level)=>source
+  .replace('startGame("watch");',`cpuAI?.configure({away:${level},home:${level}});startGame("watch");`)
+  .replace("const rating=",`
+    const draws=${JSON.stringify(setupDraws)}[seed];
+    assert(draws,"Missing recorded field fixture "+seed);
+    rng=seed>>>0;
+    for(let n=0;n<draws;n++)Math.random();
+    const rating=`);

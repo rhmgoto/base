@@ -26,7 +26,7 @@ async function main(){
     const mode=m=>p.selectOption('#modeSelect',m);
     const levels=()=>p.locator('.lineup-cpu select:visible').evaluateAll(els=>els.map(e=>[e.id,e.value,e.options.length]));
     await open();
-    assert.deepEqual(await levels(),[['cpuLevel','3',5]]);
+    assert.deepEqual(await levels(),[['cpuLevel','2',5]]);
     await p.selectOption('#cpuLevel','4');
     await p.reload();await open();
     await mode('watch');

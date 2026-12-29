@@ -31,7 +31,11 @@ function measure(d){
       center++;attack+=swung;
       // Score the actual 60 Hz trigger against a neutral read with the same directional intent.
       const target=pace-Math.min(174,Math.max(116,pace*.249))+read.steer;
-      if(swung)abs+=Math.abs(read.ms-target);
+      // A late read can commit to an input on a later tick. Include the
+      // scheduled wait, just as cpuAI.sample does, in the timing metric.
+      let trigger=read.ms;
+      while(trigger<read.at)trigger+=frame;
+      if(swung)abs+=Math.abs(trigger-target);
     }
     if(s.strikes===2&&Math.abs(x)>=36&&Math.abs(x)<=46){edge++;protect+=swung}
   }

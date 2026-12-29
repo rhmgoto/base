@@ -4,7 +4,7 @@
 const fs = require("node:fs"), path = require("node:path");
 const {simulateWith,root} = require("./audit-harness");
 const read = file=>fs.readFileSync(path.join(root,file+".js"),"utf8");
-const trials=read("tools/effects-trials")
+const trials=require("./field-fixture")(read("tools/effects-trials"),2)
   .replace('id:"r"+i,name:"走者"','...selected.away.batters[i+1].player')
   .replace("startDefensePlay(hitLabels", `
     GameRecords.prepare();
@@ -147,6 +147,7 @@ function scenarios(){
 }
 
 function rundown(){
+  cpuAI.configure({home:3}); // Original default for this fixed race.
   modeSelect.value="single";firstBatSelect.value="home";startGame("single");cpuAI.debug(true);
   const b=selected.home.batters;
   bases.first=makeBaseRunner(b[2].player);

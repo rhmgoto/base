@@ -6,7 +6,7 @@ const ext=[
   'const FieldMotion={pt:(x,y)=>({x,y}),tracker:()=>({})};',
   'const played=[],StadiumAudio={play:(id,o)=>played.push({id,...o}),reset(){},crowd(){}};',
   read("field-scene"),read("match-events"),
-  fs.readFileSync(path.join(__dirname,"../tools/effects-trials.js"),"utf8")
+  require("./field-fixture")(fs.readFileSync(path.join(__dirname,"../tools/effects-trials.js"),"utf8"),3)
 ].join("\n");
 
 // Also runnable on the before snapshot with AUDIT_ROOT and --throws.

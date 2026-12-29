@@ -201,5 +201,5 @@ function cases(){
   }
   assert(!show.scene&&audio.count===0);
 }
-simulateWith(extension+"\n"+read("tools/effects-trials"),48,cases);
+simulateWith(extension+"\n"+require("./field-fixture")(read("tools/effects-trials"),3),48,cases);
 console.log("Stadium plays, invalid runs, DP, HR, walk-off, running direction, foot contact, MVP, pause, skip and reset passed");

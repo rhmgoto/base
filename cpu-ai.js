@@ -12,9 +12,9 @@ cpuAI = (() => {
   const watchKey="simplest.cpu.watch.v1";
   const watchSelectors=Object.fromEntries(teamIds.map(t=>[t,document.getElementById(t+"CpuLevel")]));
   let lastPass="";
-  function level(n){return Number.isInteger(+n)&&+n>0&&+n<=AI.levels.length?+n:3}
+  function level(n){return Number.isInteger(+n)&&+n>0&&+n<=AI.levels.length?+n:2}
   if(selector){
-    try{selector.value=String(level(localStorage.getItem(key)))}catch{selector.value="3"}
+    try{selector.value=String(level(localStorage.getItem(key)))}catch{selector.value="2"}
     selector.addEventListener("change",()=>{
       try{localStorage.setItem(key,String(level(selector.value)))}catch{}
     });
@@ -72,7 +72,10 @@ cpuAI = (() => {
       after:hitter(lineup[(battingOrderIndex[team]+2)%lineup.length].player),passed:lastPass===inning+half,
       pitcher:activePitcher.id,batter:activeBatter.id,stamina:getPitcherStaminaPercent(activePitcher)};
   }
-  const read=(s,bat)=>AI.scout(history[battingTeam],s,bat,config.learning!==false&&levels[bat?battingTeam:fieldingTeam()].tactics>.3);
+  function read(s,bat){
+    const d=levels[bat?battingTeam:fieldingTeam()];
+    return AI.scout(history[battingTeam],s,bat,config.learning!==false&&d.adapt>0,d);
+  }
   function pass(plan){
     const t=fieldingTeam();
     if(!plan?.decision?.duel?.declare||!cpu(t)||isPlayerPitching()||gameClock.suspended||
@@ -268,11 +271,11 @@ cpuAI = (() => {
     if(alignment?.team===t&&cpu(t)){
       const a=alignment,d=levels[t],shown=isBuntStanceActive();
       if(a.shown!==shown){
-        a.shown=shown;a.reactAt=now+d.reaction;
+        a.shown=shown;a.reactAt=now+d.fieldMs;
         if(shown){
           const guards=getDefensiveLineup(t).filter(f=>f.role==="SS"||f.role==="2B");
           a.speed=Math.min(...guards.map(getFielderSpeed))*.85;
-          log("バント警戒",{elapsed,forward:a.forward,reaction:d.reaction});
+          log("バント警戒",{elapsed,forward:a.forward,reaction:d.fieldMs});
         }
       }
       const dt=clamp(now-Math.max(a.updated??now,a.reactAt),0,80)/1000;
@@ -299,30 +302,44 @@ cpuAI = (() => {
     if(!swing||swing.action!=="wait")return;
     const sw=swing,now=gameNow();
     sw.start??=now;
+    if(sw.startAt!=null){
+      if(now>=sw.startAt){
+        sw.action=sw.decision.action;
+        startSwing(now,sw.action);
+      }
+      return;
+    }
     const samples=sw.samples;
     samples.push({ms:now-sw.start,x:ball.x,y:ball.y});
     if(samples.length>4)samples.shift();
     // Preserve the strategy's timing bias relative to the new ideal input.
-    const leadShift = typeof swingTimeAtProgress === "function"
-      ? swingTimeAtProgress(.56) - swingTimeAtProgress(.56, swingState.duration, battingProfiles.current) : 0;
-    const z=AI.observe(sw.a,sw.s,sw.d,samples,{leadShift,x:field.plateX,y:field.plateY,half:field.strikeZoneWidth/2+12});
+    const baseLead=swingTimeAtProgress(.56,swingState.duration,battingProfiles.current);
+    const leadShift=swingTimeAtProgress(.56)-baseLead;
+    // Convert the visible vertical displacement to a fastball-equivalent speed.
+    // Neither the actual pitch type nor its commanded speed enters the read.
+    const speedUnit=150*tickMs/(8.05*pitchTypes.fast.speedFactor*actualPitchSpeedBoost);
+    const z=AI.observe(sw.a,sw.s,sw.d,samples,{baseLead,leadShift,speedUnit,x:field.plateX,y:field.plateY,half:field.strikeZoneWidth/2+12});
     if(!z)return;
     sw.decision=z;
     if(z.action==="wait")return;
     sw.action=z.action;
-    log("打撃判断",{...z,roll:sw.a.roll,samples:samples.slice()});
+    log("打撃判断",{...z,level:sw.d.name,moveX:batter.x-getInitialBatterX(getBatterMoveBox()),roll:sw.a.roll,samples:samples.slice()});
     if(z.action==="bunt"){
       sw.showing=true;
       startBuntStance(now);
     }else if(z.action==="take"){
       if(sw.showing){cancelBuntStance();sw.showing=false}
+    }else if(z.at>z.ms){
+      // A late decision cannot be rescued by automatically swinging early.
+      sw.startAt=sw.start+z.at;
+      sw.action="wait";
     }else startSwing(now,z.action);
   }
   function move(delta){
-    if(!swing||swing.action!=="wait"||!swing.decision||swing.showing)return;
+    if(!swing||swing.action!=="wait"||!swing.decision||swing.startAt!=null||swing.showing)return;
     const box=getBatterMoveBox();
-    const aim=clamp(swing.decision.aim,-38,38);
-    const max=batterMoveTuning.keyboardMoveSpeed*delta/(1000/60);
+    const aim=clamp(swing.decision.aim,-55,55);
+    const max=swing.d.tracking*batterMoveTuning.keyboardMoveSpeed*delta/(1000/60);
     batter.x=clamp(batter.x+clamp(getInitialBatterX(box)+aim-batter.x,-max,max),box.left,box.right);
     const y=738+swing.decision.steer*.46;
     batter.y=clamp(batter.y+clamp(y-batter.y,-max,max),box.top,box.bottom);
@@ -335,15 +352,24 @@ cpuAI = (() => {
     const contact=kind==="hit"||kind==="out"||kind==="foul";
     const swung=!!swingState.didSwingThisPitch||contact;
     const x=(ball.plateCrossingX??ball.x)-field.plateX;
-    const rec={type:currentPitchType,batter:s.batter,pitcher:s.pitcher,balls:s.balls,strikes:s.strikes,
+    // Complete the observation only after the play. Use the actual travel to
+    // the last visible point, including speed changes before contact.
+    const elapsed=(ball.plateCrossingTime??gameNow())-ball.pitchStartTime;
+    const distance=(Number.isFinite(ball.plateCrossingTime)?field.plateY:ball.y)-(pitcher.y+96);
+    const velocity=elapsed>0&&distance>0?distance/elapsed*150*tickMs/(8.05*pitchTypes.fast.speedFactor*actualPitchSpeedBoost):null;
+    const rec={steal:!!stealState.active,velocity,bend:Math.sign(ball.curvePower),change:Math.abs(ball.speedScale-1)>.05?Math.sign(ball.speedScale-1):0,
+      type:currentPitchType,batter:s.batter,pitcher:s.pitcher,balls:s.balls,strikes:s.strikes,
       side:Math.abs(x)<18?0:Math.sign(x)*s.outside,
+      // Do not treat a ball put in play before the plate as a proven chase.
+      zoneKnown:!contact||ball.touchedPlate||Number.isFinite(ball.plateCrossingX),
       zone:ball.touchedPlate||isBallInStrikeZone()||(!swung&&kind==="strike"),
       swing:swung,miss:swung&&!contact,solid:contact&&kind!=="foul"&&battingFeedback.sweet>.62,
       dir:contact&&dir?Math.sign(dir.x):0,kind,bunt:swung&&swingState.type==="bunt",
       full:swung&&swingState.type==="strong",pace:pitchPace(currentPitchType,ball.speedScale),
       breaking:Math.abs(ball.curvePower)>.24||ball.speedScale<.94,
-      timing:!swung?0:contact?diff:swingState.startTime+145+(swing?.decision?.leadShift||0)-ball.plateTime};
+      timing:!swung?0:contact?diff:swingState.startTime+swingTimeAtProgress(.56)-(ball.plateCrossingTime??ball.plateTime)};
     rec.method=!swung?"take":swing?.a.method??({weak:"half",strong:"full",grounder:"ground",bunt:"bunt"})[swingState.type];
+    if(swing?.decision?.method)rec.method=swing.decision.method;
     rec.order=s.order?.kind??"normal";
     const logbook=history[battingTeam];
     seenPitches[battingTeam]++;
@@ -412,7 +438,7 @@ cpuAI = (() => {
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const bagName=i=>i===4?"home":baseNameByIndex[i];
   const spot=f=>getDefenseFielderSimulationPosition(f);
-  const delay=()=>levels[battingTeam].reaction/1000;
+  const delay=()=>levels[battingTeam].runMs/1000;
   const runOrder=()=>cpuAI.order?.()?.kind||"normal";
   function startRunners(){
     const p=defenseState;
@@ -832,7 +858,8 @@ cpuAI = (() => {
       }
       if(!r.arrived&&src.lane===r.targetBase||src.lane===base)continue;
       const through=!initial&&!r.arrived&&dist>1?bag:null;
-      const caution=squeeze&&src.lane==="first"?-.08:ground?(i===2?(side<-.08?.68:-.18):squeeze?-.08:.3):
+      // A fast lead runner can break while the defense is carrying the ball.
+      const caution=rundown&&initial&&r.run>=8?-.18-.08*levels[battingTeam].tactics:squeeze&&src.lane==="first"?-.08:ground?(i===2?(side<-.08?.68:-.18):squeeze?-.08:.3):
         initial?0:i===2?.14:i===1?.17:.06;
       // The backup can save time by cutting off a long throw. Allow more
       // uncertainty when the batter has not yet rounded second.
@@ -907,9 +934,18 @@ cpuAI = (() => {
   reset();
   return {reset,live,cpu,pass,chase,plateAppearance,changeMode,prepare,confirmMatchup,choose,sample,move,finish,position,steal,throwing,extra,bullpen,manage,
     startRunners,onCatch,running,readFlight,tryTags,
-    runnerDelay(){return levels[battingTeam].reaction/1000;},
+    fieldStart(){
+      const t=fieldingTeam();
+      if(!cpu(t)||defenseState.pickoff||!defenseState.battedBall)return 0;
+      return levels[t].startMs/1000;
+    },
+    relayBuffer(){
+      const t=fieldingTeam();
+      return cpu(t)?(1-levels[t].tactics)*.29:0;
+    },
+    runnerDelay(){return levels[battingTeam].runMs/1000;},
     quickThrow(){return Math.random() < levels[fieldingTeam()].quickThrowRate;},
-    throwDelay(){return levels[fieldingTeam()].reaction/1000;},
+    throwDelay(){return levels[fieldingTeam()].fieldMs/1000;},
     buntWatch,batPlan(){return swing?.a},
     startDelivery,lastPitch(){return completedPitch},
     get bunting(){return !!swing?.showing},get buntAim(){return swing?.a.buntAim},

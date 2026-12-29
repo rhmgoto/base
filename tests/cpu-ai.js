@@ -189,8 +189,8 @@ simulate(7051,function watchLevels(){
     const {away,home}=cpuAI.inspect().levels;
     assert.equal(away,BaseballStrategy.levels[a-1]);
     assert.equal(home,BaseballStrategy.levels[b-1]);
-    assert.equal(cpuAI.runnerDelay(),(first==="away"?away:home).reaction/1000);
-    assert.equal(cpuAI.throwDelay(),(first==="away"?home:away).reaction/1000);
+    assert.equal(cpuAI.runnerDelay(),(first==="away"?away:home).runMs/1000);
+    assert.equal(cpuAI.throwDelay(),(first==="away"?home:away).fieldMs/1000);
   }
   switchLiveMode("single");
   assert.equal(cpuAI.inspect().levels.home,BaseballStrategy.levels[1]);
