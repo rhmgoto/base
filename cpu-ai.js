@@ -9,6 +9,8 @@ cpuAI = (() => {
   let debug=false, busy=false;
   const key="simplest.cpu.level.v1";
   const selector=document.getElementById("cpuLevel");
+  const watchKey="simplest.cpu.watch.v1";
+  const watchSelectors=Object.fromEntries(teamIds.map(t=>[t,document.getElementById(t+"CpuLevel")]));
   let lastPass="";
   function level(n){return Number.isInteger(+n)&&+n>0&&+n<=AI.levels.length?+n:3}
   if(selector){
@@ -16,6 +18,19 @@ cpuAI = (() => {
     selector.addEventListener("change",()=>{
       try{localStorage.setItem(key,String(level(selector.value)))}catch{}
     });
+    // 旧版の共通設定を初期値にし、観戦で変更した組み合わせは一人用と別に保存する。
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem(watchKey))}catch{}
+    for(const team of teamIds){
+      const control=watchSelectors[team];
+      if(!control)continue;
+      control.innerHTML=selector.innerHTML;
+      control.value=String(level(saved?.[team]??selector.value));
+      control.addEventListener("change",()=>{
+        const pair=Object.fromEntries(teamIds.map(t=>[t,level(watchSelectors[t]?.value)]));
+        try{localStorage.setItem(watchKey,JSON.stringify(pair))}catch{}
+      });
+    }
   }
   const live=()=>gameMode==="watch"||gameMode==="single";
   const cpu=t=>live()&&(gameMode==="watch"||t!==playerTeam);
@@ -24,12 +39,17 @@ cpuAI = (() => {
     trace.push({event,inning,half,team:battingTeam,count:[count.balls,count.strikes,count.outs],...data});
     if(trace.length>80)trace.shift();
   };
+  function applyLevels(){
+    levels=Object.fromEntries(teamIds.map(t=>{
+      const selectedLevel=gameMode==="watch" ? watchSelectors[t]?.value : selector?.value;
+      return [t,AI.levels[level(config[t]??selectedLevel)-1]];
+    }));
+  }
   function reset(){
     lastPass="";
     delivery=completedPitch=null;
     call=null;lateExchange={};
-    const base=level(selector?.value);
-    levels=Object.fromEntries(teamIds.map(t=>[t,AI.levels[level(config[t]??base)-1]]));
+    applyLevels();
     history={away:[],home:[]};trace=[];lastManager="";lastSteal={};seenPitches={away:0,home:0};teamStyle={};
     pending=swing=alignment=null;busy=false;
   }
@@ -338,6 +358,7 @@ cpuAI = (() => {
     log("打席結果",{result,batter:activeBatter.name});
   }
   function changeMode(){
+    applyLevels();
     if(!live()){call=swing=pending=alignment=null;return}
     if(isPlayerBatting()){swing=null;call=null;computerStealPlan=null}
     if(isPitching&&!isPlayerBatting()&&!swing&&!swingState.didSwingThisPitch)prepare();

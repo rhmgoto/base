@@ -3,6 +3,8 @@ lineupUI = (() => {
   const active = () => gamePhase === "menu" && selectedMenuMode === "versus";
   const twoPlayers = () => modeSelect.value === "versus";
   const openButton = byId("lineupOpen");
+  const singleLevel = byId("cpuLevel");
+  const watchLevels = teamIds.map(team => byId(team + "CpuLevel"));
   const names = [...menu.querySelectorAll(".lineup-name")];
   const cursors = {};
   let lastPlayer = "away";
@@ -67,9 +69,11 @@ lineupUI = (() => {
 
   function refresh() {
     if (!active()) return;
-    const level=byId("cpuLevel");
-    level.disabled=twoPlayers();
-    level.parentElement.hidden=level.disabled;
+    for (const level of [singleLevel, ...watchLevels]) {
+      const visible = modeSelect.value === (level === singleLevel ? "single" : "watch");
+      level.disabled = !visible;
+      level.parentElement.hidden = !visible;
+    }
     if (previousMode !== modeSelect.value) resetCursors();
     for (const cursor of Object.values(cursors)) {
       if (!cursor.target.isConnected) cursor.target = cursor.card;
@@ -117,7 +121,7 @@ lineupUI = (() => {
   window.addEventListener("resize", fitNames);
   document.fonts.addEventListener("loadingdone", fitNames);
 
-  const toolbar = [menuBackButton, openButton, modeSelect, firstBatSelect, startButton, inningsSelect, stadiumSelect, byId('cpuLevel')];
+  const toolbar = [menuBackButton, openButton, modeSelect, firstBatSelect, startButton, inningsSelect, stadiumSelect, singleLevel];
   const rolesByRow = [
     ["L", "C", "R"], ["SS", "2B"], ["pitcher"], ["CA", "DH"],
     [...pitcherRoles.slice(1), ...benchRoles]
@@ -284,6 +288,7 @@ lineupUI = (() => {
         rows[i + 2].push(...roles.map(role => getLineupCard(team, role)));
       });
     }
+    if (modeSelect.value === "watch") rows.splice(1, 0, watchLevels);
     return rows;
   }
 

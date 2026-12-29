@@ -178,3 +178,25 @@ function system(){
 const result=simulate(1717,patterns);
 console.log("Learning deltas",JSON.stringify(result));
 console.log("CPU checks passed",simulate(6644,system));
+
+simulate(7051,function watchLevels(){
+  byId("cpuLevel").value="2";
+  for(const first of teamIds)for(let a=1;a<=5;a++)for(let b=1;b<=5;b++){
+    firstBatSelect.value=first;
+    byId("awayCpuLevel").value=String(a);
+    byId("homeCpuLevel").value=String(b);
+    startGame("watch");
+    const {away,home}=cpuAI.inspect().levels;
+    assert.equal(away,BaseballStrategy.levels[a-1]);
+    assert.equal(home,BaseballStrategy.levels[b-1]);
+    assert.equal(cpuAI.runnerDelay(),(first==="away"?away:home).reaction/1000);
+    assert.equal(cpuAI.throwDelay(),(first==="away"?home:away).reaction/1000);
+  }
+  switchLiveMode("single");
+  assert.equal(cpuAI.inspect().levels.home,BaseballStrategy.levels[1]);
+  cpuAI.configure({away:3,home:1});
+  startGame("watch");
+  assert.equal(cpuAI.inspect().levels.away,BaseballStrategy.levels[2]);
+  assert.equal(cpuAI.inspect().levels.home,BaseballStrategy.levels[0]);
+});
+console.log("Watch mode: 25 CPU level pairs with both batting orders, mode switch and overrides passed");
