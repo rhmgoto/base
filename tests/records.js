@@ -277,7 +277,23 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   const relay=trial(41043);
   assert.equal(relay.run("zaiahope").secondToHome,1);
   assert.equal(relay.run("dingler").firstToThird,1);
-  assert.equal(trial(41115).play.code,"中ゴ"); // 落下後の送球アウト
+  // 球場・送球改修後、41115 は全員セーフ。落下後に送球でアウトを取った
+  // 場合の記録は同じ打球条件で独立に確認する。
+  const landed=trial(41115).play;
+  assert.equal(landed.code,"中安");
+  assert.equal(landed.after.outs,landed.before.outs);
+  startGame("watch");
+  GameRecords.prepare();
+  recordPitchThrown(activePitcher);
+  GameRecords.pitch("hit","打球");
+  defenseState=createDefenseState();
+  defenseState.battedBall={direction:{x:0,y:-1},isGrounder:false,isLiner:false};
+  defenseState.chosenFielder={role:"C"};
+  defenseState.surfaceContact="ground";
+  count.outs++;
+  recordBatterPlateAppearance("out",{runs:0});
+  GameRecords.flush();
+  assert.equal(GameRecords.snapshot().plays.at(-1).code,"中ゴ");
   const extra=relay;
   assert.equal(extra.run("zaiahope").extra,1);
   assert.equal(extra.run("zaiahope").secondToHome,1);

@@ -126,7 +126,16 @@ function scenarios(){
     if(!decide({depth:1500,run:1}).advance&&decide({depth:1500,run:10}).advance)cases.speed++; // 42
     if(!plain.advance&&dive.advance)cases.dive++; // 43
   }
-  assert(Object.values(cases).every(v=>v>=18),JSON.stringify(cases));
+  // 送球速度の変更後は深さ1480で通常捕球でも走る場合がある。
+  // 同じ条件で少し浅い位置も測り、両地点を合わせて従来の75%を要求する。
+  for(let n=0;n<24;n++){
+    const plain=decide({depth:1440});
+    const cover=decide({depth:1440,cover:1200}),dive=decide({depth:1440,dive:true});
+    assert(dive.receive>plain.receive&&cover.receive>plain.receive);
+    if(!plain.advance&&cover.advance)cases.cover++;
+    if(!plain.advance&&dive.advance)cases.dive++;
+  }
+  assert(cases.cover>=36&&cases.dive>=36&&cases.arm>=18&&cases.speed>=18,JSON.stringify(cases));
   const s={outs:0,inning:3,length:3,lead:0,bottom:false,late:true,close:true,next:{power:5,meet:5}};
   const compare=changes=>BaseballStrategy.stretch({...s,...changes},BaseballStrategy.levels[1],
     {speed:0},"home",3.2,3.45,.04,()=>.5);

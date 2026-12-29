@@ -470,8 +470,9 @@ cpuAI = (() => {
   function sourceAt(t){
     const p=defenseState;
     if(p.rundown?.moving)return {at:p.rundown,f:p.rundown.fielder,wait:.18,reason:"挟殺中"};
-    const exchange=getBaseExchange(p.throw,t);
-    if(exchange?.base==="second" && !p.errorRecovery && !p.throw.dropped && (p.heldBallBase || t<p.throw.startTime)){
+    // 送球が飛んでいる間は、持ち替えの判定で未到達の送球情報を読まない。
+    const exchange=p.throw && (p.heldBallBase || t<p.throw.startTime) ? getBaseExchange(p.throw,t) : null;
+    if(exchange?.base==="second" && !p.errorRecovery && !p.throw.dropped){
       return {at:exchange.from,f:exchange.fielder,wait:Math.max(0,exchange.ready-t),lane:"second",reason:"二塁で持ち替え"};
     }
     if(p.heldBallBase&&!p.errorRecovery&&!p.throw?.dropped){

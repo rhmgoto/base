@@ -9417,6 +9417,61 @@ function getCourseTimingAdjustment(x, e, tb, edge) {
   return {dx, w, f, tc, tq: tb, gb, gz, outside, late};
 }
 
+// 4-F.4. A は共通のゾーン補正。比較試験だけがプリセットを差し替える。
+// 物理的な Z・D は変えず、打球の質と打ち上げ適性の計算を分ける。
+const strikePreset = "final";
+const strikeTuning = Object.freeze({
+  final: strikePreset === "final",
+  course: strikePreset !== "A",
+  drives: !["A","B"].includes(strikePreset),
+  stabilize: ["D","E","final"].includes(strikePreset),
+  aggressive: strikePreset === "E",
+  yellowEdge: .85, outside: .76, lip: .65, ballFade: .14, // 本塁余白は球の直径単位
+  zoneTarget: .83, inner: .035, outer: .06, push: .09,
+  extensionCut: .52, chanceCut: .35,
+  depth: strikePreset === "d24" ? .24 : strikePreset === "d17" ? .17 : .12,
+  liftDepth: .50, // 従来どおり、長打の飛距離には物理的な深さを残す
+  target: .655, recover: strikePreset==="final" ? .68 : .79, negativeDraw: .32,
+  soft: .75, line: .64, ground: .20, speed: strikePreset==="final" ? .029 : .04,
+  angles: strikePreset === "low" ? [9,12] : [12.5,21.5]
+});
+
+function strikeOpportunity(timing,t,s,z,d) {
+  const k=strikeTuning, step=reliefSmooth, {edge,course}=timing;
+  const grade=Math.sqrt(t*s);
+  const skill=step(.65,.92,t)*step(.42,.78,s)*step(.64,.89,grade);
+  const plate=1-step(0,k.ballFade,edge);
+  const inside=lerp(k.lip,k.outside,step(0,.13,-edge));
+  const strength=plate*lerp(lerp(inside,k.yellowEdge,step(.46,.59,z)),
+    1,step(.59,.94,z));
+  const match=k.course ? course.f*step(0,10,Math.abs(timing.error))*course.late : 0;
+  const outside=course.dx>0;
+  const fit=match*(outside?k.outer:k.inner);
+  // A～E で同じ基礎補正を共有。既存の救済値と大きい方だけを使う。
+  const weight=skill*strength*step(.22,.44,z);
+  const base=Math.max(z+timing.relief,lerp(z,Math.max(z,k.zoneTarget),weight));
+  const zone=Math.max(base,lerp(z,Math.max(z,k.zoneTarget+fit+(k.aggressive ? .055 : 0)),weight));
+  // 正式版では中央の既に強い打球を保ち、外縁でだけ深さの重みを最大限に下げる。
+  const depthGate=k.final ? 1 - step(.62,.88,z) : 1;
+  const depth=k.stabilize ? lerp(.34,k.depth,skill*plate*depthGate)
+    : ["d24","d17"].includes(strikePreset) ? lerp(.34,k.depth,plate) : .34;
+  const effectiveDepth=lerp(d,.80*t+.20*s,1 - depth/.34);
+  const cut=k.course ? skill*plate*step(.22,.44,z)*(k.aggressive?1.30:1) : 0;
+  // 内角はすでに強いので強打弾道への移行だけ控えめにする。
+  const driveZone=k.final ? lerp(z,zone,skill*plate*(.83+.17*step(0,32,course.dx))) : zone;
+  return {grade,strength,weight,base,zone,driveZone,fit,depth,effectiveDepth,cut,
+    push:outside?match*k.push:0};
+}
+
+// 初期品質と内部評価を同じ有効深さで算出。方向、元のプロファイル、表示点は不変。
+function strikeFeedback(c,profile,b) {
+  const scores=getBattingFeedbackScoreInput(c,profile);
+  scores.quality=b.initial;
+  scores.barrelScore=b.effectiveDepth;
+  scores.swingTiming={relief:b.zone-c.zoneScore};
+  return clamp(getRawBattingFeedbackScore(scores)-battingFeedbackDisplayPenalty,0,1);
+}
+
 function contactZoneRelief(t, s, z, edge, rescue, gz) {
   const smooth = reliefSmooth;
   const mastery = (gz ?? smooth(.915, .995, t)) * smooth(.88, 1, s);
@@ -9482,6 +9537,14 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "
   const hittableShape = clamp(timingScore * 0.26 + barrelScore * 0.22 + sweetSpotScore * 0.2 + zoneScore * 0.32, 0, 1);
   const goodContactEase = Math.max(0, rawQuality) * (goodContactEaseScale - 1) * (0.55 + hittableShape * 0.45);
   const quality = clamp(rawQuality + goodContactEase, 0, 1);
+  if (swingTiming?.course && impactPreset==="final" && defaultReward==="final"
+      && !window.battingAnalyzer?.legacyImpact?.() && !window.battingAnalyzer?.legacyStrike?.()) {
+    const b=strikeOpportunity(swingTiming,timingScore,sweetSpotScore,zoneScore,barrelScore);
+    const raw=(.42*timingScore+.34*b.effectiveDepth+.24*b.zone)*(.48+.52*b.zone)
+      -chasePenalty-stuffPenalty-sweetSpotPenalty;
+    b.initial=clamp(raw+Math.max(0,raw)*(goodContactEaseScale-1)*(.55+hittableShape*.45),0,1);
+    if (!strikeTuning.final || b.weight>0) swingTiming.strike=b;
+  }
   const buntAim = isBuntStanceActive() ? getBuntAimForContact() : { x: 0, y: 0, magnitude: 0 };
   if (observe && window.battingAnalyzer?.recording()) window.battingAnalyzer.quality({ rawQuality, goodContactEase,
     nearPlate, meetBonus, meetContactScale, baseContactRange, preExtensionContactRange, edgeStrikeReferenceRange,
@@ -9634,6 +9697,9 @@ function shouldResolveBuntProfileAsPopupFly(profile) {
 }
 
 function decideHitResultFromBattedProfile(contact, classicFlight = false) {
+  if ((classicFlight || window.battingAnalyzer?.rewardPreview?.()) && contact.swingTiming?.strike) {
+    contact.swingTiming={...contact.swingTiming,strike:null};
+  }
   const profile = buildBattedBallProfile(contact);
   contact.battedProfile = profile;
   const roll = Math.random();
@@ -9673,7 +9739,7 @@ function getContactReward(contact, profile, expected, tuning) {
   const edge = contact.swingTiming.edge;
   if (!Number.isFinite(edge)) return null;
   // 既に飛ぶ打球より、中間の品質で下振れする打球を優先する。
-  const zone = tuning.focus ? ramp(.34, .68, contact.zoneScore) : ramp(.48, .80, contact.zoneScore);
+  const zone = tuning.focus ? ramp(.34, .68, contact.swingTiming.strike?.zone ?? contact.zoneScore) : ramp(.48, .80, contact.zoneScore);
   const taper = tuning.focus ? 1 - .54 * ramp(.58, .77, expected) : 1;
   const weight = ramp(.54, .88, contact.timingScore) * ramp(.74, .95, contact.sweetSpotScore)
     * zone * taper * (1 - ramp(0, .32, edge))
@@ -9703,7 +9769,9 @@ function yellowImpact(c) {
 }
 
 function impactSpeedGain(profile, initial) {
-  const extra=profile?.yellow?.speed ?? 0;
+  const b=profile?.strike,k=strikeTuning;
+  const extra=Math.max(profile?.yellow?.speed??0,b&&k.drives
+    ? k.speed*b.weight*(1-.65*reliefSmooth(.87,.99,b.grade))*(k.aggressive?2:1) : 0);
   return extra * (1-reliefSmooth(155,187,initial)) * reliefSmooth(.22,.48,profile?.unifiedQuality??0);
 }
 
@@ -9720,7 +9788,11 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const zoneScore = clamp(contact.zoneScore ?? profile.zoneScore ?? 0, 0, 1);
   const timingScore = clamp(contact.timingScore ?? profile.timingScore ?? 0, 0, 1);
   const sweetSpotScore = clamp(contact.sweetSpotScore ?? profile.sweetSpotScore ?? 0, 0, 1);
-  const scoringZone = zoneScore + (contact.swingTiming?.relief ?? 0);
+  const b=contact.swingTiming?.strike, k=strikeTuning;
+  const oldZone=zoneScore+(contact.swingTiming?.relief??0);
+  const oldFeedback=feedbackScore;
+  if (b) feedbackScore=strikeFeedback(contact,profile,b);
+  const scoringZone=b?.zone??oldZone;
   const rawQuality = clamp(
     feedbackScore * 0.58
       + scoringZone * 0.2
@@ -9746,22 +9818,28 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const tuning = contactRewards[window.battingAnalyzer?.rewardPreview?.() ?? defaultReward];
   const reward = classicFlight ? null : getContactReward(contact, profile, expected * transfer, tuning);
   const weight = reward?.weight ?? 0;
-  const before = clamp(expected + draw, 0, 1) * transfer;
+  // F.2 の比較用に補正前の同一乱数・同一接触での品質も保持。
+  const original=b ? .16+clamp(oldFeedback*.58+oldZone*.2+timingScore*.12+threeRegionTuning.finalCredit,0,1)*(.32+.46*oldZone) : expected;
+  const before = clamp(original + draw, 0, 1) * transfer;
   const yellow = impactTuning.quality && !window.battingAnalyzer?.legacyImpact?.() && !classicFlight && contact.swingTiming && contact.inGoodContactZone
     && profile.swingType === "strong" && tuning === contactRewards.final ? yellowImpact(contact) : null;
+  const strikeWeight=k.stabilize&&b?b.weight*(k.final?1-.75*reliefSmooth(.65,.86,zoneScore):1):0;
   const stability = yellow ? yellow.weight * (1-reliefSmooth(.62,.81,expected*transfer)) : 0;
   const depthLoss = 1-reliefSmooth(.18,.55,contact.barrelScore);
   const relief = stability * (impactTuning.midQuality * (yellow?.middle ?? 0) + impactTuning.shallow * depthLoss);
-  const qualityRoll = draw * Math.min(reward ? lerp(1, tuning.spread / .09, weight) : 1,
+  const qualityRoll = draw * Math.min(draw<0?lerp(1,k.negativeDraw,strikeWeight):1, reward ? lerp(1, tuning.spread / .09, weight) : 1,
     draw<0 ? lerp(1,impactTuning.negativeDraw,stability) : 1);
   const bonus = (reward ? tuning.quality * weight : 0) + (yellow ? relief * (impactTuning.aggressive?1.55:1) : 0);
-  const transferQ = lerp(transfer,1,impactTuning.tipLoss*stability);
-  const quality = clamp(expected + qualityRoll + bonus, 0, 1) * transferQ;
-  window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, draw, before, qualityRoll, bonus, quality, roll, feedbackScore });
+  const transferQ = lerp(transfer,1,Math.max(impactTuning.tipLoss*stability,k.aggressive ? .40*strikeWeight : 0));
+  const preStrike = clamp(expected + qualityRoll + bonus, 0, 1) * transferQ;
+  // 既存の加点でも不足した部分だけを緩和する。ランク・安打結果は参照しない。
+  const target=k.target+(b?.push??0)*.45+(k.aggressive ? .05 : 0);
+  const quality=preStrike+Math.max(0,target-preStrike)*strikeWeight*k.recover;
+  window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, draw, before, qualityRoll, bonus, quality, roll, feedbackScore, preStrike, transferQ, expected, strike:b });
   // 飛距離には打ち上げられるだけの深さも必要。ゾーン点の改善だけで
   // 浅い当たりが強打候補まで押し上げられないようにする。
   const liftTransfer = contact.swingTiming
-    ? .50 + .50 * (timingScore * zoneScore * contact.barrelScore) ** .7 : 1;
+    ? 1-k.liftDepth + k.liftDepth * (timingScore * zoneScore * contact.barrelScore) ** .7 : 1;
   const liftGrade = clamp(Math.max(quality, feedbackScore * transfer * .96) * liftTransfer, 0, 1);
   window.battingAnalyzer?.lift?.(liftTransfer, liftGrade);
   const unifiedProfile = {
@@ -9771,7 +9849,7 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
     displayOverallScore: feedbackScore * transfer,
     unifiedBattedBall: true,
     unifiedQuality: quality,
-    yellow, reward,
+    yellow, reward, strike:b,
     zoneBand,
     zoneDistanceRate: zoneRate,
     preserveUnifiedDirection: true
@@ -9788,7 +9866,7 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
         : zoneBand === "edge"
           ? 0.12
           : 0.03;
-  const foulChance = outsideFoulChance * (1 - (yellow?.foulCut ?? 0));
+  const foulChance=outsideFoulChance*(1-Math.max(yellow?.foulCut??0,k.chanceCut*(b?.cut??0)));
   if (roll < foulChance) {
     unifiedProfile.foulCause = "chance";
     return {
@@ -9857,6 +9935,13 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
     if (contact.impact.region === "tip" && trajectoryRoll < threeRegionTuning.tipGround * loss) trajectory = "grounder";
     if (!grounderSwing && contact.impact.region === "root" && trajectoryRoll > 1 - threeRegionTuning.jamPopup * loss) trajectory = "popup";
   }
+  // 強打弾道から漏れた短い当たりだけを、同じフェア乱数で低い弾道へ。
+  // 打ち上げた球は飛距離候補を調べてから処理し、本塁打候補を保護する。
+  const turn=k.drives&&b ? b.weight*(1-.86*reliefSmooth(.60,.75,quality))
+    *reliefSmooth(.29,.48,quality)*(k.aggressive?1.35:1) : 0;
+  if (turn && trajectory!=="fly" && fairRoll>1-turn*(trajectory==="liner"?k.soft:k.line)) {
+    return makeStrikeDrive(unifiedProfile,trajectoryRoll,trajectory);
+  }
   const driveWeight = impactTuning.drives && yellow ? yellow.weight * reliefSmooth(.40,.63,quality)
     * (impactTuning.aggressive ? 1.52 : 1) : 0;
   if (trajectory === "grounder" && fairRoll > 1 - impactTuning.groundUpgrade * driveWeight) {
@@ -9869,6 +9954,11 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   if (trajectory === "grounder") return makeUnifiedGrounderResult(unifiedProfile, quality);
   if (trajectory === "liner") return makeUnifiedLinerResult(unifiedProfile, quality);
   const fly = makeUnifiedFlyResult(unifiedProfile, quality);
+  if (turn && (fly.label===hitLabels.routineFly || fly.chaseFly)
+      && !fly.battedProfile.unifiedHomerCandidate && fly.battedProfile.unifiedDistanceRatio<=.82
+      && fairRoll>1-turn*k.line) {
+    return makeStrikeDrive(unifiedProfile,trajectoryRoll,"fly");
+  }
   if (driveWeight && (fly.label===hitLabels.routineFly || fly.chaseFly)
       && !fly.battedProfile.unifiedHomerCandidate && fly.battedProfile.unifiedDistanceRatio<=.82
       && fairRoll>1-impactTuning.shortDrive*driveWeight) {
@@ -9896,7 +9986,7 @@ function getSolidContactArc(contact, profile, fairRoll, spreadRoll) {
   const ramp = (x, lo, hi) => reliefSmooth(lo, hi, x);
   const power = clamp(getSwingAdjustedBatterPowerRating(), 1, 10);
   const slug = ramp(power, 4, 10);
-  const solid = (1 - .32 * ramp(power, 7, 10)) * ramp(q, .48, .67) * ramp(zoneScore, .48, .96)
+  const solid = (1 - .32 * ramp(power, 7, 10)) * ramp(q, .48, .67) * ramp(profile.strike?.driveZone??zoneScore, .48, .96)
     * ramp(timingScore, .68, .97) * ramp(sweetSpotScore, .7, .99);
   window.battingAnalyzer?.arc?.(solid, fairRoll);
   if (fairRoll >= solid) return null;
@@ -9919,6 +10009,12 @@ function getSolidContactArc(contact, profile, fairRoll, spreadRoll) {
   return makeContactDrive(profile, angle, fairRoll / solid);
 }
 
+function makeStrikeDrive(profile,u,source) {
+  const {angles,ground}=strikeTuning;
+  const angle=u<ground ? 2+5*u/ground : lerp(...angles,(u-ground)/(1-ground));
+  return makeContactDrive({...profile,strikeRoute:source,lowered:source==="fly"},angle,false);
+}
+
 function makeContactDrive(profile, angle, lineRoll) {
   const power = clamp(getSwingAdjustedBatterPowerRating(), 1, 10);
   const ramp = (x, lo, hi) => reliefSmooth(lo, hi, x);
@@ -9928,7 +10024,8 @@ function makeContactDrive(profile, angle, lineRoll) {
   const trajectory = angle < 8 ? "grounder" : angle < 22 ? "liner" : "fly";
   const initial = clamp(137 - 7 * (1 - ramp(power, 3, 5)) * (1 - precision) + (q - .65) * 88 + 3.55 * (power - 5)
     + 12 * (profile.liftGrade - .55) + 6 * (profile.exitVelocity - .8), 88, 184);
-  const driven = impactTuning.drives && profile.yellow ? profile.yellow.weight : 0;
+  const driven = impactTuning.drives ? Math.max(profile.yellow?.weight??0,
+    strikeTuning.drives ? profile.strike?.weight??0 : 0) : 0;
   const speedKmh = Math.min(184, initial * (1 + contactExitGain(profile, angle) + impactSpeedGain(profile,initial)
     + driven * (impactTuning.aggressive ? .034 : .013) * (1-ramp(angle,18,26)) * (1-ramp(initial,158,179))));
   const strength = clamp(speedKmh / 127, .65, 1.4);
@@ -10375,7 +10472,8 @@ function buildBattedBallProfile(contact) {
       : edgeStrikeContactTuning.outsideExtendedFoulChance)
     : edgeStrikeContactTuning.extendedFoulChance;
   const edgeExtendedFoul = edgeExtendedUse > 0
-    && Math.random() < edgeExtendedUse * edgeExtendedFoulChance;
+    && Math.random() < edgeExtendedUse * edgeExtendedFoulChance
+      * (1-strikeTuning.extensionCut*(contact.swingTiming?.strike?.cut??0));
   const isFoul = edgeExtendedFoul
     || (Math.abs(timingPull) > 0.82 && (readableQuality < 0.62 || spin > 0.72));
   const feedbackScore = getRawBattingFeedbackScore({
@@ -15565,7 +15663,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   }));
   // Legacy flight uses a range-derived speed estimate. Change the clock
   // once at fixed range. Ground motion already consumes exitSpeedKmh.
-  if (!driveArc && !battedProfile?.groundSpeedKmh && !isBunt && !isPopupFly && battedProfile?.yellow?.speed) {
+  if (!driveArc && !battedProfile?.groundSpeedKmh && !isBunt && !isPopupFly && (battedProfile?.yellow?.speed || (strikeTuning.drives && battedProfile?.strike?.weight))) {
     const factor=1+impactSpeedGain(battedProfile,exitSpeedKmh);
     exitSpeedKmh=Math.min(195,Math.round(exitSpeedKmh*factor));
     if (!isGrounder) ballTime/=factor;

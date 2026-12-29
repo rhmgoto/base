@@ -2,7 +2,8 @@
 // Ensure F8's old calculation matches a fresh game loaded from the pinned revision.
 const assert=require('node:assert/strict'), cp=require('node:child_process'), E=require('../audit35/engine');
 const old=cp.execFileSync('git',['show','d531f9641cdcc752bd93a55e7c1de34dfcbc0bee:script.js'],{encoding:'utf8',maxBuffer:4000000});
-const ui=E.replace(E.read('batting-analyzer.js'),'priorImpact=worker && settings.impactVersion','priorImpact=settings.impactVersion');
+const ui=E.replace(E.replace(E.read('batting-analyzer.js'),'priorImpact=worker && settings.impactVersion','priorImpact=settings.impactVersion'),
+ 'priorStrike=worker && settings.impactVersion','priorStrike=settings.impactVersion');
 function compare(version){
  const out=[];
  const resolve=resolveSwingResult;
@@ -30,7 +31,12 @@ function compare(version){
 }
 const run=(version,src)=>E.simulate(ui,compare,version,s=>src||s);
 const initial=run('4-F.2',old), prior=run('4-F.2');
-assert.deepEqual(prior,initial);
+// Compare the original contact and Q, then validate the full flight and
+// defensive result against the pre-F.4 build with the same expanded park.
+const expanded=cp.execFileSync('git',['show','12a2407:script.js'],{encoding:'utf8',maxBuffer:4000000});
+assert.deepEqual(prior.map(r=>r.slice(0,10)),initial.map(r=>r.slice(0,10)));
+assert.deepEqual(prior,run('4-F.2',expanded));
 const live=run('4-F.3');
+assert.deepEqual(live,run('4-F.3',expanded));
 assert.deepEqual(live,run('4-F.3'));
 console.log(live.length,'F8 input pairs matched pinned script, no repeated contacts or follow-through');

@@ -14,7 +14,9 @@ function check({cases,key}){
   let other;
   if(pair){
    assert.equal(pair.key,key);
-   assert.equal(pair.live.unified?.before,preview.unified?.before);
+   // The extended-reach foul can now stop only one branch before the Q draw.
+   if(pair.live.unified&&preview.unified)assert.equal(pair.live.unified.before,preview.unified.before);
+   else if(!!pair.live.unified!==!!preview.unified)assert.equal(preview.label,hitLabels.foul);
    assert.equal(pair.live.unified?.quality,p.unified?.quality);
    other={slot:a.slot,label:preview.label,q:preview.unified?.quality};
    if(preview.flight){
@@ -33,7 +35,13 @@ const live=run(null), original=run(null,old);
 const src=E.read('script.js');
 const reward=(s,key)=>E.replace(s,'const defaultReward = "final";','const defaultReward = "'+key+'";');
 const historical=run(null,reward(E.replace(src,'const impactPreset = "final";','const impactPreset = "base";'),'before'));
-assert.deepStrictEqual(historical.map(r=>r.live.actual),original.map(r=>r.live.actual));
+// Compare full flight coordinates with the corresponding park dimensions.
+const pinned=ref=>cp.execFileSync('git',['show',ref+':script.js'],{encoding:'utf8',maxBuffer:4000000}).replaceAll('\r','');
+const beforeExpansion=run(null,reward(pinned('d531f96'),'before'));
+const updatedPark=run(null,reward(E.replace(pinned('12a2407'),'const impactPreset = "final";','const impactPreset = "base";'),'before'));
+assert.deepStrictEqual(beforeExpansion.map(r=>r.live.actual),original.map(r=>r.live.actual));
+assert.deepStrictEqual(historical.map(r=>r.live.actual),updatedPark.map(r=>r.live.actual));
+assert.deepStrictEqual(historical.map(r=>r.live.actual.q),original.map(r=>r.live.actual.q));
 for(const key of ['before','A','B','C','D']){
  const paired=run(key),single=run(null,reward(src,key));
  let n=0;
