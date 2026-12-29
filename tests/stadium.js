@@ -147,8 +147,12 @@ function cases(){
     cpuAI.quickThrow=()=>quick;
     startTrial(41503);progress();assert.equal(ev.last.runs,quick?0:1);
   }
+  // Keep the close play at home independent of the CPU's quick-throw rate.
+  cpuAI.quickThrow=()=>false;
+  startTrial(42484);
+  defenseState.fielders.find(f=>f.role==="R").arm=8;
+  progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   cpuAI.quickThrow=quickThrow;
-  startTrial(42484);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){
     startTrial(seed);progress();
     assert.equal(scores.away,r);assert.equal(ev.last.type,"homer");

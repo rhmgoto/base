@@ -21,7 +21,7 @@ simulate(42, function defenseTiming(){
   // Uniform samples on either side of every difficulty's cutoff.
   const random=Math.random;
   gameMode="single";battingTeam="away";playerTeam="away";
-  for(const [i,percent] of [15,35,60,80,95].entries()){
+  for(const [i,percent] of [30,60,75,90,98].entries()){
     cpuAI.configure({home:i+1,away:1});cpuAI.reset();
     let rolls=0,fast=0;
     Math.random=()=> (rolls++ + .5)/100;
@@ -29,7 +29,7 @@ simulate(42, function defenseTiming(){
       const timing=cpuDefenseThrowTiming();
       assert.equal(timing.throwTimingSuccess,j<percent);
       if(timing.throwTimingSuccess)fast++;
-      near(timing.throwTimeMultiplier,1/(j<percent?1.1:.88));
+      near(timing.throwTimeMultiplier,1/(j<percent?1.1:.935));
       near(timing.throwArcMultiplier,j<percent?1:1.25);
       const retarget=cpuDefenseThrowTiming(timing);
       assert.equal(retarget.throwTimingSuccess,timing.throwTimingSuccess);
@@ -92,7 +92,7 @@ simulate(42, function defenseTiming(){
     assert.equal(rolls,manual?0:2);
     assert.equal(first.throwTimingSuccess,!manual);
     assert.equal(second.throwTimingSuccess,false);
-    near(second.throwTime,getThrowProfile({arm},dist(one,two),{from:two,targetBase:"first"}).throwTime/.88);
+    near(second.throwTime,getThrowProfile({arm},dist(one,two),{from:two,targetBase:"first"}).throwTime/.935);
     cpuAI.quickThrow=quickThrow;
     assert.equal(p.completedThrowOuts.length,2);
   }
@@ -100,7 +100,7 @@ simulate(42, function defenseTiming(){
   const direction={x:0,y:-1},origin={x:field.plateX,y:field.plateY-10};
   const fence=getFenceIntersectionFromPoint(origin,direction);
   const scale=getMetersPerBattedBallFieldUnit({direction,fenceTravelDistance:fence.travelDistance});
-  for(const [offset,meters] of [[-6,5.26],[15,14.34]]){
+  for(const [offset,meters] of [[-6,5.26],[15,7.17]]){
     const driveArc={trajectory:"fly",angle:26,speedKmh:150,seconds:3,heightRatio:Math.tan(26*Math.PI/180)/4,
       rangeMeters:(fence.travelDistance*scale+offset)/(getCurrentStadium().airCarryScale??1)};
     const h=buildBattedBall(1.3,direction,hitLabels.fly,{preserveUnifiedDirection:true,directionSweet:1/sprayTuning.flightDamping,driveArc});
@@ -108,6 +108,8 @@ simulate(42, function defenseTiming(){
     assert.equal(h.wallHit,offset>0);
     near(dist(liveBallPoint(h,path,path.wallTime),fence.point),0);
     assert(Math.abs(dist(r.point,r.end)*scale-meters)<.02);
+    near(dist(liveBallPoint(h,path,path.wallTime+r.duration),r.end),0);
+    if(h.wallHit)assert(r.duration>=r.drop);
   }
   // A direct liner to center: the runner reads the rebound before committing.
   function centerDrive(arm, send, manualThrow = false) {
@@ -165,7 +167,10 @@ simulate(42, function defenseTiming(){
   cpuAI.quickThrow=()=>true;
   const quick=centerDrive(5,false);
   assert(quick.first && !quick.out && quick.arrival<regular.arrival);
-  assert(centerDrive(5,true).out);
+  // With less rebound the same runner can beat arm 5 by a narrow margin.
+  const close=centerDrive(5,true);
+  assert(close.second && !close.out);
+  assert(centerDrive(6,true).out);
   cpuAI.quickThrow=quickThrow;
   console.log("Center wall returns and automatic/manual running passed");
 

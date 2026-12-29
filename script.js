@@ -295,7 +295,7 @@ const edgeStrikeContactTuning = {
 // 以前はコーナー狙いで球種の差がまったく出ず、外角の速球が決まりすぎていた。
 // 真ん中に投げるときのばらつき (pitchTypes の targetSpread) には影響しない。
 const pitchControlTuning = {
-  typeSpreadMultiplier: { slow: 1, normal: 1, fast: 1.3, special: 1 }
+  typeSpreadMultiplier: { slow: 1.8, normal: 0.76, fast: 1.3, special: 1 }
 };
 
 const showHbpHitBox = false;
@@ -409,10 +409,10 @@ const pitchers = [
 ];
 
 const pitchTypes = {
-  normal: { key: "5", label: "直球", speedFactor: 1.15 * 0.85, baseKmhFactor: 0.87, color: "#ffffff", targetSpread: 30, staminaCost: 1.5 },
-  slow: { key: "8", label: "遅い球", speedFactor: 1.15 * 0.60, baseKmhFactor: 0.73, color: "#ffe66b", targetSpread: 42, staminaCost: 1 },
+  normal: { key: "5", label: "制球", speedFactor: 1.15 * 0.90, baseKmhFactor: 0.90, color: "#ffffff", targetSpread: 15, staminaCost: 1.5 },
+  slow: { key: "8", label: "遅い球", speedFactor: 1.15 * 0.60, baseKmhFactor: 0.60, color: "#ffe66b", targetSpread: 42, staminaCost: 1 },
   fast: { key: "2", label: "速球", speedFactor: 1.15, baseKmhFactor: 1, color: "#aee7ff", targetSpread: 24, staminaCost: 2 },
-  special: { key: "0", label: "決め球", speedFactor: 1.15 * 1.1, baseKmhFactor: 1.1, color: "#ffcf70", targetSpread: 16, staminaCost: 6, stuffMultiplier: 2 }
+  special: { key: "0", label: "決め球", speedFactor: 1.15 * 1.15, baseKmhFactor: 1.15, color: "#ffcf70", targetSpread: 16, staminaCost: 6, stuffMultiplier: 2 }
 };
 
 // 表示球速はそのままに、実際の到達時間だけを調整する係数。
@@ -5532,10 +5532,12 @@ function getPitchControlProfile(control = 5, staminaFatigue = 0, options = {}) {
     edgeDirection: options.courseDirection || 0,
     edgeFastballPressure,
     countPressure,
-    // コーナー狙いのときだけ球種の差を出す。真ん中系の枝は触らない。
+    // 速球が上限に達する場合も球種差と、制球力1〜10で8倍以上の差を残す。
     spread: edgeCommandPitch
-      ? clamp(edgeSpread * getPitchTypeControlMultiplier(options.pitchType), 3.3, 69)
-      : clamp((0.38 + wildness * 3.35) * fatigueSpread * commandTightening * 1.5, 0.51, 8.78),
+      ? clamp(edgeSpread * getPitchTypeControlMultiplier(options.pitchType), 3.3,
+          options.pitchType==="normal" ? 46 : 69)
+      : clamp((0.38 + wildness * 3.35) * fatigueSpread * commandTightening * 1.5, 0.51, 8.78)
+        * (options.courseDirection && options.pitchType==="slow" ? getPitchTypeControlMultiplier("slow") : 1),
     wildMissChance: totalMajorMissChance * 0.5 * wildMissTightening,
     mistakeChance: totalMajorMissChance * 0.5
   };
@@ -6306,7 +6308,7 @@ function predictComputerPitch(command, player = activePitcher) {
     if (speed && speed.start <= progress && progress < speed.end) {
       const rating = (speed.direction < 0 ? arm.slowChange : arm.fastChange)
         * motion.pitchAbilityMultiplier * pitcherAbilityTuning.globalMultiplier;
-      const next = nextPitchSpeedScale(arm, scale, rating, speed.direction, 1);
+      const next = nextPitchSpeedScale(arm, scale, rating, speed.direction, 1, command.type, speedKmh);
       if (next !== scale) {
         motion.vx *= next / scale;
         scale = next;
@@ -7594,7 +7596,7 @@ function updateDefenseThrowDirectionTiming(team, directions) {
 }
 
 const quickDefenseThrowSpeedScale = 1.1;
-const normalDefenseThrowSpeedScale = quickDefenseThrowSpeedScale * 0.8;
+const normalDefenseThrowSpeedScale = quickDefenseThrowSpeedScale * 0.85;
 const normalDefenseThrowArcMultiplier = 1.25;
 const quickDefenseThrowTimeMultiplier = 1 / quickDefenseThrowSpeedScale;
 const normalDefenseThrowTimeMultiplier = 1 / normalDefenseThrowSpeedScale;
@@ -8602,12 +8604,14 @@ function applyPitchBend(direction, frameScale = 1, progress = getPitchProgress()
   message = direction < 0 ? "左へ変化中" : "右へ変化中";
 }
 
-function nextPitchSpeedScale(player, scale, rating, direction, frameScale) {
+function nextPitchSpeedScale(player, scale, rating, direction, frameScale, type, releaseKmh) {
   const ratingEffect = Math.pow(Math.max(1, rating) / 10, 2);
   const staminaMultiplier = getStaminaChangeMultiplier(player, staminaTuning.speedChangeExhaustedMultiplier);
   const accelerateScale = direction > 0 ? pitcherAbilityTuning.accelerateSpeedChangeScale : 1;
   const changeAmount = maxPitchSpeedChangeAmount * ratingEffect * staminaMultiplier * frameScale * accelerateScale * battingSpeedRatio();
-  return clamp(scale + direction * changeAmount, 1 - pitchSpeedChangeLimit, 1 + pitchSpeedChangeLimit);
+  // 遅い球を長押しで減速したときも、投球開始時と同じ40km/h相当を下限にする。
+  const floor = type === "slow" && releaseKmh > 0 ? Math.min(1,40/releaseKmh) : 0;
+  return clamp(scale + direction * changeAmount, Math.max(1 - pitchSpeedChangeLimit, floor), 1 + pitchSpeedChangeLimit);
 }
 
 function applyPitchSpeedChange(direction, frameScale = 1) {
@@ -8616,7 +8620,7 @@ function applyPitchSpeedChange(direction, frameScale = 1) {
     return;
   }
   const rating = (direction < 0 ? activePitcher.slowChange : activePitcher.fastChange) * (ball.pitchAbilityMultiplier ?? 1) * pitcherAbilityTuning.globalMultiplier;
-  const nextScale = nextPitchSpeedScale(activePitcher, ball.speedScale, rating, direction, frameScale);
+  const nextScale = nextPitchSpeedScale(activePitcher, ball.speedScale, rating, direction, frameScale, currentPitchType, currentPitchSpeedKmh);
   if (nextScale === ball.speedScale) return;
 
   consumePitchVariationStamina("vertical");
@@ -18763,6 +18767,7 @@ function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
 const liveBallTuning = {
   normalReachMeters: 2.25, jumpReachMeters: 2.95, jumpSetup: .16,
   warningTrackMeters: 6, wallNormalDirect: .44, wallNormalAfterBounce: .50, wallTangent: .80,
+  directReboundDistanceScale: .5,
   maxRollTime: 5.2, grassCarry: .96, dirtCarry: 1.04
 };
 
@@ -18793,10 +18798,14 @@ function wallRebound(hit,intersection,speed,height) {
   const outgoing=speed*Math.hypot(reflected.x,reflected.y);
   const drop=clamp(Math.sqrt(height/300),0,.84);
   // More time above the turf means less loss to rolling friction.
-  const carry=outgoing*clamp(.24+outgoing/850+drop*.45,.24,1.35);
+  const scale=hit.wallHit ? liveBallTuning.directReboundDistanceScale : 1;
+  const carry=outgoing*clamp(.24+outgoing/850+drop*.45,.24,1.35)*scale;
   const end=clampPointInsideFence({x:point.x+dir.x*carry,y:point.y+dir.y*carry},0);
   const distance=Math.hypot(end.x-point.x,end.y-point.y);
-  return {point,end,drop,height,duration:Math.max(.02,2*distance/Math.max(1,outgoing))};
+  // 直撃は減速の強さを保って反射速度を下げ、落下中に水平移動が止まらないようにする。
+  const reboundSpeed=outgoing*Math.sqrt(scale);
+  const duration=Math.max(.02,hit.wallHit ? drop : 0,2*distance/Math.max(1,reboundSpeed));
+  return {point,end,drop,height,duration};
 }
 
 function createLiveBallPath(hit) {

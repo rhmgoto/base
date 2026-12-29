@@ -676,7 +676,7 @@ window.battingAnalyzer = (() => {
       '<details><summary>投球の再現・自動計測</summary><p>解析用の一時条件。練習中の選手設定と分けて扱います。</p><div class="ba-settings">'+
       choices("pitcherId","投手",[],[])+choices("batterId","打者",[],[])+
       choices("throws","投手左右",["選手設定","右","左"],["","R","L"])+choices("side","打席",["現在","右","左"],["","R","L"])+
-      choices("pitchType","球種",["直球","遅い球","速球","決め球"],["normal","slow","fast","special"])+
+      choices("pitchType","球種",["制球","遅い球","速球","決め球"],["normal","slow","fast","special"])+
       number("speed","球速 km/h（0＝選手）",0,0,200)+number("breakRating","左右変化能力（0＝選手）",0,0,40)+
       choices("curve","変化入力",["なし","左","右"],[0,-1,1])+
       choices("course","コース",["真ん中","内角","外角","内角境界からの差","外角境界からの差","任意の横座標"],["middle","inside","outside","insideEdge","outsideEdge","x"])+

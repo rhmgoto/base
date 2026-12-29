@@ -6,15 +6,15 @@ const BaseballStrategy = (() => {
   const levels = [
     // 打撃反応と送球・走塁の判断時間を分離。単位はms。field,run は到達予測の誤差（秒）。
     // name, reaction, jitter, error, timing, aim, eye, mix, adapt, field, run, tactics, quickThrowRate
-    ["かんたん",330,95,32,290,46,.15,.08,0,.24,.26,.15,.05],
-    ["ふつう",240,68,16,180,26,.45,.35,.20,.14,.17,.40,.25],
-    ["つよい",185,46,9,133,15,.70,.65,.55,.09,.11,.70,.55],
-    ["かなりつよい",145,31,5,88,8,.86,.82,.80,.06,.074,.85,.85],
+    ["かんたん",330,95,32,290,46,.15,.08,0,.24,.26,.15,.30],
+    ["ふつう",240,68,16,180,26,.45,.35,.20,.14,.17,.40,.60],
+    ["つよい",185,46,9,133,15,.70,.65,.55,.09,.11,.70,.75],
+    ["かなりつよい",145,31,5,88,8,.86,.82,.80,.06,.074,.85,.90],
     ["最強",115,19,2.5,14,2.5,.97,.98,1,.033,.04,1,.98]
   ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate],i)=>
     Object.freeze({name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate,
       index:i,startMs:[105,42,18,0,0][i],center:[.66,.52,.43,.31,.21][i],
-      selection:[[.70,.10,.20,0],[.50,.23,.24,.03],[.38,.30,.27,.05],[.30,.34,.29,.07],[.25,.35,.30,.10]][i],
+      selection:[[.32,.41,.27,0],[.28,.48,.212,.028],[.216,.58,.17,.034],[.10,.694,.141,.065],[.061,.741,.13,.068]][i],
       fieldMs:[288,217,173,146,115][i],runMs:[275,210,170,145,115][i],
       commitMs:[315,275,249,228,212][i],guessMs:[96,86,77,62,47][i],
       readMs:[94,66,44,30,16][i],tracking:[.32,.54,.77,.91,1][i],surprise:[86,61,42,27,15][i]}));
@@ -205,25 +205,36 @@ const BaseballStrategy = (() => {
       +(s.close&&s.late?.12:0)-(two?.12:0),.1,.73);
     const contrast=change?mix*(s.strikes===1&&s.balls===0?1.25:1):0;
     const chaseSlow=tempt?adjust*(h.offChase-h.zipChase):0;
-    const [straight,fast,slow,finisher]=d.selection;
+    // 基礎比率は制球・速球・遅い球・決め球の順。結果ではなく選択の重みを変える。
+    const [command,fast,slow,finisher]=d.selection;
+    const need=duel.avoid?0:[[0,0,0],[.22,.10,0],[1.45,.55,.25],[5,3,1.45]][s.balls][s.strikes];
+    const finish=two&&s.balls<2;
+    const reserve=clip((5-(p.stamina??5))/4);
+    const repeatFinish=h.last==="special"?.4:1;
     const weight={
       fast:fast*clip(1+(p.fastKmh-152)*.009+(p.stuff-6)*.034-contrast*.35
         +(change?0:mix*.16)-fatigue*.27-(doublePlay?.16:0)+adjust*h.steal*.46,.45,1.6),
-      normal:straight*clip(1+(p.control-6)*.021+fatigue*.64+(confidence-.74)*.39,.58,1.8),
+      normal:command*clip(1+(p.control-6)*.035+fatigue*.78+(confidence-.74)*.39,.58,1.95),
       slow:slow*clip(1+(p.slowChange-6)*.046+contrast*.51+(doublePlay?.5:0)-(mustThrow?.2:0),.5,2),
-      special:s.stamina<.24?0:finisher*(two?2:.96)*(1+style.defense*.1)
+      special:s.stamina<.24?0:finisher*(finish?2.35:two?1.2:.90)*(1+style.defense*.1)
+        *clip(1+(p.fastKmh-150)*.009+(p.stuff-6)*.04-reserve*.24-fatigue*.54,.32,1.5)*repeatFinish
     };
     // On-time misses are evidence for the pitch too. Do not let the
     // absence of early swings cancel repeated misses against slow pitches.
     const early=h.early<0&&h.miss.slow>.20?0:h.early;
     const factors={fast:h.late*1.42-h.solid+h.zipMiss*.35-chaseSlow,
-      normal:0,slow:early*1.23+h.solid*.92+h.offMiss*.35+chaseSlow,special:h.late};
+      normal:h.solid*.45+(h.damage?.fast||0)*.3,slow:early*1.23+h.solid*.92+h.offMiss*.35+chaseSlow,special:h.late};
     for(const t of types){
       if(!weight[t])continue;
-      weight[t]=Math.max(.04,weight[t])*clip(1+adjust*(factors[t]+h.miss[t]*.69-(h.damage?.[t]||0)*.62),.46,1.84);
+      weight[t]=weight[t]*clip(1+adjust*(factors[t]+h.miss[t]*.69-(h.damage?.[t]||0)*.62),.46,1.84);
       if(h.last===t)weight[t]*=clip(1-h.repeat*mix*.24,.23,1);
     }
-    if(duel.secure){weight.normal*=1.26;weight.special=0;weight.slow*=.8}
+    weight.normal*=1+need*(1+walkCost*.36)*(1+(mustThrow?2.6:1.2)*adjust);
+    if(!duel.avoid && s.balls>=2)weight.normal+=need*.026*adjust;
+    weight.slow/=1+need*.56;
+    if(first)weight.fast*=1.16;
+    if(finish)weight.normal*=.68;
+    if(duel.secure){weight.special=0;weight.slow*=.8}
     const type=pick(weight,rng);
     const soft=type==="slow",zip=type==="fast"||type==="special";
     const direct=d.center+.42*(confidence-.77)+fatigue*.063-(danger?.10:0)*mix
@@ -231,10 +242,12 @@ const BaseballStrategy = (() => {
     const counter=h.side?(-h.side)*mix*Math.min(.33,h.sideRun*.135):0;
     const outside=clip(.52+adjust*((h.awayMiss-h.insideMiss)*.25+(h.away-h.inside)*.26+(h.insideSolid-h.awaySolid)*.31)
       +counter+mix*((sameHand?.052:-.038)+advantage*.12)+(danger?.08:0)-(doublePlay?.16:0),.18,.84);
-    const center=duel.avoid?.025:clip(direct+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
+    const commandCenter=type==="normal" ? Math.min(.4,need*.11) : 0;
+    const center=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
     const side=tempt?1:rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
-    const purposeful=tempt||rng()<(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29);
+    const purposeful=tempt||rng()<(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
+      *(type==="normal"?.68:1)*(d.index===0?.65:1);
     const offSpeed=soft||(!zip&&(doublePlay||change&&rng()<.53+mix*.24||tempt&&h.offChase>h.zipChase));
     const goal=tempt?"外へ誘う":mustThrow||behind?"ストライク確保":
       doublePlay?"併殺を狙う":danger&&side?"長打警戒":two&&side&&!zip?"見逃し三振を狙う":
@@ -249,7 +262,7 @@ const BaseballStrategy = (() => {
       bend.push({direction:dir,start,end:Math.min(.94,start+length)});
     }
     const changeSkill=offSpeed?p.slowChange:p.fastChange??5;
-    if(rng()<clip(mix*(.58+(offSpeed?.17:0)+(changeSkill-5)*.02)+adjust*h.bunt*.24-fatigue*.15,.015,.89)){
+    if(rng()<(type==="normal"?.58:1)*clip(mix*(.58+(offSpeed?.17:0)+(changeSkill-5)*.02)+adjust*h.bunt*.24-fatigue*.15,.015,.89)){
       const dir=offSpeed?-1:1;
       const start=.26+rng()*(two||tempt?.49:.4);
       speed.push({direction:dir,start,end:start+(offSpeed?.026:.067)+mix*(offSpeed?.013:.042)});

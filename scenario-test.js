@@ -23,7 +23,7 @@ scenarioDialog.innerHTML = `
       <label>次の行動<select name="action"><option value="steal">指定走者が必ず盗塁</option><option value="early">投球開始前に走り出す</option><option value="return">盗塁し、送球開始後に帰塁</option><option value="manual">通常の投球・操作担当に従う</option><option value="grounder">内野ゴロを発生</option><option value="fly">内野フライを発生</option></select></label>
       <label>盗塁する走者<select name="runnerBase"><option value="first">一塁走者（二盗）</option><option value="second">二塁走者（三盗）</option><option value="third">三塁走者（本盗）</option></select></label>
       <label>盗塁開始まで（秒／フライングは準備完了から）<input name="delay" type="number" min="0" max="3" step="0.05" value="0.1" required></label>
-      <label>指定する投球<select name="pitch"><option value="fast">速球</option><option value="normal">直球</option><option value="slow">遅い球</option><option value="special">決め球</option></select></label>
+      <label>指定する投球<select name="pitch"><option value="fast">速球</option><option value="normal">制球</option><option value="slow">遅い球</option><option value="special">決め球</option></select></label>
       <label>指定打球の方向<select name="direction"><option value="-0.35">三塁・遊撃側</option><option value="0">中央</option><option value="0.35">二塁・一塁側</option></select></label>
     </div>
     <p>「必ず」は行動の指示です。盗塁成功・捕球・アウトを強制しません。再試行は場面を復元しますが、球速のばらつきやエラーなどの乱数は通常どおりです。</p>

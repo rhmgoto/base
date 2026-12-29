@@ -7,7 +7,14 @@ const engine=require("../audit35/engine");
 // timing offsets and keyboard movement. Swap both engine and CPU files.
 function human(stage,job){
   const out=[],original=engine.simulate;
-  engine.simulate=(extra,fn,args)=>simulate(stage,fn,args,extra);
+  // This comparison isolates the G.1 CPU. Replay the same pre-G.2 pitch
+  // speeds and field settings on both sides of the strict equality check.
+  const replay=stage==="A"?"":`
+    for(const [key,speed,display] of [["normal",.85,.87],["slow",.60,.73],["special",1.10,1.10]])
+      Object.assign(pitchTypes[key],{speedFactor:1.15*speed,baseKmhFactor:display});
+    liveBallTuning.directReboundDistanceScale=1;
+  `;
+  engine.simulate=(extra,fn,args)=>simulate(stage,fn,args,replay+extra);
   try{
     grid("",job,r=>out.push(r),0,r=>r.slot%(job==="border"?4:3)===0);
   }finally{engine.simulate=original}

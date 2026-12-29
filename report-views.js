@@ -439,6 +439,10 @@ const ReportViews=(()=>{
     }).join(""),"","flow"):empty("該当するプレーはありません"))+note("★ ハイライト　｜　勝率変動は攻撃側から見た変化（パーセントポイント）");
   }
   function page(d,s){
+    // 旧試合の球種名は表示と集計の時だけ読み替え、保存済みの原本には触れない。
+    if(s.person!=null && d.pitches?.some(p=>p.type==="直球")){
+      d={...d,pitches:d.pitches.map(p=>p.type==="直球"?{...p,type:"制球"}:p)};
+    }
     return s.person!=null?person(d,s):[summary,batView,pitchView,gloveView,rankings,flow][s.tab](d,s);
   }
   return {esc,help,page,personalTabs,innings,icon,awards,decorate,awardNames,rankKey,rankingCols,ip,role,classify,battingRates,pitching};

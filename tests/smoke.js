@@ -3445,10 +3445,10 @@ assert(Math.abs(pitcherStaminaState.specialStuffMultiplier - 2) < 0.001, "specia
 assert(pitcherStaminaState.specialStuff > 10 && Math.abs(pitcherStaminaState.specialStuff / pitcherStaminaState.fastStuff - 2) < 0.001, "special pitch stuff should be allowed to exceed ten internally");
 assert(Math.abs(pitcherStaminaState.stuffEffectScale - 1.4) < 0.001, "pitcher stuff penalties should be increased to 1.4x");
 assert(Math.abs(pitcherStaminaState.slowSpeedRatio - 0.60) < 0.000001, "slow pitches should travel at 60% of fast pitch speed");
-assert(Math.abs(pitcherStaminaState.normalSpeedRatio - 0.85) < 0.000001, "normal pitches should travel at 85% of fast pitch speed");
+assert(Math.abs(pitcherStaminaState.normalSpeedRatio - 0.90) < 0.000001, "normal pitches should travel at 90% of fast pitch speed");
 assert(Math.abs(pitcherStaminaState.fastSpeedFactor - 1.15) < 0.000001, "fast pitch actual speed should keep its current factor");
-assert(Math.abs(pitcherStaminaState.specialSpeedFactor - pitcherStaminaState.fastSpeedFactor * 1.1) < 0.001, "special pitches should be ten percent faster than fast pitches");
-assert(Math.abs(pitcherStaminaState.specialBaseKmhFactor - 1.1) < 0.001, "special pitch displayed speed should be ten percent above the fast pitch base");
+assert(Math.abs(pitcherStaminaState.specialSpeedFactor - pitcherStaminaState.fastSpeedFactor * 1.15) < 0.001, "special pitches should be fifteen percent faster than fast pitches");
+assert(Math.abs(pitcherStaminaState.specialBaseKmhFactor - 1.15) < 0.001, "special pitch displayed speed should be fifteen percent above the fast pitch base");
 assert(Math.abs(pitcherStaminaState.beforeHorizontalVariation - pitcherStaminaState.afterHorizontalVariation - pitcherStaminaState.fastCost * pitcherStaminaState.horizontalVariationCostRate * pitcherStaminaState.pitchCostMultiplier) < 0.001, "post-release horizontal variation should add ten percent of the base pitch stamina cost");
 assert(Math.abs(pitcherStaminaState.afterHorizontalVariation - pitcherStaminaState.afterRepeatedHorizontalVariation) < 0.001, "repeated horizontal variation in one pitch should not stack stamina cost");
 assert(Math.abs(pitcherStaminaState.afterRepeatedHorizontalVariation - pitcherStaminaState.afterVerticalVariation - pitcherStaminaState.fastCost * pitcherStaminaState.verticalVariationCostRate * pitcherStaminaState.pitchCostMultiplier) < 0.001, "post-release vertical variation should add twenty percent of the base pitch stamina cost");
@@ -4260,7 +4260,7 @@ assert(stealStateCheck.normalThrowStarted === true, "CPU catchers should automat
 const stealLead = stealStateCheck.pitcherTypeLead;
 assert(
   stealLead.slow > stealLead.normal && stealLead.normal > stealLead.fast && stealLead.fast > stealLead.special,
-  `盗塁のリードは 遅い球 > 直球 > 速球 > 決め球 の順であるべき (${JSON.stringify(stealLead)})`
+  `盗塁のリードは 遅い球 > 制球 > 速球 > 決め球 の順であるべき (${JSON.stringify(stealLead)})`
 );
 assert(
   stealLead.slow - stealLead.special <= 0.4,
@@ -5031,17 +5031,17 @@ assert(pitchControlState.lowWildType === "wild", "low-control wild misses should
 assert(pitchControlState.lowMistakeDistanceFromCenter < pitchControlState.intendedDistanceFromCenter * 0.3, "low-control mistakes should drift strongly toward the middle");
 assert(pitchControlState.highMistakeDistanceFromCenter === pitchControlState.intendedDistanceFromCenter, "high-control pitches should keep the intended target when no miss is applied");
 // 外角の速球が決まりすぎていたので、コーナー狙いの散らばりにだけ球種係数を掛けた。
-// 制球が良い投手の「隅に決める」力そのものは直球で担保する。
+// 制球が良い投手の「隅に決める」力そのものは制球で担保する。
 assert(pitchControlState.highEdgeNormal.spread <= 7.5, "high-control pitchers should spot edge pitches tightly");
 assert(
   pitchControlState.highEdgeFastball.spread > pitchControlState.highEdgeNormal.spread,
-  `速球は直球より隅を突きにくいべき (速球 ${pitchControlState.highEdgeFastball.spread} / 直球 ${pitchControlState.highEdgeNormal.spread})`
+  `速球は制球より隅を突きにくいべき (速球 ${pitchControlState.highEdgeFastball.spread} / 制球 ${pitchControlState.highEdgeNormal.spread})`
 );
 assert(
   pitchControlState.lowEdgeNormal.spread > pitchControlState.highEdgeNormal.spread * 8,
   `low-control pitchers should struggle much more with edge pitches (${pitchControlState.lowEdgeNormal.spread} / ${pitchControlState.highEdgeNormal.spread})`
 );
-// 速球側は制球1がすでに散らばりの上限に当たっているので、比は直球より小さくなる。
+// 制球力1では両球種とも散らばりの上限に達する。
 assert(
   pitchControlState.lowEdgeFastball.spread > pitchControlState.highEdgeFastball.spread * 6,
   `low-control pitchers should struggle much more with edge fastballs (${pitchControlState.lowEdgeFastball.spread} / ${pitchControlState.highEdgeFastball.spread})`
@@ -11829,8 +11829,8 @@ assert(defenseThrowTimingState.quickSuccess === true, "simultaneous stick and bu
 assert(defenseThrowTimingState.humanChordSuccess === true, "a human-scale stick-first chord should still produce a quick throw");
 assert(defenseThrowTimingState.normalSuccess === false, "mistimed stick and button-2 input should produce a normal throw");
 assert(Math.abs(defenseThrowTimingState.quickMultiplier - (1 / 1.1)) < 0.0001, "quick throws should be ten percent faster than the base throw speed");
-assert(Math.abs(defenseThrowTimingState.normalMultiplier - (1 / 0.88)) < 0.0001, "normal throws use 88 percent of base speed");
-assert(Math.abs(defenseThrowTimingState.normalSpeedRatio - 0.8) < 0.0001, "normal throws use 80 percent of quick speed");
+assert(Math.abs(defenseThrowTimingState.normalMultiplier - (1 / 0.935)) < 0.0001, "normal throws use 93.5 percent of base speed");
+assert(Math.abs(defenseThrowTimingState.normalSpeedRatio - 0.85) < 0.0001, "normal throws use 85 percent of quick speed");
 assert(Math.abs(defenseThrowTimingState.normalArcHeight / defenseThrowTimingState.quickArcHeight - 1.25) < 0.0001, "normal throws should use a clearly higher arc");
 assert(defenseThrowTimingState.quickLabel === "クイック送球", "successful timing should use the quick-throw label");
 assert(defenseThrowTimingState.normalLabel === "普通送球", "missed timing should use the normal-throw label");

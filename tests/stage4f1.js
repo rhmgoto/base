@@ -6,7 +6,10 @@ const base="cd24d20";
 function engine(old,run,args={}){
   const read=f=>old?cp.execFileSync("git",["show",base+":"+f],{cwd:root,encoding:"utf8",maxBuffer:6000000}):fs.readFileSync(root+"/"+f,"utf8");
   const env=new Function("require","__dirname","module",read("tests/audit-harness.js")+"\nreturn createEnvironment(42);")(require,__dirname,{});
-  const script=["script.js","cpu-strategy.js","cpu-ai.js","tools/effects-trials.js","batting-analyzer.js"].map(read).join("\n");
+  const script=["script.js","cpu-strategy.js","cpu-ai.js","tools/effects-trials.js","batting-analyzer.js"].map(f=>{
+    const source=read(f);
+    return run===paths && f==="tools/effects-trials.js" ? require("./field-fixture")(source,3) : source;
+  }).join("\n");
   return new Function(...Object.keys(env),"assert","args",script+"\nreturn ("+run.toString()+")(args);")(...Object.values(env),assert,args);
 }
 function survey({n=360,parks=false}){
@@ -65,7 +68,12 @@ function contacts({swing}){
   if(swing!=null)battingProfiles.D.swing=swing;
   // Only this historical pre-contact check predates the F.3 sweep.
   // All path, fielding, timing and park checks below run the live rules.
-  else window.battingAnalyzer.legacyImpact=()=>true;
+  else {
+    window.battingAnalyzer.legacyImpact=()=>true;
+    // Match the historical physical velocity at the fixed 145 km/h analyzer input.
+    for(const [key,speed,display] of [["normal",.85,.87],["slow",.60,.73],["special",1.10,1.10]])
+      Object.assign(pitchTypes[key],{speedFactor:1.15*speed,baseKmhFactor:display});
+  }
   const rows=[];
   for(const pitchType of ["fast","normal","slow","special"])for(const delay of [-195,-165,-150,-143,-135,-120,-105,-65]){
     const result=window.battingAnalyzer.runTrial({observe:true,exact:true,mode:"stage4",pitchType,speed:145,curve:0,meet:5,power:5,position:"initial",course:"x",targetX:640,batterId:"otani",pitcherId:"shohei",method:"strong",side:"R",delay,seed:946111,dt:5,trace:true});
@@ -78,6 +86,12 @@ function scene({id,mode="watch",manual=false,outs=0,mask=1,run=5,arm=5,x=0,meter
   Math.random=()=>((rng=(Math.imul(rng,1664525)+1013904223)>>>0)/4294967296);
   gameClock.sampled=clock;
   stadiumSelect.value="fireworks";modeSelect.value=mode;firstBatSelect.value="away";startGame(mode);gameShow?.reset();
+  // Restore the recorded draw position after the unused opening pitch (dab5804).
+  const setupDraws=mode==="watch" ? {1:5,66:6}[seed] : undefined;
+  if(setupDraws!=null){
+    rng=seed;
+    for(let i=0;i<setupDraws;i++)Math.random();
+  }
   battingTeam="away";defenseControlMode.away=manual?"manual":"auto";defenseControlMode.home="auto";
   count.outs=outs;
   ["first","second","third"].forEach((k,i)=>{if(mask&1<<i)bases[k]=makeBaseRunner({id:"r"+i,name:"Runner",run})});
@@ -154,7 +168,7 @@ const cases=[{"id":1},
   {"id":"2b","outs":1,"x":-0.31,"meters":88,"seconds":2.9,"depth":60},
   {"id":3,"x":0.6,"meters":99,"mask":4,"run":7},
   {"id":4,"x":0.16,"meters":55,"angle":14,"seconds":1.05,"mask":3,"outs":1},
-  {"id":5,"x":0.17,"outs":1,"delta":5,"seconds":2.9,"run":9,"arm":7},
+  {"id":5,"x":0.15,"outs":1,"delta":5,"seconds":2.9,"run":9,"arm":7},
   {"id":6,"mask":2,"delta":5,"top":-91,"depth":116,"run":7,"seed":1},
   {"id":7,"mask":7,"outs":2,"meters":95,"seconds":4.5},
   {"id":8,"lead":450,"seconds":3.2,"meters":78},

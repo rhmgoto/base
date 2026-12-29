@@ -94,10 +94,12 @@ function system(){
     const sw=cpuAI.inspect().swing;
     const out=[sw.a];
     for(let i=0;i<21;i++){
-      __advanceTime(frame);ball.x=640+i*.8;ball.y=168+i*12;
+      // Both runs must use identical timestamps, including sub-millisecond precision.
+      gameClock.sampled=10000+(i+1)*frame;ball.x=640+i*.8;ball.y=168+i*12;
       ball.vx=destination;ball.vy=destination;ball.plateTime=destination;
       cpuAI.sample();out.push(sw.decision);
     }
+    gameClock.sampled=null;
     return out;
   }
   const a=read("fast",95),b=read("slow",1117);
