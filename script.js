@@ -1249,6 +1249,7 @@ const defenseRangeTuning = {
 // 元の大花火球場の芝とフェンスの境界を5度刻みで採取した判定用の原座標。
 // 夏の背景はこの点列をフィールド座標に変換して作成。新しい画像の寸法とは独立。
 const fireworksDefenseBackgroundLayout = Object.freeze({
+  centerDepthIncrease: 0.15,
   sourceFenceRadius: 840,
   sourceHomeX: 1966,
   sourceHomeY: 2468,
@@ -1282,6 +1283,16 @@ const fireworksDefenseBackgroundLayout = Object.freeze({
     Object.freeze({ x: 2696, y: 1782 }),
     Object.freeze({ x: 2782, y: 1828 })
   ])
+});
+
+// 両翼のポールは固定し、中央でのみ最大の奥行きを加える。背景と衝突判定で共有。
+const fireworksFenceProfile = fireworksDefenseBackgroundLayout.fenceSourcePoints.map((point, i, points) => {
+  const { sourceHomeX, sourceHomeY, centerDepthIncrease } = fireworksDefenseBackgroundLayout;
+  const dx = point.x - sourceHomeX;
+  const pole = dx < 0 ? points[0] : points[points.length - 1];
+  const fraction = dx / (pole.x - sourceHomeX);
+  const depth = sourceHomeY - point.y;
+  return { dx, depth, extra: depth * centerDepthIncrease * (1 - fraction ** 2) ** 2 };
 });
 
 // グラブが届く高さ (メートル)。ジャンプして捕る分を含めた上限。
@@ -1420,13 +1431,11 @@ fireworksDefenseBackground.src = "assets/fireworks-field-summer.webp";
 const fireworksHorizon = new Image();
 fireworksHorizon.src = "assets/fireworks-horizon-summer.webp";
 
-let fireworksFieldBitmap = null;
+let fireworksOutfield = null;
 matchupFieldBackground.decode?.().catch(() => {}); // 読み込めない場合は従来の描画に戻る。
-fireworksDefenseBackground.decode?.().then(async () => {
-  if (typeof createImageBitmap === "function") {
-    fireworksFieldBitmap = await createImageBitmap(fireworksDefenseBackground);
-  }
-}).catch(() => {}); // ビットマップが使えない環境では Image を直接描画する。
+fireworksDefenseBackground.decode?.().then(() => {
+  fireworksOutfield ??= buildFireworksOutfield(fireworksDefenseBackground);
+}).catch(() => {}); // decode 非対応時は初回描画で作成する。
 
 const batterSpriteSets = {
   away: {
@@ -14866,9 +14875,9 @@ function getFenceDistance(point) {
   return Math.hypot(point.x - center.x, point.y - center.y);
 }
 
-function getFireworksDefenseBackgroundTransform() {
+function getFireworksDefenseBackgroundTransform(distance = defenseField.fenceDistance) {
   const layout = fireworksDefenseBackgroundLayout;
-  const verticalScale = defenseField.fenceDistance / layout.sourceFenceRadius;
+  const verticalScale = distance / layout.sourceFenceRadius;
   return {
     verticalScale,
     horizontalScale: verticalScale * layout.horizontalScaleRatio,
@@ -14880,9 +14889,9 @@ function getActiveFencePolyline() {
   if (getCurrentStadium().id !== "fireworks") return null;
   const layout = fireworksDefenseBackgroundLayout;
   const transform = getFireworksDefenseBackgroundTransform();
-  return layout.fenceSourcePoints.map((point) => ({
-    x: transform.home.x + (point.x - layout.sourceHomeX) * transform.horizontalScale,
-    y: transform.home.y + (point.y - layout.sourceHomeY) * transform.verticalScale,
+  return fireworksFenceProfile.map(({ dx, depth, extra }) => ({
+    x: transform.home.x + dx * transform.horizontalScale,
+    y: transform.home.y - (depth + extra) * transform.verticalScale,
     fenceHeight: defenseField.fenceHeight * layout.fenceHeightScale
   }));
 }
@@ -22602,9 +22611,7 @@ function drawField() {
   ctx.fillRect(pitcher.x - 9, pitcher.y + 9, 18, 16);
 }
 
-// 地面とスタンドは 121 m の設定で拡張済み。内野は等倍、壁の下端は
-// getActiveFencePolyline() の全23点、上端はその138ユニット上に合わせた。
-// 本塁からの相対座標で指定し、画面を移動してもすべて同じ変換で描く。
+// 夏の原画は 121 m 設定の旧フェンスに合わせてある。座標は本塁基準。
 const fireworksArtwork = {
   unitsPerPixel: 1.25,
   homeX: 2720,
@@ -22615,6 +22622,73 @@ const fireworksArtwork = {
     [484, -2687], [831, -2659], [1360, -2585], [1860, -2465], [2400, -2271]
   ]
 };
+
+// 原画の各列で、フェンスの線分と同じ比率で奥行きを補間する。
+function getFireworksArtworkDepth(x) {
+  const { horizontalScale, verticalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
+  const i = fireworksFenceProfile.findIndex(p => p.dx * horizontalScale >= x);
+  if (i < 0 || x < fireworksFenceProfile[0].dx * horizontalScale) return null;
+  const a = fireworksFenceProfile[Math.max(0, i - 1)], b = fireworksFenceProfile[i];
+  const t = i === 0 ? 0 : (x - a.dx * horizontalScale) / ((b.dx - a.dx) * horizontalScale);
+  const depth = lerp(a.depth, b.depth, t) * verticalScale;
+  const extra = lerp(a.extra, b.extra, t) * verticalScale;
+  return { depth, extra };
+}
+
+// 街並みを中央で水平に保ち、樹木と観客席の間でフェンスの奥行きに接続する。
+function getFireworksStandLift(x, depth, extra, centerLift) {
+  const board = clamp((480 - Math.abs(x)) / 150, 0, 1);
+  const stands = lerp(extra, centerLift, board);
+  const sky = centerLift * 0.85 * clamp((2300 - Math.abs(x)) / 1750, 0, 1);
+  return lerp(stands, sky, clamp((depth - 2450) / 350, 0, 1));
+}
+
+// フェンスは高さを保って移動し、内野の土より奥の芝だけを伸ばす。
+// 原画の該当範囲を一度だけ作成し、試合中は通常の画像として描く。
+function buildFireworksOutfield(image) {
+  const { unitsPerPixel: unit, homeX, homeY } = fireworksArtwork;
+  const { horizontalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
+  const left = Math.floor(homeX + fireworksFenceProfile[0].dx * horizontalScale / unit);
+  const right = Math.ceil(homeX + fireworksFenceProfile[fireworksFenceProfile.length - 1].dx * horizontalScale / unit);
+  const bottom = homeY - 1400 / unit;
+  const layer = document.createElement("canvas");
+  layer.width = right - left;
+  layer.height = bottom;
+  const brush = layer.getContext("2d");
+  if (!brush) return null;
+  const centerLift = getFireworksArtworkDepth(0).extra;
+  for (let col = 0; col < layer.width; col++) {
+    const src = left + col;
+    const x = (src + 0.5 - homeX) * unit;
+    const wall = getFireworksArtworkDepth(x);
+    if (!wall) continue;
+    const foot = homeY - wall.depth / unit;
+    const top = foot - stadiumPresets.fireworks.fenceHeight / unit;
+    const lift = wall.extra / unit;
+    // 描画先を整数画素でつなぎ、原画側で小数分を補間して段差を防ぐ。
+    let destY = 0;
+    let sourceY = getFireworksStandLift(x, 2800, wall.extra, centerLift) / unit;
+    function drawTo(end, shift) {
+      const nextY = Math.round(end - shift);
+      const nextSource = nextY + shift;
+      brush.drawImage(image, src, sourceY, 1, nextSource - sourceY, col, destY, 1, nextY - destY);
+      destY = nextY;
+      sourceY = nextSource;
+    }
+    drawTo(homeY - 2800 / unit, sourceY);
+    const standLift = getFireworksStandLift(x, 2450, wall.extra, centerLift) / unit;
+    drawTo(homeY - 2450 / unit, standLift);
+    drawTo(top - 40, standLift);
+    drawTo(top, lift);
+    drawTo(foot, lift);
+    drawTo(bottom, 0);
+  }
+  const flagPosts = fireworksArtwork.flagPosts.map(([x, y]) => {
+    const wall = getFireworksArtworkDepth(x);
+    return [x, wall ? y - getFireworksStandLift(x, -y, wall.extra, centerLift) : y];
+  });
+  return { layer, left, centerLift, flagPosts };
+}
 
 let fireworksChalkStrip = null;
 
@@ -22673,9 +22747,9 @@ function drawMatchupFieldBackground(stadium) {
   return true;
 }
 
-function drawFireworksScoreboard() {
+function drawFireworksScoreboard(boardY) {
   ctx.save();
-  ctx.translate(0, fireworksArtwork.boardY);
+  ctx.translate(0, boardY);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = "bold 22px monospace";
@@ -22781,12 +22855,20 @@ function drawFireworksDefenseBackground(camera) {
   if (top < fieldTop || left < fieldLeft || right > -fieldLeft) {
     drawFireworksHorizon(left, right, top, fieldLeft, fieldTop);
   }
-  ctx.drawImage(fireworksFieldBitmap || image, fieldLeft, fieldTop,
+  ctx.drawImage(image, fieldLeft, fieldTop,
     image.naturalWidth * art.unitsPerPixel, image.naturalHeight * art.unitsPerPixel);
-  if (top < art.boardY - 180) {
-    if (left < 240 && right > -240) drawFireworksScoreboard();
+  fireworksOutfield ??= buildFireworksOutfield(image);
+  if (fireworksOutfield && top < fieldTop + fireworksOutfield.layer.height * art.unitsPerPixel) {
+    const { layer, left: offset } = fireworksOutfield;
+    ctx.drawImage(layer, fieldLeft + offset * art.unitsPerPixel, fieldTop,
+      layer.width * art.unitsPerPixel, layer.height * art.unitsPerPixel);
+  }
+  const boardY = art.boardY - (fireworksOutfield?.centerLift ?? 0);
+  if (top < boardY - 180) {
+    if (left < 240 && right > -240) drawFireworksScoreboard(boardY);
     const time = gameNow();
-    art.flagPosts.forEach(([x, y], i) => {
+    const flags = fireworksOutfield?.flagPosts ?? art.flagPosts;
+    flags.forEach(([x, y], i) => {
       if (y + 40 > top && x + 65 > left && x < right) drawFireworksPennant(x, y, i, time);
     });
   }
@@ -24275,7 +24357,9 @@ function getDefenseCameraOffset() {
   const homeY = field.plateY + 42;
   let minX = field.plateX - defenseField.fenceDistance - 160;
   let maxX = field.plateX + defenseField.fenceDistance + 160;
-  let minY = homeY - defenseField.fenceDistance - 180;
+  const centerDepth = getCurrentStadium().id === "fireworks"
+    ? getFenceTravelDistanceForDirection({ x: 0, y: -1 }) : defenseField.fenceDistance;
+  let minY = homeY - centerDepth - 180;
   const maxY = homeY + 120;
   if (isHomeRunVisionField()) {
     const vision = getHomeRunVisionScreenFocusPoint();
@@ -26186,11 +26270,15 @@ function drawDefenseHud() {
 
 function drawMiniDefenseField(x, y, width, height) {
   const home = defenseField.bases.home;
+  const fence = getActiveFencePolyline();
+  const depth = fence ? home.y - Math.min(...fence.map(p => p.y)) : defenseField.fenceDistance;
+  const span = fence ? Math.max(...fence.map(p => Math.abs(p.x - home.x))) : defenseField.fenceDistance;
+  const heightScale = (height - 38) / depth;
   const project = (point) => {
     const outDepth = home.y - point.y;
     return {
-      x: clamp(x + width / 2 + ((point.x - home.x) / defenseField.fenceDistance) * width * 0.48, x + 12, x + width - 12),
-      y: clamp(y + height - 20 - (outDepth / defenseField.fenceDistance) * (height - 38), y + 12, y + height - 12)
+      x: clamp(x + width / 2 + ((point.x - home.x) / span) * width * 0.48, x + 12, x + width - 12),
+      y: clamp(y + height - 20 - outDepth * heightScale, y + 12, y + height - 12)
     };
   };
   const basePoints = {
@@ -26210,7 +26298,16 @@ function drawMiniDefenseField(x, y, width, height) {
 
   ctx.fillStyle = "rgba(92, 168, 91, 0.72)";
   ctx.beginPath();
-  ctx.arc(x + width / 2, y + height - 18, width * 0.52, Math.PI, Math.PI * 2);
+  if (fence) {
+    ctx.moveTo(basePoints.home.x, basePoints.home.y);
+    for (const point of fence) {
+      const edge = project(point);
+      ctx.lineTo(edge.x, edge.y);
+    }
+    ctx.closePath();
+  } else {
+    ctx.arc(x + width / 2, y + height - 18, width * 0.52, Math.PI, Math.PI * 2);
+  }
   ctx.fill();
 
   ctx.fillStyle = "rgba(216, 149, 72, 0.78)";
@@ -26308,7 +26405,6 @@ function drawMiniDefenseField(x, y, width, height) {
     const point = getDefenseBallPoint(0, 0, elapsed);
     const groundPoint = project(point);
     const ballHeight = getDefenseBallHeightAtPoint(0, elapsed);
-    const heightScale = (height - 38) / defenseField.fenceDistance;
     const ballPoint = {
       x: groundPoint.x,
       y: Math.max(y + 9, groundPoint.y - ballHeight * heightScale)

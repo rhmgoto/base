@@ -69,7 +69,7 @@ simulate(42, function defenseTiming(){
   const direction={x:0,y:-1},origin={x:field.plateX,y:field.plateY-10};
   const fence=getFenceIntersectionFromPoint(origin,direction);
   const scale=getMetersPerBattedBallFieldUnit({direction,fenceTravelDistance:fence.travelDistance});
-  for(const [offset,meters] of [[-6,4.82],[15,12.84]]){
+  for(const [offset,meters] of [[-6,5.11],[15,13.93]]){
     const driveArc={trajectory:"fly",angle:26,speedKmh:150,seconds:3,heightRatio:Math.tan(26*Math.PI/180)/4,
       rangeMeters:(fence.travelDistance*scale+offset)/(getCurrentStadium().airCarryScale??1)};
     const h=buildBattedBall(1.3,direction,hitLabels.fly,{preserveUnifiedDirection:true,directionSweet:1/sprayTuning.flightDamping,driveArc});

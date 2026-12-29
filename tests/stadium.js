@@ -143,7 +143,7 @@ function cases(){
   startTrial(41010);progress();assert(!ev.last.close&&!ev.last.runs&&!ev.last.title.includes("セーフ"));
   // A longer pivot at second makes the old run uncontested.
   startTrial(41503);progress();assert.equal(ev.last.runs,1);
-  startTrial(42375);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
+  startTrial(42827);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){
     startTrial(seed);progress();
     assert.equal(scores.away,r);assert.equal(ev.last.type,"homer");

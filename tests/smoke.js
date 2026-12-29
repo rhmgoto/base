@@ -4628,9 +4628,9 @@ const fireworksFenceGeometryState = JSON.parse(runInGame(
 ));
 
 assert(fireworksFenceGeometryState.pointCount === 23, "the fireworks stadium should use all sampled background-fence points");
-assert(Math.abs(fireworksFenceGeometryState.centerDistance - defenseTuningState.fenceDistance) < 10, "the sampled center fence should stay aligned with the previous center-field distance");
+assert(Math.abs(fireworksFenceGeometryState.centerDistance - 2145.80755448 * 1.15) < 0.001, "Ohanabi center should be 15% deeper than the original artwork");
 assert(Math.abs(fireworksFenceGeometryState.leftDistance - fireworksFenceGeometryState.rightDistance) < 18, "the sampled left-center and right-center fence distances should remain visually symmetric");
-assert(fireworksFenceGeometryState.nearLineDistance > fireworksFenceGeometryState.centerDistance * 1.25, "the near-line collision boundary should follow the wider painted fence arc");
+assert(Math.abs(fireworksFenceGeometryState.nearLineDistance - 2832) < 2, "the near-line boundary should remain at the original painted arc");
 assert(fireworksFenceGeometryState.battedLeftUsesSampledFence, "left-field batted balls should intersect the sampled background fence");
 assert(fireworksFenceGeometryState.battedRightUsesSampledFence, "right-field batted balls should intersect the sampled background fence");
 assert(fireworksFenceGeometryState.battedLineDistanceDifference < 18, "line-side batted-ball fence distances should remain visually symmetric");
@@ -4662,12 +4662,13 @@ const fireworksExpansionState = JSON.parse(runInGame(context, `(() => {
   const layout = fireworksDefenseBackgroundLayout;
   const transform = getFireworksDefenseBackgroundTransform();
   const fence = getActiveFencePolyline();
+  const gains = layout.fenceSourcePoints.map((p, i) =>
+    (transform.home.y - fence[i].y) / ((layout.sourceHomeY - p.y) * transform.verticalScale) - 1);
   const paintedFenceError = Math.max(...layout.fenceSourcePoints.map((p, i) => {
-    const radius = Math.hypot(p.x - layout.sourceHomeX, p.y - layout.sourceHomeY);
-    const scale = getFireworksBackgroundScale(radius, expansion);
-    const x = transform.home.x + (p.x - layout.sourceHomeX) * transform.horizontalScale / expansion * scale;
-    const y = transform.home.y + (p.y - layout.sourceHomeY) * transform.verticalScale / expansion * scale;
-    return Math.hypot(x - fence[i].x, y - fence[i].y);
+    const dx = (p.x - layout.sourceHomeX) * transform.horizontalScale;
+    const wall = getFireworksArtworkDepth(dx);
+    const depth = wall.depth + wall.extra;
+    return Math.hypot(transform.home.x + dx - fence[i].x, transform.home.y - depth - fence[i].y);
   }));
   const allFencePointsMovedOut = fence.every((p, i) => getFenceDistance(p) > getFenceDistance(oldFence[i]));
   const innerScales = [0, 200, 400, 600].map(r => getFireworksBackgroundScale(r, expansion));
@@ -4676,7 +4677,7 @@ const fireworksExpansionState = JSON.parse(runInGame(context, `(() => {
     x: Math.sin(degreesToRadians(55)), y: -Math.cos(degreesToRadians(55))
   });
   applyStadiumPreset(previous);
-  return JSON.stringify({before, after, paintedFenceError, allFencePointsMovedOut, innerScales, centerMeters, lineMeters});
+  return JSON.stringify({before, after, gains, paintedFenceError, allFencePointsMovedOut, innerScales, centerMeters, lineMeters});
 })()`));
 assert(JSON.stringify(fireworksExpansionState.before.bases) === JSON.stringify(fireworksExpansionState.after.bases), "outfield expansion must preserve every base and base-path distance");
 assert(JSON.stringify(fireworksExpansionState.before.second) === JSON.stringify(fireworksExpansionState.after.second)
@@ -4685,6 +4686,10 @@ assert(JSON.stringify(fireworksExpansionState.before.second) === JSON.stringify(
   "outfield expansion must preserve pitcher and infielder positions");
 assert(fireworksExpansionState.centerMeters === 121 && fireworksExpansionState.lineMeters === 98, "Ohanabi center and foul-line fences must both move three meters farther away");
 assert(fireworksExpansionState.allFencePointsMovedOut && fireworksExpansionState.paintedFenceError < 1e-8, "every painted fence point must coincide with the expanded collision boundary");
+const depthGains = fireworksExpansionState.gains;
+assert(Math.abs(depthGains[0]) < 1e-8 && Math.abs(depthGains.at(-1)) < 1e-8, "both foul poles must stay fixed");
+assert(Math.abs(depthGains[11] - 0.15) < 1e-8 && depthGains.every((g, i) =>
+  i === 0 || (i <= 11 ? g > depthGains[i - 1] : g < depthGains[i - 1])), "extra depth must taper from center to both poles");
 assert(fireworksExpansionState.innerScales.every(scale => scale === 1), "the painted infield must keep its original scale");
 
 const homeRunDistanceVarietyState = JSON.parse(runInGame(
@@ -4851,7 +4856,7 @@ const homeRunFireworksState = JSON.parse(runInGame(
       earlyChaseDistance: getFenceDistance(earlyChaseTarget),
       lateChaseDistance: getFenceDistance(lateChaseTarget),
       currentFielderDistance: getFenceDistance({ x: currentFielder.currentX, y: currentFielder.currentY }),
-      fenceDistance: defenseField.fenceDistance,
+      fenceDistance: getFenceTravelDistanceForDirection({ x: 0, y: -1 }),
       ordinaryFireworks: createHomeRunFireworks(ordinaryBall),
       fireworkSoundBeforeStart,
       fireworkSoundAfterStart,
@@ -4867,7 +4872,7 @@ const homeRunFireworksState = JSON.parse(runInGame(
       longEffectFinishTime,
       longEffectWaitsForCelebration,
       longEffectResolvesAfterCelebration,
-      fenceTopY: defenseField.bases.home.y - defenseField.fenceDistance
+      fenceTopY: defenseField.bases.home.y - getFenceTravelDistanceForDirection({ x: 0, y: -1 })
     });
   })()`
 ));
@@ -5801,7 +5806,7 @@ const variedBattedBallState = JSON.parse(runInGame(
     const shortFenceLiner = buildBattedBall(1.02, normalize({ x: 0.04, y: -1 }), hitLabels.fenceLiner);
     Math.random = () => 0.99;
     const homerFenceLiner = buildBattedBall(1.62, normalize({ x: 0.04, y: -1 }), hitLabels.fenceLiner);
-    Math.random = () => 0.47;
+    Math.random = () => 0.29;
     const fenceEdgeWall = buildBattedBall(1.28, normalize({ x: 0.04, y: -1 }), hitLabels.fenceEdgeFly);
     Math.random = () => 0.3;
     const deepDriveWall = buildBattedBall(1.86, normalize({ x: 0.04, y: -1 }), deepDriveLabel);
@@ -5991,6 +5996,7 @@ const variedBattedBallState = JSON.parse(runInGame(
       builtFrontDropTrajectory: builtFrontDrop.trajectory,
       builtFrontDropHeight: builtFrontDrop.maxHeight,
       builtFrontDropLandingDistance: builtFrontDrop.landingDistance,
+      frontDropFieldScale: getDirectionalFieldScale(builtFrontDrop.direction),
       builtFrontDropBallTime: builtFrontDrop.ballTime,
       builtLineEdgeGrounderFlag: builtLineEdgeGrounder.isLineEdgeGrounder,
       builtLineEdgeGrounderTrajectory: builtLineEdgeGrounder.trajectory,
@@ -6024,12 +6030,12 @@ const variedBattedBallState = JSON.parse(runInGame(
       builtFenceEdgeHeight: builtFenceEdge.maxHeight,
       fenceEdgeWallHit: fenceEdgeWall.wallHit,
       fenceEdgeWallOver: fenceEdgeWall.fenceOver,
-      fenceEdgeWallFlightOverFence: fenceEdgeWall.flightDistance - defenseField.fenceDistance,
+      fenceEdgeWallFlightOverFence: fenceEdgeWall.flightDistance - getFenceTravelDistanceForDirection(fenceEdgeWall.direction, fenceEdgeWall.origin),
       fenceEdgeHomerOver: fenceEdgeHomer.fenceOver,
       fenceEdgeHomerWallHit: fenceEdgeHomer.wallHit,
-      fenceEdgeHomerFlightOverFence: fenceEdgeHomer.flightDistance - defenseField.fenceDistance,
+      fenceEdgeHomerFlightOverFence: fenceEdgeHomer.flightDistance - getFenceTravelDistanceForDirection(fenceEdgeHomer.direction, fenceEdgeHomer.origin),
       barelyHomerOver: barelyHomer.fenceOver,
-      barelyHomerFlightOverFence: barelyHomer.flightDistance - defenseField.fenceDistance,
+      barelyHomerFlightOverFence: barelyHomer.flightDistance - getFenceTravelDistanceForDirection(barelyHomer.direction, barelyHomer.origin),
       deepDriveWallHit: deepDriveWall.wallHit,
       deepDriveWallOver: deepDriveWall.fenceOver,
       deepDriveBallTime: deepDriveWall.ballTime,
@@ -6037,11 +6043,11 @@ const variedBattedBallState = JSON.parse(runInGame(
       deepDriveExitSpeed: deepDriveWall.exitSpeedKmh,
       deepDriveHomerOver: deepDriveHomer.fenceOver,
       deepDriveHomerWallHit: deepDriveHomer.wallHit,
-      deepDriveHomerFlightOverFence: deepDriveHomer.flightDistance - defenseField.fenceDistance,
+      deepDriveHomerFlightOverFence: deepDriveHomer.flightDistance - getFenceTravelDistanceForDirection(deepDriveHomer.direction, deepDriveHomer.origin),
       deepDriveHomerDistanceMeters: deepDriveHomer.flightDistanceMeters,
       deepDriveHomerMetric: getBattedBallMetricText(deepDriveHomer),
       perfectDeepDriveHomerOver: perfectDeepDriveHomer.fenceOver,
-      perfectDeepDriveHomerFlightOverFence: perfectDeepDriveHomer.flightDistance - defenseField.fenceDistance,
+      perfectDeepDriveHomerFlightOverFence: perfectDeepDriveHomer.flightDistance - getFenceTravelDistanceForDirection(perfectDeepDriveHomer.direction, perfectDeepDriveHomer.origin),
       perfectDeepDriveHomerDistanceMeters: perfectDeepDriveHomer.flightDistanceMeters,
       perfectDeepDriveHomerMetric: getBattedBallMetricText(perfectDeepDriveHomer),
       displayedFenceDistanceMeters: getBattedBallDistanceMeters(defenseField.fenceDistance),
@@ -6119,7 +6125,7 @@ assert(variedBattedBallState.builtFrontDropSoft === true, "front drops should be
 assert(variedBattedBallState.builtFrontDropTrajectory === "fly", "front drops should use a natural fly-ball trajectory");
 assert(variedBattedBallState.builtFrontDropHeight >= 100 && variedBattedBallState.builtFrontDropHeight <= 170, "front drops should fall with a soft parabolic arc");
 assert(variedBattedBallState.builtFrontDropBallTime > 1.35, "front drops should not drop suddenly in front of the outfielders");
-assert(variedBattedBallState.builtFrontDropLandingDistance < 1100, "front drops should land in front of the fielders");
+assert(variedBattedBallState.builtFrontDropLandingDistance < 1100 * variedBattedBallState.frontDropFieldScale, "front drops should land in front of the fielders");
 assert(variedBattedBallState.builtLineEdgeGrounderFlag === true, "line-edge grounder labels should create line-edge grounder batted balls");
 assert(variedBattedBallState.builtLineEdgeGrounderTrajectory === "grounder", "line-edge grounders should stay on a grounder trajectory");
 assert(variedBattedBallState.builtLineEdgeGrounderDirectionX > 0.65, "line-edge grounders should stay close to the foul line");
@@ -10524,7 +10530,7 @@ assert(outfieldPositionAndRollState.shallowLinerRollDistance >= 360 && outfieldP
 assert(outfieldPositionAndRollState.shallowLinerBounceHeight < 5, "shallow outfield liners should roll low after landing");
 assert(outfieldPositionAndRollState.deepDriveFrontLanding === true, "front-landing deep drives should use the hard front-roll treatment");
 assert(outfieldPositionAndRollState.deepDriveFrontHeight <= 135, "front-landing deep drives should use a lower, more forceful liner arc");
-assert(outfieldPositionAndRollState.deepDriveFrontBallTime < 0.95, "front-landing deep drives should reach the turf quickly");
+assert(outfieldPositionAndRollState.deepDriveFrontBallTime < 1.0, "front-landing deep drives should reach the turf quickly");
 assert(outfieldPositionAndRollState.deepDriveFrontExitSpeed >= 140, "front-landing deep drives should display a forceful real-scale exit velocity");
 assert(outfieldPositionAndRollState.deepDriveFrontRollDistance >= 520, "front-landing deep drives should keep rolling after the first bounce");
 assert(outfieldPositionAndRollState.deepDriveFrontRollDuration >= 1.25 && outfieldPositionAndRollState.deepDriveFrontRollDuration <= 4.2, "front-landing deep drives should roll naturally after landing");
