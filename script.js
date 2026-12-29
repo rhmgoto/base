@@ -2526,7 +2526,6 @@ function createDefenseState() {
     heldBallSince: null,
     lastManualThrowCommandTime: null,
     homeRunFireworks: null,
-    homeRunFireworksSoundPlayed: false,
     resolved: false,
     outCallShown: false,
     completedForceOutBases: [],
@@ -5372,7 +5371,6 @@ function declareIntentionalWalk() {
   resetCountOnly();
   message = runs > 0 ? `申告敬遠: ${runs}点` : "申告敬遠";
   showEffect(runs > 0 ? `申告敬遠 +${runs}` : "申告敬遠", "#aee7ff");
-  stadiumSound?.play?.("cheer",{vol:.19,length:.94,fade:.42});
   if (pendingGameEnd) return;
   if (gamePhase !== "gameover" && !resetPracticePlateAppearance()) {
     advanceBattingOrder();
@@ -5727,7 +5725,6 @@ function releasePendingPitch() {
   ball.pitchStartTime = pendingPitch.releaseTime;
   window.battingAnalyzer?.event("release");
   duelMotion?.release(pendingPitch);
-  matchEvents?.release(pendingPitch.speedKmh);
   ball.plateTime = pendingPitch.releaseTime + pendingPitch.framesToPlate * (1000 / 60);
   ball.trail = [];
   currentPitchSpeedKmh = pendingPitch.speedKmh;
@@ -7965,6 +7962,7 @@ function requestStealReturn(now=gameNow()){
 }
 function stealRelay(s,t,cut){
   const initial=s.throw;
+  matchEvents?.receiveSound(initial);
   const role=cut?"P":"2B",f=getDefensiveLineup(fieldingTeam()).find(p=>p.role===role);
   const from=cut?s.cutPoint:initial.to,to={...defenseField.bases.home};
   const profile=getThrowProfile(f,Math.hypot(from.x-to.x,from.y-to.y),{from,targetBase:"home"});
@@ -8078,7 +8076,6 @@ function updateStealState(now = gameNow()) {
     if (!throwState.completed && elapsedSeconds >= (throwState.tagTime ?? throwState.endTime)) {
       throwState.completed = true;
       if(!stealState.partner&&throwState.targetBase===stealState.targetBase){
-        matchEvents?.cue("catch");
         matchEvents?.cross(throwState.endTime, stealState.arrivalTime, stealState.targetBase, !throwState.safe);
         resolveSteal(!throwState.safe);
         return;
@@ -8777,7 +8774,7 @@ function checkSwingContact(delta = tickMs) {
 
   swingState.madeContact = true;
   duelMotion?.contact(contact, bestHit.swingProgress);
-  if (!matchEvents) playSound("hit");
+  if (!matchEvents && getCurrentSwingType() !== "bunt") playSound("hit");
   let result;
   if (mode === "stage4" && window.battingAnalyzer?.wantsRewardPair?.()) {
     result = window.battingAnalyzer.compareReward(contact, resolveSwingResult);
@@ -9072,20 +9069,6 @@ function playSound(name) {
   } catch (err) {
     reportAudioFailure(name, err);
   }
-}
-
-function playScoringCheer(runs, players) {
-  if (matchEvents) return matchEvents.scoring(runs, players);
-  if (runs > 0) playSound("cheer");
-}
-
-function updateHomeRunFireworksSound(elapsedSeconds) {
-  if (gameShow && !isAnyPracticeMode()) return;
-  const fireworks = defenseState.homeRunFireworks;
-  if (!fireworks || defenseState.homeRunFireworksSoundPlayed) return;
-  if (elapsedSeconds < fireworks.startDelay) return;
-  defenseState.homeRunFireworksSoundPlayed = true;
-  playSound("firework");
 }
 
 function updateAudioToggleButtons() {
@@ -11496,7 +11479,7 @@ function applyRunnerResults(results, options = {}) {
     homer: Boolean(options.homer),
     earnedRunFlags: countedEarnedRunFlags
   });
-  playScoringCheer(scoredRuns, countedScoringRunners);
+  matchEvents?.scoring(scoredRuns, countedScoringRunners);
   return { runs: scoredRuns, bases: nextBases, scoringRunners: countedScoringRunners };
 }
 
@@ -12987,7 +12970,7 @@ function estimateDefenseThrowArrivalFromFieldingPoint(targetBase, outcome, batte
     targetBase,
     from: fieldingTarget
   });
-  return fieldingTime + getAutoThrowSetSeconds(fielder) + throwProfile.throwTime;
+  return fieldingTime + getAutoThrowSetSeconds(fielder, outcome) + throwProfile.throwTime;
 }
 
 function estimateRunnerArrivalFromBaseToTarget(runnerInfo, startBase, targetBase) {
@@ -13162,7 +13145,7 @@ function estimateAutoThrowArrivalToBase(targetBase, outcome, options = {}) {
   const destination = getDefenseBasePointByName(targetBase);
   const distance = Math.hypot(destination.x - fieldingTarget.x, destination.y - fieldingTarget.y);
   const prepareStartTime = Math.max(outcome.fieldingTime ?? 0, options.minStartTime ?? 0);
-  return prepareStartTime + getAutoThrowSetSeconds(fielder) + getThrowProfile(fielder, distance, {
+  return prepareStartTime + getAutoThrowSetSeconds(fielder, outcome) + getThrowProfile(fielder, distance, {
     targetBase,
     from: fieldingTarget
   }).throwTime;
@@ -13685,15 +13668,17 @@ function handleDefenseThrowCommand(targetBase, options = {}) {
   updateDefenseBaseRunners(elapsedSeconds);
   const previousThrow = defenseState.throw;
   const isTagUpThrow = isManualTagUpThrowOpportunity(targetBase, elapsedSeconds);
-  const isBaseRelay = previousThrow && Number.isFinite(previousThrow.endTime) && elapsedSeconds >= previousThrow.endTime;
   const carrier = defenseState.rundown;
-  const from = carrier ? { x: carrier.x, y: carrier.y } : isBaseRelay ? previousThrow.to : defenseState.target;
-  const commandStartTime = isBaseRelay || carrier
-    ? elapsedSeconds
-    : Math.max(elapsedSeconds, previousThrow?.prepareStartTime ?? elapsedSeconds);
-  const thrower = carrier ? carrier.fielder : isBaseRelay
-    ? { ...(defenseState.chosenFielder || {}), arm: previousThrow.targetBase === "home" ? getTeamCatcherArm(fieldingTeam()) : 5, fielding: 5 }
-    : defenseState.chosenFielder;
+  const exchange = carrier ? null : getBaseExchange(previousThrow, elapsedSeconds);
+  const from = carrier ? { x: carrier.x, y: carrier.y } : exchange?.from ?? defenseState.target;
+  const thrower = carrier ? carrier.fielder : exchange?.base === "home"
+    ? {arm:getTeamCatcherArm(fieldingTeam()), fielding:5}
+    : exchange?.fielder ?? defenseState.chosenFielder;
+  const prepare = carrier ? elapsedSeconds : exchange?.received
+    ?? previousThrow?.prepareStartTime ?? defenseState.outcome.fieldingTime ?? elapsedSeconds;
+  const ready = carrier ? elapsedSeconds : exchange?.ready
+    ?? (prepare + getAutoThrowSetSeconds(thrower, defenseState.outcome));
+  const commandStartTime = Math.max(elapsedSeconds, ready);
   // 捕球アウト後など needsThrow が立たない場面でも送球状態を作れるようにする
   const throwOutcome = { ...(defenseState.outcome || {}), caught: true, needsThrow: true };
   const throwRunner = isTagUpThrow
@@ -13703,7 +13688,8 @@ function handleDefenseThrowCommand(targetBase, options = {}) {
     targetBase,
     immediate: true,
     startTime: commandStartTime,
-    minStartTime: commandStartTime,
+    prepareStartTime: prepare,
+    exchange,
     baseRunners: defenseState.baseRunners,
     throwTimeMultiplier: options.throwTimeMultiplier ?? 1,
     throwArcMultiplier: options.throwArcMultiplier ?? 1,
@@ -13745,7 +13731,7 @@ function canManualDefenseThrow(targetBase) {
   if (gamePhase !== "defense" || !isManualThrowControl() || !defenseState.active || defenseState.resolved) return false;
   if (!targetBase) return false;
   const elapsedSeconds = (gameNow() - defenseState.startTime) / 1000;
-  // 捕球前でも、捕球の瞬間に投げる指示は先出しできる
+  // 捕球前に送球先を指定しても、捕球後の準備時間は確保する。
   if (defenseState.throw?.manualWait) return true;
   if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete && !defenseState.errorRecovery
       && (defenseState.battedBall.isGrounder || defenseState.surfaceContact)) return true;
@@ -13827,7 +13813,7 @@ function createThrowState(fielder, fieldingTarget, outcome, runner, options = {}
     ? (options.startTime ?? prepareStartTime)
     : options.manualWait
       ? Number.POSITIVE_INFINITY
-      : prepareStartTime + getAutoThrowSetSeconds(fielder);
+      : prepareStartTime + getAutoThrowSetSeconds(fielder, outcome);
   const throwTime = throwProfile.throwTime * (options.throwTimeMultiplier ?? 1);
   const throwArrivalTime = fieldingTime + throwTime;
   const holdDeadline = Number.isFinite(throwArrivalTime)
@@ -13840,6 +13826,7 @@ function createThrowState(fielder, fieldingTarget, outcome, runner, options = {}
     from: { ...fieldingTarget },
     to: { ...destination },
     prepareStartTime,
+    exchange: options.exchange ?? null,
     startTime: fieldingTime,
     endTime: fieldingTime + throwTime,
     playType,
@@ -13924,9 +13911,177 @@ function createTagUpVisualThrowState(fielder, fieldingTarget, outcome, battedBal
   };
 }
 
-function getAutoThrowSetSeconds(fielder) {
-  const fielding = getOpenEndedAbilityRating(fielder?.fielding ?? fielder?.speed ?? 5);
-  return clamp(0.7 - ((fielding - 1) / 9) * 0.5, 0.08, 0.7);
+// Both the release clock and the animation use the same fixed-step catch.
+const catchAssessment = (() => {
+  const home=defenseField.bases.home;
+  const pt=(x,y)=>({x,y});
+  const toward=(p,q)=>pt(q.x-p.x,q.y-p.y);
+  const length=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  // Fixed-step samples survive camera cuts and do not depend on draw frequency.
+  // Keep the last approach for every role, including a late backup or manual switch.
+  const approaches=new WeakMap();
+  const tune={settled:.30,late:.105,window:.14,stand:.84,high:.90,
+    slight:.60,reach:.80,edge:.92,low:.43,hard:143,sprint:.78};
+  function observe(play,t) {
+    if(!play.battedBall || play.unifiedCircleCatchComplete || play.pickoff ||
+       play.throw?.active || play.errorRecovery || play.outcome?.errorRecovered)return;
+    let path=approaches.get(play);
+    if(!path || path.t>t) {
+      path={roles:new Map(),t:0,height:0};
+      approaches.set(play,path);
+    }
+    if(t<=path.t)return;
+    const height=getDefenseBallHeightAtPoint(0,t);
+    path.vertical=(height-path.height)/(t-path.t);
+    const prev=path.ball||play.origin||ball;
+    path.vx=(ball.x-prev.x)/(t-path.t);
+    path.vy=(ball.y-prev.y)/(t-path.t);
+    path.ball=pt(ball.x,ball.y);
+    path.height=height;
+    for(const player of play.fielders) {
+      const {role}=player,p=getDefenseFielderSimulationPosition(player);
+      let r=path.roles.get(role);
+      if(!r) {
+        const origin=pt(player.x,player.y);
+        r={last:origin,travel:0,stop:0,anchor:origin,recent:[{...origin,t:0}]};
+        path.roles.set(role,r);
+      }
+      const step=length(r.last,p);
+      r.travel+=step;
+      if(step>(t-path.t)*26 || length(r.anchor,p)>6) {
+        r.stop=t;r.anchor=p;
+      }
+      r.last=p;
+      r.recent.push({...p,t});
+      while(r.recent[1].t<=t-tune.window)r.recent.shift();
+    }
+    path.t=t;
+  }
+
+  // Rank difficulty independently of the pose. A big glove movement alone
+  // (including a ball descending through the height limit) earns no bonus.
+  function classify(a) {
+    const {air,liner,wait,travel,edge,lateral,depth,h,effort,back,forward,kmh,t,descending,fence}=a;
+    const set=wait>=tune.settled;
+    const moving=travel>29 && effort>.32 && wait<.13;
+    const sprint=moving && effort>=tune.sprint && travel>78;
+    const late=wait<tune.late && !set;
+    const hard=kmh>=tune.hard && (liner||!air) && t<1.28;
+    const rush=late && (sprint || hard);
+    const high=air && h>=tune.high;
+    const side=Math.abs(lateral);
+    const far=edge>=tune.edge;
+    const reach=side>=.66 && edge>=tune.reach;
+    const over=high && late && (liner && hard && side<.72 && (h>.95||!descending||t<.86)
+      || sprint && back && depth<-.32 && edge>.83 && (fence||travel>205)
+      || fence && kmh>=148 && depth<-.3 && edge>.79 && moving);
+    const low=(!air || h<tune.low);
+    const lunge=rush && low && far && (side>.78 && (hard || air && travel>135)
+      || air && forward && sprint && depth>.58 && travel>145);
+    const ordinary=air && !liner && (set || !moving && descending && edge<tune.reach ||
+      travel<55 && edge<tune.slight && !fence);
+    let action,reason;
+    if(a.fenceJump) {
+      action="jumpCatch";reason="フェンス際で踏み切って捕球";
+    } else if(ordinary) {
+      action=h>.78?"overheadCatch":"flyCatch";
+      reason=set?"落下地点で待機":"正面に落ちるフライ";
+    } else if(over && a.fenceJump!==false) {
+      action="jumpCatch";reason=liner?"頭上を抜ける速いライナー":"背後の高い打球にぎりぎり到達";
+    } else if(lunge) {
+      action="diveCatch";reason=side>.78?"低い打球に横っ飛び":"前進して落ち際に飛び込む";
+    } else if(!air) {
+      action=reach || edge>.88 && depth>.55 && (h>.10 || side>.51)?"scoopCatch":"groundCatch";
+      reason=action==="scoopCatch"?"低く伸ばしてすくう":"腰を落としてゴロを処理";
+    } else if(moving && back && !liner) {
+      action="backCatch";reason="背走中に肩越しで捕球";
+    } else if(reach && !set) {
+      action="reachCatch";reason="横へ踏み出して届く";
+    } else if(liner && h<tune.stand) {
+      action="linerCatch";reason="正面で衝撃を吸収";
+    } else if(moving && !liner) {
+      action="runningCatch";reason="走りながら捕球";
+    } else if(!set && h>=tune.stand && (liner||edge>tune.slight)) {
+      action="stretchCatch";reason="背伸びで届く高さ";
+    } else {
+      action=h>.78?"overheadCatch":"flyCatch";reason="足を着けて届く";
+    }
+
+    let level=0;
+    if(!set && !ordinary) {
+      const exceptional=late && sprint && air && travel>265 && edge>.94 && (back || low && !liner || side>.84);
+      const robsExtraBases=fence && back && high && rush && edge>.83 && kmh>=148;
+      const reaction=hard && late && (air && h>=tune.high && side<.72 || side>.82 && far);
+      const chase=sprint && late && air && !liner && (travel>190 && far || back && travel>260 && edge>.81);
+      if(robsExtraBases || exceptional && (travel>440 || back) || lunge && side>.98 && kmh>169 && t<.76)level=3;
+      else if(reaction || chase || lunge && (sprint||kmh>151))level=2;
+      else if(air && (reach || sprint) || hard || over || lunge)level=1;
+    }
+    if(a.fenceJump)level=Math.max(level,2);
+    const text=level<2?null:level===3?"スーパーキャッチ！":action==="jumpCatch"?"ジャンピングキャッチ！":
+      action==="diveCatch"?"ダイビングキャッチ！":"ファインプレー！";
+    return {...a,action,level,text,reason,moving,hard,reach};
+  }
+
+  function assess(play,v,player) {
+    const hit=play.battedBall,point=v.point,role=v.fielderRole;
+    const path=approaches.get(play),r=path?.roles.get(role),old=r?.recent[0]||point;
+    const t=v.startTime,dt=Math.max(.001,t-(old.t??t));
+    const dx=point.x-old.x,dy=point.y-old.y;
+    const distance=Math.hypot(dx,dy),speed=distance/dt;
+    const limit=getLiveCircleCatchReachHeight(),radius=Math.max(1,v.catchRadius);
+    const out=toward(home,point),len=Math.max(1,length(home,point));
+    const radial=(dx*out.x+dy*out.y)/len/Math.max(1,distance);
+    const liner=hit.trajectory==="liner" || isLinerTypeBattedBall(hit);
+    const depth=-((v.fromX-point.x)*out.x+(v.shadowY-point.y)*out.y)/len/radius;
+    // An untouched starting position on a fast reaction play isn't a wait under a fly.
+    const wait=r && (r.travel>6 || !liner && v.caughtInAir || t>1.28)?Math.max(0,t-r.stop):0;
+    return classify({role,t,fenceJump:v.fenceJump,air:v.caughtInAir,hit:hit.trajectory,kmh:hit.exitSpeedKmh||0,liner,
+      height:v.heightAtContact,limit,h:v.heightAtContact/limit,descending:path?.vertical<0,
+      edge:v.edgeCatchRatio,lateral:(v.fromX-point.x)/radius,depth,
+      travel:r?.travel||0,wait,speed,effort:speed/Math.max(1,getFielderSpeed(player)),dx,dy,
+      back:radial>.51,forward:radial<-.51,
+      fence:len>defenseField.fenceDistance*.65 && getFenceBoundaryDistanceForPoint(point)-len<radius*1.3});
+  }
+  return {approaches,observe,classify,assess};
+})();
+
+function getAutoThrowSetSeconds(fielder, outcome = null) {
+  const rating = clamp(getFielderFieldingRating(fielder), 1, 10);
+  return .8 - (rating - 1) * .05 + (outcome?.pickupExtra ?? 0);
+}
+
+function getPickupExtraSeconds(info, hit, path) {
+  const {action, moving, hard, reach, t} = info;
+  const ground = path?.groundTime ?? hit.ballTime;
+  const rollTime = path ? path.startTime + path.duration - ground : Infinity;
+  const firstHop = hard && t >= ground && t < (path?.wallTime ?? Infinity)
+    && t - ground < Math.min(getFirstBounceDuration(hit), rollTime * .5);
+  const extended = reach || ["scoopCatch", "stretchCatch", "reachCatch", "jumpCatch"].includes(action);
+  return Math.max(firstHop ? .08 : 0, moving ? .10 : 0, extended ? .15 : 0, action === "diveCatch" ? .35 : 0);
+}
+
+function getSecondExchangeSeconds(fielder) {
+  const rating = clamp(getFielderFieldingRating(fielder), 1, 10);
+  return rating <= 3 ? .55 - (rating - 1) * .035 : .48 - (rating - 3) * .04;
+}
+
+// Keep the receiver and the time of possession across changes of target.
+function getBaseExchange(toss, elapsed) {
+  if (!toss) return null;
+  if (!Number.isFinite(toss.endTime) || elapsed < toss.endTime) return toss.exchange ?? null;
+  const base = toss.targetBase;
+  const fielder = base === "second" ? toss.receiver ?? getSecondReceiver() : {arm:5, fielding:5};
+  const delay = base === "second" ? getSecondExchangeSeconds(fielder) : 0;
+  return {base, from:toss.to, fielder, received:toss.endTime, ready:toss.endTime + delay};
+}
+
+function getSecondReceiver() {
+  const role = defenseState.coverage?.cover?.second;
+  const fielders = defenseState.fielders ?? [];
+  return fielders.find(f => f.role === role)
+    ?? fielders.find(f => f.role === (defenseState.chosenFielder?.role === "2B" ? "SS" : "2B"))
+    ?? {arm:5, fielding:5};
 }
 
 function isDefenseThrowSafeAtBase(targetBase, throwArrivalTime, batterRunner = null, baseRunners = null, outcome = defenseState.outcome) {
@@ -16624,7 +16779,6 @@ function updateDefensePlay(now) {
   if (tag && !tag.resumed) {
     if (now >= tag.contactAt && !tag.announced) {
       tag.announced = true;
-      matchEvents?.cue("tag");
       showEffect("タッチアウト", "#f9f871");
       message = "タッチアウト";
     }
@@ -16660,7 +16814,6 @@ function updateDefensePlay(now) {
   for (const [runner, beforeBase] of arrivalsBefore) {
     if (!runner.isOut && !runner.readingFly && !runner.checkLead && !isBatterRunnerOutOnCatch(runner)
       && (runner.currentBase !== beforeBase.base || (runner.arrived && !beforeBase.arrived))) {
-      matchEvents?.runner(runner, elapsedSeconds);
       addDefenseVisualEvent("ベース到達", getDefenseBasePointByName(runner.currentBase), "#ffcc80", 650);
     }
   }
@@ -16677,7 +16830,6 @@ function updateDefensePlay(now) {
   }
   if (defenseState.tagPresentation && !defenseState.tagPresentation.resumed && !defenseState.tagPresentation.live) return;
   refreshDefenseThrowSafety();
-  updateHomeRunFireworksSound(elapsedSeconds);
   const ballPoint = getDefenseBallPoint(progress, eased, elapsedSeconds);
   ball.x = ballPoint.x;
   ball.y = ballPoint.y;
@@ -16727,7 +16879,7 @@ function updateDefensePlay(now) {
     smoothDefenseFielderRenderPosition(fielder, movementDeltaSeconds));
   defenseState.lastMovementElapsedSeconds = elapsedSeconds;
 
-  fieldScene?.observe?.(defenseState, elapsedSeconds);
+  catchAssessment.observe(defenseState, elapsedSeconds);
   if(defenseState.livePath)updateLiveBall(elapsedSeconds,previousMovementElapsed,previousFielders);
   else resolveUnifiedFielderCircleCatch(elapsedSeconds);
   matchEvents?.defense(elapsedSeconds, heightOffset);
@@ -17155,6 +17307,10 @@ function completeLiveInfielderContactCatch(fielder, fieldingPoint, elapsedSecond
     fieldingTime: elapsedSeconds,
     fieldingPoint
   };
+  if (!recoveredError && defenseState.catchVisual) {
+    const info = catchAssessment.assess(defenseState, defenseState.catchVisual, fielder);
+    outcome.pickupExtra = getPickupExtraSeconds(info, battedBall, defenseState.livePath);
+  }
   if (recoveredError && !difficult) Object.assign(outcome, recoveredError, {
     kind: "error", caught: false, needsThrow: true,
     fieldingTime: elapsedSeconds, fieldingPoint, errorRecovered: true
@@ -17297,6 +17453,7 @@ function updateFieldingErrorRecovery(elapsedSeconds) {
   if (recovery.type==="deflection")
     startDefenseCatchVisual(collector.entry,point,elapsedSeconds,false,0);
   completeLiveInfielderContactCatch(collector.entry, point, elapsedSeconds, false, 0, error);
+  matchEvents?.cue("ground");
   if (recovery.type==="deflection" && defenseState.queuedThrow) {
     const command=defenseState.queuedThrow;
     defenseState.queuedThrow=null;
@@ -17940,15 +18097,9 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
     return true;
   }
 
-  const isRelay = Boolean(
-    previousThrow
-    && Number.isFinite(previousThrow.endTime)
-    && elapsedSeconds >= previousThrow.endTime
-  );
-  const from = isRelay ? previousThrow.to : defenseState.target;
-  const thrower = isRelay
-    ? { ...(defenseState.chosenFielder || {}), arm: 5, fielding: 5 }
-    : defenseState.chosenFielder;
+  const exchange = getBaseExchange(previousThrow, elapsedSeconds);
+  const from = exchange?.from ?? defenseState.target;
+  const thrower = exchange?.fielder ?? defenseState.chosenFielder;
   const throwOutcome = {
     ...(defenseState.outcome || {}),
     caught: true,
@@ -17957,9 +18108,10 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
   const nextThrow = createThrowState(thrower, from, throwOutcome, threatenedRunner, {
     targetBase: throwTargetBase,
     immediate: true,
-    startTime: Math.max(elapsedSeconds, (throwOutcome.fieldingTime ?? 0)
-      + (!isRelay && cpuAI?.cpu(fieldingTeam()) ? getAutoThrowSetSeconds(thrower) : 0)),
-    minStartTime: Math.max(elapsedSeconds, throwOutcome.fieldingTime ?? 0),
+    exchange,
+    prepareStartTime: exchange?.received ?? throwOutcome.fieldingTime,
+    startTime: Math.max(elapsedSeconds, exchange?.ready ??
+      ((throwOutcome.fieldingTime ?? 0) + getAutoThrowSetSeconds(thrower, throwOutcome))),
     baseRunners: defenseState.baseRunners
   });
   if (!nextThrow) return false;
@@ -18165,6 +18317,7 @@ function updateThrowState(elapsedSeconds) {
   if (!defenseState.pickoff && Number.isFinite(decisionAt) && elapsedSeconds < decisionAt) return;
   if (Number.isFinite(throwState.endTime) && elapsedSeconds >= throwState.endTime && !throwState.completed) {
     throwState.completed = true;
+    if (throwState.targetBase === "second") throwState.receiver = getSecondReceiver();
     defenseState.heldBallBase = throwState.targetBase || null;
     defenseState.heldBallSince = throwState.endTime;
     addDefenseVisualEvent("捕球！", throwState.to || getDefenseBasePointByName(throwState.targetBase), "#aee7ff", 650);
@@ -18309,6 +18462,7 @@ function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
   if (defenseState.errorRecovery) return getFieldingErrorBallPoint(elapsedSeconds);
   if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete)
     return liveBallPoint(defenseState.battedBall,defenseState.livePath,elapsedSeconds);
+  if (defenseState.throw?.exchange && elapsedSeconds < defenseState.throw.startTime) return defenseState.throw.from;
   if (defenseState.outcome?.errorRecovered && (!defenseState.throw || elapsedSeconds < defenseState.throw.startTime)) {
     return defenseState.outcome.fieldingPoint;
   }
@@ -18402,7 +18556,7 @@ function getDefenseBallPoint(progress, eased, elapsedSeconds = 0) {
 // endpoint. Build one track per fair ball, sampled by simulation and drawing.
 const liveBallTuning = {
   normalReachMeters: 2.25, jumpReachMeters: 2.95, jumpSetup: .16,
-  warningTrackMeters: 6, wallNormal: .54, wallTangent: .80,
+  warningTrackMeters: 6, wallNormalDirect: .44, wallNormalAfterBounce: .50, wallTangent: .80,
   maxRollTime: 5.2, grassCarry: .96, dirtCarry: 1.04
 };
 
@@ -18425,7 +18579,8 @@ function wallRebound(hit,intersection,speed,height) {
   const center=getFenceCenter();
   const n=intersection.normal || normalize({x:point.x-center.x,y:point.y-center.y});
   const v=hit.direction,dot=v.x*n.x+v.y*n.y;
-  const normal=liveBallTuning.wallNormal*dot;
+  const restitution=hit.wallHit ? liveBallTuning.wallNormalDirect : liveBallTuning.wallNormalAfterBounce;
+  const normal=restitution*dot;
   const tangent=liveBallTuning.wallTangent;
   const reflected={x:tangent*(v.x-dot*n.x)-normal*n.x,y:tangent*(v.y-dot*n.y)-normal*n.y};
   const dir=normalize(reflected);
@@ -18818,7 +18973,6 @@ function finishDefensePlay() {
     } else {
       if (count.strikes < 2) count.strikes += 1;
       gameRecords?.foul();
-      matchEvents?.call("foul");
       const baseMessage = `ファウル: ${outcome?.label || "ファールボール"}`;
       message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
       showEffect("ファウル", "#fff2a8");
@@ -25561,6 +25715,7 @@ function getDefenseBallHeightAtPoint(progress, elapsedSeconds = 0) {
   if (defenseState.errorRecovery) return getFieldingErrorBallHeight(elapsedSeconds);
   if (defenseState.livePath && !defenseState.unifiedCircleCatchComplete)
     return liveBallHeight(defenseState.battedBall,defenseState.livePath,elapsedSeconds);
+  if (defenseState.throw?.exchange && elapsedSeconds < defenseState.throw.startTime) return 0;
   if (defenseState.outcome?.errorRecovered && (!defenseState.throw || elapsedSeconds < defenseState.throw.startTime)) return 0;
   const throwState = defenseState.throw;
   if (throwState && elapsedSeconds >= throwState.startTime) {
@@ -25651,13 +25806,16 @@ function getBattedBallFlightHeight(progress, battedBall) {
   return getParabolicArcHeight(t+drag*t*(1-t),battedBall.maxHeight??120);
 }
 
-function getPostLandingBouncePhase(seconds, battedBall, rollTime = Infinity) {
-  // 接地ごとに鉛直速度を落とす。次の滞空時間はその比、高さは比の二乗になる。
-  const dirt=isFieldDirt(battedBall?.target);
-  const rebound=dirt ? .58 : .52;
+function getFirstBounceDuration(battedBall) {
   const incoming=2*(battedBall?.maxHeight??40)/Math.max(.12,battedBall?.ballTime??1);
   const energy=clamp(.91+incoming*.00048+getBattedBallRollSpeedRatio(battedBall)*.07,.92,1.06);
-  const firstHop=(battedBall?.isGrounder ? .26 : battedBall?.isLiner ? .32 : .4)*energy;
+  return (battedBall?.isGrounder ? .26 : battedBall?.isLiner ? .32 : .4)*energy;
+}
+
+function getPostLandingBouncePhase(seconds, battedBall, rollTime = Infinity) {
+  // Successive hops retain a fraction of vertical speed and its square in height.
+  const rebound=isFieldDirt(battedBall?.target) ? .58 : .52;
+  const firstHop=getFirstBounceDuration(battedBall);
   let duration = Math.min(firstHop, rollTime * 0.5);
   let height = (duration / firstHop) ** 2;
   for (let hop = 0; hop < 3 && duration > 0; hop++) {

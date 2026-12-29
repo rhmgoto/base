@@ -6,7 +6,7 @@ matchReport=(()=>{
   audio.mix();updateAudioToggleButtons();
   if(!prefs.bgm)pauseAllBgm();
   const controls=byId("stadiumOptions");
-  for(const [id,name] of Object.entries({master:"全体",music:"BGM",effects:"効果音",crowd:"歓声",ambience:"環境音",umpire:"審判",
+  for(const [id,name] of Object.entries({master:"全体",music:"BGM",effects:"効果音",
       style:"演出",shake:"小さな画面揺れ",gentle:"光を抑える",shortHR:"本塁打を短縮",shortEnd:"試合終了を短縮"})){
     const row=document.createElement("label"),field=document.createElement(id==="style"?"select":"input");
     const value=document.createElement("output");row.append(name,field,value);
@@ -26,11 +26,8 @@ matchReport=(()=>{
     };
     controls.append(row);
   }
-  document.addEventListener("pointerdown",e=>{
-    if(!gameClock.suspended){
-      audio.unlock();
-      if(e.target.closest("button")&&!gameShow.active)audio.play("tap");
-    }
+  document.addEventListener("pointerdown",()=>{
+    if(!gameClock.suspended)audio.unlock();
   },true);
   const root=document.createElement("section");
   root.id="matchReport";root.hidden=true;root.setAttribute("aria-label","試合結果");

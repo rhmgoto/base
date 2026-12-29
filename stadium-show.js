@@ -459,8 +459,8 @@ gameShow=(()=>{
   }
   function sequence(s){
     for(const c of s.cues)if(!c.fired&&s.t>=c.time){
-      c.fired=true;play(c.id,c.opts);
-      if(c.id==="cheer")audio.lower(6,.39);
+      c.fired=true;
+      if(audio.enabled.has(c.id))play(c.id,c.opts);
     }
   }
   function finish(skip=false){

@@ -371,13 +371,14 @@ cpuAI = (() => {
     if(!options.length||!cpu(fieldingTeam())||!defenseState.chosenFielder||!defenseState.target)return null;
     const previous=defenseState.throw;
     if(previous&&previous.startTime<=t&&t<previous.endTime)return null;
-    const relay=previous?.endTime<=t;
-    const from=relay?previous.to:defenseState.target;
-    const f=relay?{arm:5,fielding:5}:defenseState.chosenFielder;
+    const exchange=getBaseExchange(previous,t);
+    const from=exchange?.from ?? defenseState.target;
+    const f=exchange?.fielder ?? defenseState.chosenFielder;
     const candidates=options.map(r=>{
       const targetBase=r.flyReturnRequired?r.startBase:r.targetBase;
       const b=getDefenseBasePointByName(targetBase);
-      const set=relay?0:Math.max(0,defenseState.outcome.fieldingTime+getAutoThrowSetSeconds(f)-t);
+      const ready=exchange?.ready ?? (defenseState.outcome.fieldingTime+getAutoThrowSetSeconds(f,defenseState.outcome));
+      const set=Math.max(0,ready-t);
       const eta=set+throwSeconds(f,from,targetBase);
       const run=Math.hypot(b.x-r.x,b.y-r.y)/Math.max(1,r.speed);
       return {targetBase,appeal:!!r.flyReturnRequired,margin:run-eta,runnerArrival:t+run,throwArrival:t+eta};
@@ -469,6 +470,10 @@ cpuAI = (() => {
   function sourceAt(t){
     const p=defenseState;
     if(p.rundown?.moving)return {at:p.rundown,f:p.rundown.fielder,wait:.18,reason:"挟殺中"};
+    const exchange=getBaseExchange(p.throw,t);
+    if(exchange?.base==="second" && !p.errorRecovery && !p.throw.dropped && (p.heldBallBase || t<p.throw.startTime)){
+      return {at:exchange.from,f:exchange.fielder,wait:Math.max(0,exchange.ready-t),lane:"second",reason:"二塁で持ち替え"};
+    }
     if(p.heldBallBase&&!p.errorRecovery&&!p.throw?.dropped){
       const base=p.heldBallBase;
       return {at:getDefenseBasePointByName(base),f:{arm:base==="home"?getTeamCatcherArm(fieldingTeam()):5},
@@ -485,7 +490,7 @@ cpuAI = (() => {
         return {at:dst,f:{arm:lane==="home"?getTeamCatcherArm(fieldingTeam()):5},
           wait:remaining+.14,lane,reason:lane==="home"?"本塁への送球を確認":remaining>nominal*1.2?"送球の遅れ":"送球方向を確認"};
       }
-      const recovery=catchRecovery(p);
+      const recovery=p.outcome.pickupExtra ?? catchRecovery(p);
       return {at,f,wait:Math.max(.04,(p.catchVisual?.startTime??p.outcome.fieldingTime)-t+
         getAutoThrowSetSeconds(f)+recovery),reason:recovery>=.3?"捕球後の起き上がり":"捕球を確認"};
     }

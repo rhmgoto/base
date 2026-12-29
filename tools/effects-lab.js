@@ -12,7 +12,7 @@
     ...show.kinds.map(x=>x+"花火"),"試合終了の花火"];
   plays.forEach((text,i)=>el("scene").add(new Option(text,i+1)));
   for(const [id,[name,bus]] of Object.entries(audio.bank))
-    el("fx").add(new Option(name+" ・ "+bus,id));
+    if(audio.enabled.has(id))el("fx").add(new Option(name+" ・ "+bus,id));
   const lab={hold:false,speed:1,done:()=>{}};
   show.lab=lab;
   let n=1,age=0,origin=0,total=1,running=false,base=performance.now(),start=0;
@@ -22,7 +22,6 @@
   const trial={15:[41096,139],16:[41093,140],17:[41041,191],18:[41001,186],19:[41072,277],
     20:[3159681,176],21:[2153968,18],22:[41003,139],25:[41396,235]};
   let step=0;
-  const fieldCues={23:"slide",24:"tag"};
   function reset(){
     if(gameClock.suspended)resumeMatch();
     gameShow.reset();gameMode="versus";gamePhase="playing";pendingGameEnd=null;
@@ -116,9 +115,8 @@
       const b=getBatSegment(.62),x=b.x1+(b.x2-b.x1)*.68,y=b.y1+(b.y2-b.y1)*.68;
       const ms=age*1000-moment;
       Object.assign(ball,{active:ms<325,x:x+Math.max(0,ms)*.52,y:y-Math.abs(ms)*1.41,radius:12});
-      once(moment/1000,"contact",()=>audio.play(hit));draw();
+      once(moment/1000,"contact",()=>audio.play(hit==="bunt"?"bunt":"oldHit"));draw();
       show.impact(ctx,{id:hit,x,y,direction:{x:.42,y:-.95}},ms);
-      if(n===45)once(.47,"foul",()=>ev.call("foul"));
     }else if(n>=2&&n<=9||n===27){
       const t=gameNow();ev.tick(t);releasePendingPitch();
       if(isPitching&&ball.inPitch){
@@ -132,10 +130,8 @@
       }
       draw();
     }else{
-      if(n===26)audio.crowd(ev.tension());
 
       once(.29,"field",()=>{
-        if(fieldCues[n])ev.cue(fieldCues[n]);
         if(n===26)return;
         if(n>=28&&n<=30){const r=n===30?2:1;scores.home+=r;ev.scoring(r)}
         const type=({23:"steal",24:"caught"})[n]||"single";
@@ -173,8 +169,6 @@
         if(el("loop").checked)begin();else {pause(true);audio.stop()}
       }else paint(target);
     }
-    const v=el("crowd").value;
-    if(v&&Number(v)>0)audio.crowd(Number(v)/5,Math.max(0,(Number(v)-2)/3));
     el("readout").textContent="同時 "+audio.count+" / 18　最大 "+audio.meter.max+"\n"+audio.history.slice(-6).map(x=>x.id).join("  ")+
       "\n読込失敗 "+audio.meter.failed.length+"　花火最大 "+show.stats.peak+" 粒";
   };
@@ -186,18 +180,15 @@
   el("peak").onclick=peak;el("step").onclick=()=>seek(age+1/60);
   el("time").oninput=()=>seek(total*el("time").value/1000);
   el("stop").onclick=()=>{audioSettings.soundEffects=true;audio.unlock();audio.mix();pause(running)};
-  function listen(){
-    audioSettings.soundEffects=true;audio.unlock();audio.pause(false);audio.mix();audio.play(el("fx").value);
+  async function listen(){
+    audioSettings.soundEffects=true;audio.unlock();audio.pause(false);audio.mix();
+    await audio.ready;
+    audio.play(el("fx").value);
   }
   el("listen").onclick=listen;
-  el("mix").onclick=()=>{listen();audio.play("cheer");audio.play("boom");audio.play("clap")};
   el("vol").oninput=()=>{el("v").textContent=el("vol").value;audio.prefs.master=+el("vol").value;audio.mix()};
   el("music").onchange=()=>{audio.unlock();audio.pause(false);setBgmEnabled(el("music").checked)};
-  el("crowd").onchange=()=>{
-    audioSettings.soundEffects=true;audio.unlock();audio.pause(false);audio.mix();audio.stop();
-    if(+el("crowd").value>=2)audio.play("cheer",{vol:+el("crowd").value/5,length:+el("crowd").value*.88,fade:.35});
-  };
-  el("mute").onclick=()=>{pause(true);audio.stop();setBgmEnabled(false);el("music").checked=false;el("crowd").value=""};
+  el("mute").onclick=()=>{pause(true);audio.stop();setBgmEnabled(false);el("music").checked=false};
   awayPresetSelect.value="tigers";homePresetSelect.value="dodgers";
   setBgmEnabled(false);startGame("versus");
   Promise.allSettled([FieldMotion.ready,duelMotion?.ready]).then(peak);

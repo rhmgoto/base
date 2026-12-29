@@ -7,16 +7,16 @@ matchEvents = (() => {
   const labels={strikeout:"三振",walk:"四球",hbp:"死球",single:"ヒット",double:"二塁打",triple:"三塁打",
     homer:"ホームラン",error:"エラー出塁",out:"アウト",fielderChoice:"野選",sacrificeFly:"犠牲フライ",
     sacrificeBunt:"送りバント",steal:"盗塁成功",caught:"盗塁阻止",pickoff:"牽制アウト",advance:"進塁"};
-  let seq=0, last=null, decisive=null, before, ticket, impact, flight=0, notice, close, great, miss, runs, lastCheer, changed;
-  let throws, arrivals, nextStep, flags, savedFrame,scorers=[],assist,credit;
+  let seq=0, last=null, decisive=null, before, ticket, impact, flight=0, notice, close, great, miss, runs, changed;
+  let throws, receptions, flags, savedFrame,scorers=[],assist,credit;
   const margin={tight:.05, close:.1};
   function begin(){
     ticket=++seq;flags=new Set();scorers=[];assist=null;before=captureMvpGameState();
-    throws=new WeakSet();arrivals=new WeakMap();nextStep=0;
+    throws=new WeakSet();receptions=new WeakSet();
     credit=great=close=impact=null;miss=false;runs=flight=0;
   }
   function reset(){
-    book.length=history.length=seq=0;last=notice=decisive=null;lastCheer=changed=-Infinity;
+    book.length=history.length=seq=0;last=notice=decisive=null;changed=-Infinity;
     sound.reset();begin();
   }
   function once(id){
@@ -36,10 +36,10 @@ matchEvents = (() => {
   }
   function cue(id,opts={}){
     if(!once(id))return;
+    if(id==="error")return; // Keep the fielding-error flag without playing a sound.
     history.push(id);if(history.length>90)history.shift();
     play(id,opts);
   }
-  function call(id){if(once("judgment"))cue("call_"+id)}
   function intensity(d){
     const {type,runs:r=0,team,before:b,after:a}=d, foe=other(team);
     const old=b.scores[team]-b.scores[foe], diff=a[team]-a[foe];
@@ -112,18 +112,6 @@ matchEvents = (() => {
         notice={text:announced?title({...e,great:null}):e.title,at:gameNow(),level:e.level,
           defense:e.dp||great||type==="strikeout"||type==="caught"};
       }
-      if(type==="strikeout")call("strike");
-      else if(e.dp||e.great||type==="caught"||close?.out||type==="out"&&!r)call("out");
-      else if(close)call("safe");
-      if(e.level>=3&&(!announced||e.dp||e.escape)&&gameNow()-lastCheer>530){
-        play("cheer",{vol:e.level===3?.43:.69,length:e.level===3?1.37:2.3,fade:.48});
-        lastCheer=gameNow();
-      }
-      if(e.level===2&&["strikeout","single"].includes(type))cue("cheer",{vol:.26,length:.91,fade:.35});
-      if(e.level===2||e.dp||e.escape)cue("clap",{vol:e.level===2?.52:.85});
-      if(e.tied||e.lead||e.dp)cue("stamp",{vol:.63});
-    }else if(type==="out"||type==="pickoff"){
-      call("out");if(once("sigh")&&flags.has("gasp"))play("sigh",{vol:.54});
     }
   }
   function scoring(n,players=[]){
@@ -133,13 +121,8 @@ matchEvents = (() => {
     if(type==="bunt")return;
     play(type==="strong"?"drive":"swing",{vol:type==="strong"?.97:.69});
   }
-  function release(kmh){cue("release",{rate:clamp(.86+kmh/900,.93,1.09)})}
   function pitch(kind,label){
     miss=label==="空振り";
-    if(kind==="strike"||kind==="ball"){
-      cue(currentPitchSpeedKmh>=150?"pop":"mitt",{rate:clamp(currentPitchSpeedKmh/140,.83,1.1)});
-      if(kind==="strike"&&count.strikes<2||kind==="ball")call(kind);
-    }else if(kind==="hbp")cue("dive");
   }
   function classify(c,type,batT=.7){
     if(type==="bunt")return "bunt";
@@ -159,8 +142,10 @@ matchEvents = (() => {
   function contact(c,best,direction,waitForFlight=false){
     if(!once("contact"))return;
     const id=classify(c,getCurrentSwingType(),best.batContact?.t);
-    const opts={pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)};
-    if(c.impact){
+    // Contact quality still determines the visual effect. Only bunts use a synthetic sound.
+    const soundId=id==="bunt" ? "bunt" : "oldHit";
+    const opts=id==="bunt" ? {pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)} : {};
+    if(id==="bunt" && c.impact){
       const strength=clamp((c.battedProfile?.exitVelocity??c.quality)/1.4,0,1);
       const loss=1-c.impact.score, jam=c.impact.region==="root"?loss:0;
       opts.rate*=1+.22*loss-.60*jam;
@@ -176,22 +161,22 @@ matchEvents = (() => {
       savedFrame.getContext("2d").drawImage(canvas,0,0);
     }
     // finishPitch builds the actual flight synchronously in this same tick.
-    // Choose a single bat sample after the speed and angle have been resolved.
-    if (!waitForFlight) {cue(id,opts);return;}
+    // Resolve the visual independently of the sound.
+    if (!waitForFlight) {cue(soundId,opts);return;}
     return h=>{
       let sample=id;
       if(h && !h.isFoulBall && !h.isBunt && h.battedProfile?.swingType==="strong"){
-        const speed=h.exitSpeedKmh, line=h.launchAngleDegrees>=8&&h.launchAngleDegrees<=22;
+        const speed=h.exitSpeedKmh;
         if(h.isGrounder && speed<101){
-          sample="jam";opts.filter=1400;opts.rate=.88;
+          sample="jam";
         }else if(speed>=157 && c.timingScore>=.90 && c.sweetSpotScore>=.90){
-          sample="perfect";opts.rate*=.92;
+          sample="perfect";
         }else if(speed>=136){
-          sample="hard";opts.rate*=line?1.12:1.03;opts.filter=line?16800:11400;
+          sample="hard";
         }else if(id==="hard"||id==="perfect")sample="normal";
       }
       if(impact)impact.id=sample;
-      cue(sample,opts);
+      cue(soundId,opts);
     };
   }
   // Keep the historical scoring decision on its original event boundary.
@@ -222,29 +207,35 @@ matchEvents = (() => {
     const p=fieldScene?.presentation?.(d);
     const level=p?.level||0;
     const air=d.catchVisual.caughtInAir;
-    cue(!air?"ground":p?.liner?"liner":"fly",{vol:[.93,1,1.07,1.13][level]});
-    if(level===1)cue("clap",{vol:.26,length:.59,fade:.23});
+    cue("ground");
     if(level<2 || !p.text || !once("catch-highlight"))return;
     if(air)great=p.text;
     const major=level===3;
-    const tight=Math.abs(before.scores.away-before.scores.home)<=1;
-    const critical=tight && (before.inning>=before.maxInnings || before.bases.second || before.bases.third);
     notice={text:p.text,at:gameNow(),level:major?4:3,defense:true,duration:major?930:760};
-    if(p.action==="diveCatch")cue("dive",{vol:.63});
-    cue("clap",{vol:major?.80:.58,length:major?1.28:.94,fade:.29});
-    cue("cheer",{vol:(major?.54:.35)+(critical?.06:0),length:major?1.49:1.19,fade:.38});
-    lastCheer=gameNow();
+  }
+  function receiveSound(s){
+    if(receptions.has(s))return;
+    receptions.add(s);
+    play("ground");
   }
   function throwing(s,t){
-    if(!s||s.dropped||s.visualOnly||!s.active||throws.has(s))return;
-    throws.add(s);
-    const deep=s.endTime-s.startTime>.46;
-    const rush=s.throwTimingSuccess||s.startTime-s.prepareStartTime<.14;
-    play("transfer");play(deep?"throw":"toss",{rate:rush?1.08:1,pan:clamp((s.to?.x??0)/2100,-.48,.48)});
+    if(!s||s.dropped||s.visualOnly||!(s.endTime>s.startTime))return;
+    // A catch precedes a possible tag. A relay has two separate flights.
+    if(t>=s.endTime){receiveSound(s);return}
+    if(!s.active)return;
+    const relay=s.relay;
+    if(relay && t>=relay.at){
+      receiveSound(relay);
+      if(t<relay.release)return;
+    }
+    const leg=relay && t>=relay.release ? relay : s;
+    if(throws.has(leg))return;
+    throws.add(leg);
+    play("toss",{pan:clamp(((leg===s && relay ? relay.point : s.to)?.x??0)/2100,-.48,.48)});
   }
   function receive(s,out,decisionAt){
     if(s.dropped||s.visualOnly)return;
-    play(s.endTime-s.startTime>.46?"receive":"catch");
+    if(s.endTime>s.startTime)receiveSound(s);
     if(before.outs+defenseState.completedThrowOuts.length>=3)return;
     const length=s.from&&s.to?Math.hypot(s.to.x-s.from.x,s.to.y-s.from.y):0;
     if(out&&length>970){
@@ -261,14 +252,6 @@ matchEvents = (() => {
     if(dt>margin.close)return;
     if(close?.home&&base!=="home")return;
     close={tight:dt<=margin.tight,home:base==="home",dt,out};
-    cue("gasp",{vol:close.tight?1:.6});if(base!=="first")cue("slide");if(base==="home"||out)cue("tag");
-  }
-  function runner(r,t){
-    const id=r.currentBase;
-    if(arrivals.get(r)===id)return;
-    arrivals.set(r,id);
-    play(r.flyReturnRequired?"back":"base",{pan:clamp((r.x||0)/2200,-.35,.35)});
-    if(!r.arrived)play("turn");
   }
   function defense(t,height){
     const d=defenseState,h=d.battedBall;
@@ -279,28 +262,13 @@ matchEvents = (() => {
     }
     if(d.livePath ? d.wallContactTime!=null : h.wallHit&&t>=h.ballTime)
       cue("fence",h.wallHit&&h.exitSpeedKmh>=150?{vol:1.18,rate:.87}:{});
-    const shock=d.hardImpact?.kind;
-    if((shock==="glove"||shock==="body")&&once("deflection"))
-      play(shock==="body"?"dive":"pop",{vol:1.08,rate:shock==="body" ? .82:1.07});
-    if(h.exitSpeedKmh>=152 && h.launchAngleDegrees<=22 && t>.18 && !d.visualCatchShown && !d.unifiedCircleCatchComplete)
-      cue("gasp",{vol:.72,length:.84,fade:.23});
     if(d.impact&&t-d.impact.t>.14&&!d.visualCatchShown&&!d.throw?.active)cue("roll");
     if(d.visualCatchShown||d.unifiedCircleCatchComplete){
       if(d.outcome?.fieldingError)cue("error");else catchBall();
     }
-    if(t>nextStep&&d.runner&&!d.runner.arrived&&!d.runner.isOut){
-      nextStep=t+.31;play("run",{pan:.2,vol:.77});
-    }
-    if(d.throw?.active){
-      for(const r of [d.runner,...d.baseRunners]){
-        if(!r||r.isOut||r.arrived||r.targetBase!==d.throw.targetBase||r===d.runner&&r.targetBase==="first")continue;
-        if(Math.abs(r.arrivalTime-d.throw.endTime)<.53 && r.arrivalTime-t<.22)cue(r.returning?"back":"slide");
-      }
-    }
     if(!d.visualCatchShown&&!d.unifiedCircleCatchComplete&&!d.throw?.active&&height>18){
       const dist=Math.hypot(ball.x-d.origin.x,ball.y-d.origin.y);
       flight=clamp((dist-410)/1300+.2*clamp(height/190,0,1),0,1);
-      if(flight>.55)cue("gasp");
     }else flight=0;
   }
   function tension(){
@@ -311,15 +279,7 @@ matchEvents = (() => {
   }
   function tick(t){
     if(!matchInProgress()||pauseMenuState.active||gameClock.suspended)return;
-    if(t-changed>=320&&t-changed<550&&!pendingGameEnd)cue("call_change");
-    if(pendingPitch){
-      const left=pendingPitch.releaseTime-t;
-      if(left<212)cue("step");
-      if(left<121)cue("arm");
-    }
-    if(ball.inPitch&&t>=ball.plateTime-86)cue("pass",{rate:clamp(currentPitchSpeedKmh/138,.81,1.15)});
-    if(stealState.active&&(t-stealState.startTime)*.001>stealState.arrivalTime-.24)cue(stealState.returning?"back":"slide");
-    sound.crowd(tension(),flight,!!pendingPitch&&pendingPitch.releaseTime-t<280);
+    if(pendingPitch && pendingPitch.releaseTime-t<121)cue("arm");
   }
   function change(){
     changed=gameNow();flight=0;
@@ -332,7 +292,7 @@ matchEvents = (() => {
     return (inning>=maxInnings?"最終盤　":"チェンジ　")+inning+"回"+(half==="top"?"表":"裏")+"　"+
       teamLabel(battingTeam)+"の攻撃　次打者 "+activeBatter.name+"　"+scores.away+" − "+scores.home;
   }
-  return {reset,begin,source,finalize,record,scoring,pitch,release,swing,contact,classify,call,cue,catchBall,catchFeedback,throwing,receive,cross,runner,
+  return {reset,begin,source,finalize,record,scoring,pitch,swing,contact,classify,cue,catchBall,catchFeedback,throwing,receiveSound,receive,cross,
     defense,tension,tick,change,banner,changeText,intensity,title,book,history,get last(){return last},get impact(){return impact},get savedFrame(){return savedFrame},
     get flight(){return flight},get changed(){return changed},clearCue(){notice=impact=null}};
 })();

@@ -35,7 +35,7 @@ function state(){
   return {origin:self.origin,key:currentBgmKey,wait:bgmNeedsUserGesture,paused:track?.paused,
     t:track?.currentTime,volume:track?.volume,ready:track?.readyState,error:track?.error?.code,
     ac:StadiumAudio.context?.state,failed:StadiumAudio.meter.failed,level:audioCheck.level(),
-    samples:["cheer","swing","oldHit","firework"].map(k=>StadiumAudio.buffers[k]?.[0].duration),
+    samples:["swing","oldHit"].map(k=>StadiumAudio.buffers[k]?.[0].duration),
     button:menuBgmToggleButton.textContent};
 }
 async function test(browser,opaque){
@@ -56,16 +56,15 @@ async function test(browser,opaque){
   await f.locator("body").click({position:{x:8,y:6}});
   await f.waitForFunction(()=>{
     const {context,buffers:b}=StadiumAudio;
-    return context?.state==="running" && b.cheer?.[0].duration>4 && b.swing?.[0].duration>.35
-      && b.oldHit?.[0].duration>1 && b.firework?.[0].duration>8;
+    return context?.state==="running" && b.swing?.[0].duration>.35 && b.oldHit?.[0].duration>1;
   });
   const report=await f.evaluate(state);
   assert.equal(report.origin,opaque?"null":url.slice(0,-1));
   assert.equal(pack,Number(opaque));
   assert.deepEqual(report.failed,[]);
   assert.equal(report.level.length,opaque?1:6);
-  for(const [i,d] of [4.779,.38,1.463,8.28].entries())assert(Math.abs(report.samples[i]-d)<.04);
-  assert(await f.evaluate(()=>StadiumAudio.buffers.walla===StadiumAudio.buffers.cheer&&StadiumAudio.buffers.swing===StadiumAudio.buffers.drive));
+  for(const [i,d] of [.38,1.463].entries())assert(Math.abs(report.samples[i]-d)<.04);
+  assert(await f.evaluate(()=>StadiumAudio.buffers.swing===StadiumAudio.buffers.drive));
   const check=async key=>{
     await f.waitForFunction(k=>{
       const a=bgmTracks[k];
@@ -86,7 +85,7 @@ async function test(browser,opaque){
   await f.evaluate(()=>{modeSelect.value="versus";startGame("versus");gameShow.reset()});
   await check("relaxed");
   await page.screenshot({path:path.join(out,(opaque?"local":"http")+".jpg")});
-  await f.waitForFunction(()=>StadiumAudio.history.some(h=>h.id==="walla"&&h.playing));
+  assert(await f.evaluate(()=>!StadiumAudio.history.some(h=>h.id==="walla")));
   await f.evaluate(()=>{bases.second=makeBaseRunner(activeBatter);updateCurrentBgm()});
   await check("scoring");
   await f.evaluate(()=>suspendMatch());
@@ -98,9 +97,15 @@ async function test(browser,opaque){
   assert((await f.evaluate(state)).level[0][1]<-80);
   const measured=await f.evaluate(async()=>{
     const levels={};
-    for(const name of ["swing","drive","normal","hard","perfect","cheer","firework"]){
+    const expected=["swing","drive","oldHit","bunt","arm","ground","toss","dirt","grass","bound","roll","fence","foul"];
+    for(const id of Object.keys(StadiumAudio.bank)){
+      if(!expected.includes(id) && StadiumAudio.play(id))throw Error("Unexpected sound "+id);
+    }
+    for(const name of expected){
       const h=StadiumAudio.play(name,{length:.42});
       if(!h)throw Error(name);
+      if(name==="oldHit" && (h.s.buffer!==StadiumAudio.buffers.oldHit[0] || h.s.playbackRate.value!==1))
+        throw Error("Unexpected hit2 playback");
       let peak=-120;
       for(let j=0;j<17;j++){
         await new Promise(r=>setTimeout(r,15));

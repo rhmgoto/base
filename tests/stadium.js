@@ -80,7 +80,18 @@ function cases(){
     assert.equal(getPracticalSweetSpotScore(c),score);
   }
   for(let i=0;i<2;i++)ev.contact(contact,{x:589,y:722}, {x:0,y:-1});
-  assert.deepEqual(ev.history,["perfect"]);assert.equal(ev.impact.x,589);
+  assert.deepEqual(ev.history,["oldHit"]);assert.equal(ev.impact.x,589);
+  assert.equal(ev.impact.id,"perfect");
+  for(const type of ["strong","weak","bunt"]){
+    for(const score of [.1,.5,1]){
+      ev.begin();swingState.type=type;
+      const c={...contact,impact:{region:score<.5?"root":"tip",score},sweetSpotScore:score};
+      const send=ev.contact(c,{x:589,y:722},{x:0,y:-1},true);
+      send({exitSpeedKmh:163,battedProfile:{swingType:type}});
+      assert.equal(ev.history.at(-1),type==="bunt"?"bunt":"oldHit");
+    }
+  }
+  swingState.type="strong";
   ev.begin();defenseState.outcome={fieldingError:true};defenseState.battedBall={isGrounder:true};
   ev.catchBall();assert(!ev.history.includes("ground"));
   const result=applyRunnerResults([createRunnerResult(activeBatter,"third","home",{scoreTime:1.1})],{scoringDeadline:1});
@@ -130,7 +141,9 @@ function cases(){
   startTrial(41003);progress();assert(ev.last.dp);assert.equal(ev.book.length,1);
   assert.equal(ev.last.title,"ダブルプレー");
   startTrial(41010);progress();assert(!ev.last.close&&!ev.last.runs&&!ev.last.title.includes("セーフ"));
-  startTrial(41503);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
+  // A longer pivot at second makes the old run uncontested.
+  startTrial(41503);progress();assert.equal(ev.last.runs,1);
+  startTrial(42375);progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){
     startTrial(seed);progress();
     assert.equal(scores.away,r);assert.equal(ev.last.type,"homer");

@@ -804,9 +804,9 @@ assert(scoringCheerState.cheerSrc.includes(".mp3"), "scoring cheer should use th
 assert(scoringCheerState.noScoreRuns === 0, "ordinary non-scoring advances should not score");
 assert(scoringCheerState.afterNoScore === 0, "stadium cheer should not play when no run scores");
 assert(scoringCheerState.scoringRuns === 1, "loaded walks should score one run");
-assert(scoringCheerState.afterScore === 1, "stadium cheer should play when a run scores");
+assert(scoringCheerState.afterScore === 0, "scoring should not play the legacy crowd clip");
 assert(scoringCheerState.mutedRuns === 1, "muted scoring test should still score");
-assert(scoringCheerState.afterMutedScore === 1, "stadium cheer should respect the sound effects mute");
+assert(scoringCheerState.afterMutedScore === 0, "stadium cheer should respect the sound effects mute");
 
 const bgmSelectionState = JSON.parse(runInGame(
   context,
@@ -4883,9 +4883,9 @@ assert(homeRunFireworksState.duration >= 3, `home run effects should last at lea
 assert(homeRunFireworksState.defenseDuration >= 3900, "home run defense view should stay long enough to show three-second fireworks");
 assert(homeRunFireworksState.fireworkSrc.includes(".mp3"), "home run fireworks should use the launch-fireworks audio file");
 assert(homeRunFireworksState.fireworkSoundBeforeStart === 0, "firework sound should wait until the visual fireworks start");
-assert(homeRunFireworksState.fireworkSoundAfterStart === 1, "firework sound should play once when home run fireworks start");
-assert(homeRunFireworksState.fireworkSoundAfterRepeat === 1, "firework sound should not repeat every frame");
-assert(homeRunFireworksState.fireworkSoundAfterMuted === 1, "firework sound should respect the sound effects mute");
+assert(homeRunFireworksState.fireworkSoundAfterStart === 0, "home run fireworks should stay visual only");
+assert(homeRunFireworksState.fireworkSoundAfterRepeat === 0, "firework sound should not repeat every frame");
+assert(homeRunFireworksState.fireworkSoundAfterMuted === 0, "firework sound should respect the sound effects mute");
 assert(homeRunFireworksState.watchTargetDistance <= homeRunFireworksState.fenceDistance - 80, "fielders should stop inside the fence on home runs");
 assert(homeRunFireworksState.earlyChaseDistance <= homeRunFireworksState.fenceDistance - 80, "fielders should not chase center-field homers into the stands before the ball lands");
 assert(homeRunFireworksState.lateChaseDistance <= homeRunFireworksState.fenceDistance - 80, "fielders should not chase center-field homers into the stands after the ball lands");
@@ -8050,7 +8050,7 @@ const runnerDecisionState = JSON.parse(runInGame(
     handleDefenseThrowCommand("second");
     const preselectedSecondCommandStarted = defenseState.throw.targetBase === "second"
       && Number.isFinite(defenseState.throw.startTime)
-      && defenseState.throw.startTime <= 0.8;
+      && Math.abs(defenseState.throw.startTime - 1.25) < 0.001;
     const preselectedSecondCommandForceOut = defenseState.throw.safe === false;
     const routeOnlyThirdRunner = {
       ...makeBaseRunner(findById(batters, "nomo")),
@@ -8431,7 +8431,7 @@ assert(runnerDecisionState.homeTargetBase === "home", "down input should send th
 assert(runnerDecisionState.manualThrowTargetBase === "second", "throws should follow the instructed batter-runner to second");
 assert(runnerDecisionState.manualThirdThrowTargetBase === "third", "manual throw selection should allow third-base throws");
 assert(runnerDecisionState.throwToSecondX === true, "second-base attempts should be thrown to second");
-assert(Math.abs(runnerDecisionState.throwSetFive - (0.7 - (4 / 9) * 0.5)) < 0.001, "auto fielding 5 should use the midpoint between 0.7 and 0.2 seconds");
+assert(Math.abs(runnerDecisionState.throwSetFive - 0.6) < 0.001, "fielding 5 should take 0.60 seconds to prepare");
 assert(runnerDecisionState.throwSetTen < runnerDecisionState.throwSetFive, "better fielding should shorten the throw release delay");
 assert(runnerDecisionState.throwSetOne > runnerDecisionState.throwSetFive, "weaker fielding should lengthen the throw release delay");
 assert(runnerDecisionState.manualCommandTargetBase === "second", "number-key throw input should retarget the held ball before release");
@@ -8465,7 +8465,7 @@ assert(runnerDecisionState.earlySecondCommandAllowed === true, "manual second-ba
 assert(runnerDecisionState.earlySecondCommandScheduled === true, "early second-base commands should schedule a throw for the pickup moment");
 assert(runnerDecisionState.earlySecondCommandForceOut === true, "early second-base commands on force grounders should still force out the runner from first");
 assert(runnerDecisionState.preselectedSecondCommandAllowed === true, "manual force throws should accept the already-selected second-base target");
-assert(runnerDecisionState.preselectedSecondCommandStarted === true, "pressing the already-selected second-base target should start the pending throw");
+assert(runnerDecisionState.preselectedSecondCommandStarted === true, "preselecting second base should preserve the 0.45 second preparation after the catch");
 assert(runnerDecisionState.preselectedSecondCommandForceOut === true, "already-selected second-base force throws should still record the force out");
 assert(runnerDecisionState.routeOnlyThirdRunnerOut === true, "runners whose route reaches third should be out when the ball is waiting at third before arrival");
 assert(runnerDecisionState.realGrounderInitialHasThrow === true, "automatically fielded grounders should create a throw opportunity");

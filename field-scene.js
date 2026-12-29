@@ -33,7 +33,7 @@ fieldScene = (() => {
     if(toss) {
       view.released=time>=toss.startTime;
       view.caught=time>=toss.endTime;
-      view.sourceAtCatch=!steal && play.chosenFielder && !play.pickoff
+      view.sourceAtCatch=!steal && play.chosenFielder && !play.pickoff && !toss.exchange
         && length(toss.from,play.target)<3;
     }
   }
@@ -62,132 +62,8 @@ fieldScene = (() => {
     return pt(m.x+p.x*m.height/464,m.y+p.y*m.height/464);
   }
 
-  // Fixed-step samples survive camera cuts and do not depend on draw frequency.
-  // Keep the last approach for every role, including a late backup or manual switch.
-  const approaches=new WeakMap(), decisions=new WeakMap();
-  const tune={settled:.30,late:.105,window:.14,stand:.84,high:.90,
-    slight:.60,reach:.80,edge:.92,low:.43,hard:143,sprint:.78};
-  function observe(play,t) {
-    if(!play.battedBall || play.unifiedCircleCatchComplete || play.pickoff ||
-       play.throw?.active || play.errorRecovery || play.outcome?.errorRecovered)return;
-    let path=approaches.get(play);
-    if(!path || path.t>t) {
-      path={roles:new Map(),t:0,height:0};
-      approaches.set(play,path);
-    }
-    if(t<=path.t)return;
-    const height=getDefenseBallHeightAtPoint(0,t);
-    path.vertical=(height-path.height)/(t-path.t);
-    const prev=path.ball||play.origin||ball;
-    path.vx=(ball.x-prev.x)/(t-path.t);
-    path.vy=(ball.y-prev.y)/(t-path.t);
-    path.ball=pt(ball.x,ball.y);
-    path.height=height;
-    for(const player of play.fielders) {
-      const {role}=player,p=getDefenseFielderSimulationPosition(player);
-      let r=path.roles.get(role);
-      if(!r) {
-        const origin=pt(player.x,player.y);
-        r={last:origin,travel:0,stop:0,anchor:origin,recent:[{...origin,t:0}]};
-        path.roles.set(role,r);
-      }
-      const step=length(r.last,p);
-      r.travel+=step;
-      if(step>(t-path.t)*26 || length(r.anchor,p)>6) {
-        r.stop=t;r.anchor=p;
-      }
-      r.last=p;
-      r.recent.push({...p,t});
-      while(r.recent[1].t<=t-tune.window)r.recent.shift();
-    }
-    path.t=t;
-  }
-
-  // Rank difficulty independently of the pose. A big glove movement alone
-  // (including a ball descending through the height limit) earns no bonus.
-  function classify(a) {
-    const {air,liner,wait,travel,edge,lateral,depth,h,effort,back,forward,kmh,t,descending,fence}=a;
-    const set=wait>=tune.settled;
-    const moving=travel>29 && effort>.32 && wait<.13;
-    const sprint=moving && effort>=tune.sprint && travel>78;
-    const late=wait<tune.late && !set;
-    const hard=kmh>=tune.hard && (liner||!air) && t<1.28;
-    const rush=late && (sprint || hard);
-    const high=air && h>=tune.high;
-    const side=Math.abs(lateral);
-    const far=edge>=tune.edge;
-    const reach=side>=.66 && edge>=tune.reach;
-    const over=high && late && (liner && hard && side<.72 && (h>.95||!descending||t<.86)
-      || sprint && back && depth<-.32 && edge>.83 && (fence||travel>205)
-      || fence && kmh>=148 && depth<-.3 && edge>.79 && moving);
-    const low=(!air || h<tune.low);
-    const lunge=rush && low && far && (side>.78 && (hard || air && travel>135)
-      || air && forward && sprint && depth>.58 && travel>145);
-    const ordinary=air && !liner && (set || !moving && descending && edge<tune.reach ||
-      travel<55 && edge<tune.slight && !fence);
-    let action,reason;
-    if(a.fenceJump) {
-      action="jumpCatch";reason="フェンス際で踏み切って捕球";
-    } else if(ordinary) {
-      action=h>.78?"overheadCatch":"flyCatch";
-      reason=set?"落下地点で待機":"正面に落ちるフライ";
-    } else if(over && a.fenceJump!==false) {
-      action="jumpCatch";reason=liner?"頭上を抜ける速いライナー":"背後の高い打球にぎりぎり到達";
-    } else if(lunge) {
-      action="diveCatch";reason=side>.78?"低い打球に横っ飛び":"前進して落ち際に飛び込む";
-    } else if(!air) {
-      action=reach || edge>.88 && depth>.55 && (h>.10 || side>.51)?"scoopCatch":"groundCatch";
-      reason=action==="scoopCatch"?"低く伸ばしてすくう":"腰を落としてゴロを処理";
-    } else if(moving && back && !liner) {
-      action="backCatch";reason="背走中に肩越しで捕球";
-    } else if(reach && !set) {
-      action="reachCatch";reason="横へ踏み出して届く";
-    } else if(liner && h<tune.stand) {
-      action="linerCatch";reason="正面で衝撃を吸収";
-    } else if(moving && !liner) {
-      action="runningCatch";reason="走りながら捕球";
-    } else if(!set && h>=tune.stand && (liner||edge>tune.slight)) {
-      action="stretchCatch";reason="背伸びで届く高さ";
-    } else {
-      action=h>.78?"overheadCatch":"flyCatch";reason="足を着けて届く";
-    }
-
-    let level=0;
-    if(!set && !ordinary) {
-      const exceptional=late && sprint && air && travel>265 && edge>.94 && (back || low && !liner || side>.84);
-      const robsExtraBases=fence && back && high && rush && edge>.83 && kmh>=148;
-      const reaction=hard && late && (air && h>=tune.high && side<.72 || side>.82 && far);
-      const chase=sprint && late && air && !liner && (travel>190 && far || back && travel>260 && edge>.81);
-      if(robsExtraBases || exceptional && (travel>440 || back) || lunge && side>.98 && kmh>169 && t<.76)level=3;
-      else if(reaction || chase || lunge && (sprint||kmh>151))level=2;
-      else if(air && (reach || sprint) || hard || over || lunge)level=1;
-    }
-    if(a.fenceJump)level=Math.max(level,2);
-    const text=level<2?null:level===3?"スーパーキャッチ！":action==="jumpCatch"?"ジャンピングキャッチ！":
-      action==="diveCatch"?"ダイビングキャッチ！":"ファインプレー！";
-    return {...a,action,level,text,reason};
-  }
-
-  function assess(play,v,player) {
-    const hit=play.battedBall,point=v.point,role=v.fielderRole;
-    const path=approaches.get(play),r=path?.roles.get(role),old=r?.recent[0]||point;
-    const t=v.startTime,dt=Math.max(.001,t-(old.t??t));
-    const dx=point.x-old.x,dy=point.y-old.y;
-    const distance=Math.hypot(dx,dy),speed=distance/dt;
-    const limit=getLiveCircleCatchReachHeight(),radius=Math.max(1,v.catchRadius);
-    const out=toward(home,point),len=Math.max(1,length(home,point));
-    const radial=(dx*out.x+dy*out.y)/len/Math.max(1,distance);
-    const liner=hit.trajectory==="liner" || isLinerTypeBattedBall(hit);
-    const depth=-((v.fromX-point.x)*out.x+(v.shadowY-point.y)*out.y)/len/radius;
-    // An untouched starting position on a fast reaction play isn't a wait under a fly.
-    const wait=r && (r.travel>6 || !liner && v.caughtInAir || t>1.28)?Math.max(0,t-r.stop):0;
-    return classify({role,t,fenceJump:v.fenceJump,air:v.caughtInAir,hit:hit.trajectory,kmh:hit.exitSpeedKmh||0,liner,
-      height:v.heightAtContact,limit,h:v.heightAtContact/limit,descending:path?.vertical<0,
-      edge:v.edgeCatchRatio,lateral:(v.fromX-point.x)/radius,depth,
-      travel:r?.travel||0,wait,speed,effort:speed/Math.max(1,getFielderSpeed(player)),dx,dy,
-      back:radial>.51,forward:radial<-.51,
-      fence:len>defenseField.fenceDistance*.65 && getFenceBoundaryDistanceForPoint(point)-len<radius*1.3});
-  }
+  const {approaches,assess,classify}=catchAssessment;
+  const decisions=new WeakMap();
   function presentation(play) {
     const v=play?.catchVisual;
     if(!v || !play.unifiedCircleCatchComplete || !play.outcome?.caught || play.errorRecovery ||
@@ -359,8 +235,9 @@ fieldScene = (() => {
     const kind=distance<320 || quick && distance<1030 ? "toss":distance>1140?"longThrow":"throw";
     const prepare=toss.prepareStartTime??toss.startTime-.29;
     const window=Math.max(0,toss.startTime-prepare);
-    // Reserve the beginning of a CPU exchange for the catch and gather.
-    const span=Math.min(kind==="longThrow"?.65:.42,window*(view.sourceAtCatch?.48:1));
+    // Leave room for the initial gather or the pivot after receiving at second.
+    const portion=view.sourceAtCatch?.48:toss.exchange?.base==="second"?.75:1;
+    const span=Math.min(kind==="longThrow"?.65:.42,window*portion);
     if(age < -span || age>(kind==="longThrow"?.46:.31))return;
     look(m,toss.to);
     m.moving=false;
@@ -465,6 +342,10 @@ fieldScene = (() => {
     settleCatchStep(m,x,y);
     if(toss?.relay?.role===role)relayAction(m,toss.relay);
     if(view.coverRole===role)coverAction(m,view.coverBase);
+    if(view.exchangeRole===role) {
+      if(!view.released){m.action="holdBall";m.moving=false;view.held=m;}
+      send(m);
+    }
     if(chosen && (view.sourceAtCatch || defenseState.stealRundown && view.toss && length(m,view.toss.from)<5))send(m);
     enqueue(m);
   }
@@ -486,10 +367,16 @@ fieldScene = (() => {
     if(toss && !view.sourceAtCatch && !chase && time<=toss.startTime+.47
       && !(play.stealRundown && length(play.chosenFielder,toss.from)<5)) {
       const base=Object.keys(byBase).find(b=>length(defenseField.bases[b],toss.from)<2);
-      const m=base?basePlayer(base,toss.from):actor("source",toss.from,toward(toss.from,toss.to));
-      if(!base)m.role=play.pickoff&&!play.stealRundown?"P":"SS";
-      if(!view.released){m.action="holdBall";view.held=m;}
-      send(m);enqueue(m);
+      const receiver=toss.exchange?.fielder;
+      const pivot=base==="second" && receiver?.role && play.fielders.find(f=>f.role===receiver.role);
+      if(pivot && length(getDefenseFielderDrawPosition(pivot),toss.from)<view.height*.48) {
+        view.exchangeRole=receiver.role;
+      } else {
+        const m=base?basePlayer(base,toss.from,receiver?.role):actor("source",toss.from,toward(toss.from,toss.to));
+        if(!base)m.role=play.pickoff&&!play.stealRundown?"P":"SS";
+        if(!view.released){m.action="holdBall";view.held=m;}
+        send(m);enqueue(m);
+      }
     }
     const base=toss?.targetBase||play.heldBallBase;
     // A playable infielder who made it to the bag replaces the base
@@ -819,5 +706,5 @@ fieldScene = (() => {
     });
     ctx.restore();
   }
-  return {catchType,observe,presentation,classify,diagnostic,begin,runner,fielder,support,flush,attached,contact,flight,stealOverview,stealPitch,inset,place};
+  return {catchType,presentation,classify,diagnostic,begin,runner,fielder,support,flush,attached,contact,flight,stealOverview,stealPitch,inset,place};
 })();

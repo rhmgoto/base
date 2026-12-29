@@ -103,7 +103,7 @@ function scene({id,mode="watch",manual=false,outs=0,mask=1,run=5,arm=5,x=0,meter
   }
   const r=p.baseRunners[0],bag=r&&a[r.startBase],step=1000/hz;
   let firstTarget,ready,dropped,max=0,tag=false,release=null,returned=null,back=null,target,relay=false,throwEnd=null,frames=0,runOut=false,manualOK=false,closest=1e4;
-  const positions=new Map();
+  const positions=new Map(),targets=[];
   if(frameClock){gameClock.remainder=gameClock.offset=0;lastFrameTime=clock;}
   for(;frames<22*hz&&gamePhase==="defense"&&p===defenseState&&p.active;frames++){
     clock+=step;
@@ -133,13 +133,14 @@ function scene({id,mode="watch",manual=false,outs=0,mask=1,run=5,arm=5,x=0,meter
     if(r?.arrived&&back&&dist(r,bag)<1&&returned==null)returned=t;
     if(r?.tagUp)tag=true;
     if((p.surfaceContact||p.errorRecovery)&&r&&!r.readingFly&&r.running&&!r.returning&&release==null)release=t;
+    if(p.throw && t>=p.throw.startTime && targets.at(-1)!==p.throw.targetBase)targets.push(p.throw.targetBase);
     if(p.throw){firstTarget??=p.throw.targetBase;target=p.throw.targetBase;relay||=!!p.throw.relay;throwEnd=p.throw.endTime}
     runOut||=!!r?.isOut;
     if(typeof sampleFrame==="function")sampleFrame(p,t,id);
   }
   const v=p.catchVisual;
   const round=n=>Number.isFinite(n)?+n.toFixed(3):null;
-  return {id,ready:round(ready),dropped:round(dropped),firstTarget,lead:round(max),back:round(back),returned:round(returned),tag,release:round(release),
+  return {id,ready:round(ready),dropped:round(dropped),firstTarget,targets,lead:round(max),back:round(back),returned:round(returned),tag,release:round(release),
     surface:p.surfaceContact,wall:round(p.wallContactTime),hr:h.fenceOver,air:v?.caughtInAir,jump:v?.fenceJump,
     caught:round(v?.startTime),role:v?.fielderRole,aim:focus.role,hit:round(h.ballTime),arm,target,relay,throwEnd:round(throwEnd),
     runOut,manualOK,outs:count.outs,runs:scores.away,over:round(-closest),done:frames<22*hz,
@@ -253,7 +254,9 @@ if(require.main===module){
     assert(b.air&&b.returned&&!b.runOut&&c.lead>.22&&c.surface==="ground"&&c.release-c.hit<.08);
     assert(d.tag&&d.runs===1&&d.target==="home");
     assert(!e.air&&e.role==="C"&&e.runs===1&&e.surface==="ground");
-    assert(f.wall&&f.wall<f.caught&&f.release-f.wall<.08&&f.target==="home");
+    // A late throw home can now be followed by a return throw to third.
+    assert(f.wall&&f.wall<f.caught&&f.release-f.wall<.08&&f.targets.includes("home"));
+    assert(f.outs===1 && !f.runs && f.bases.length===2);
     assert(g.jump&&g.air&&g.tag&&g.target==="third"&&!g.wall);
     assert(h.lead>.8&&h.air&&!h.runs&&!h.bases.length);
     assert(i.runOut&&i.outs===2);

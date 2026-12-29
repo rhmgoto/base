@@ -27,10 +27,9 @@ body.wide iframe {display:block;position:absolute;top:50%;left:50%}
 <b>花火の調整</b>
 <label><input id="own" type="checkbox">単色 <input type="color" id="color" value="#ff3959" aria-label="色"></label>
 <label>大きさ <input type="range" min="55" max="145" value="100" id="size"></label>
-<b>音の確認</b><select id="fx" aria-label="音源"></select><button id="listen">試聴</button><button id="mix">重ねて再生</button>
+<b>音の確認</b><select id="fx" aria-label="音源"></select><button id="listen">試聴</button>
 <label>音量 <input id="vol" type="range" value="80" min="0" max="100"> <span id="v">80</span></label>
 <label><input type="checkbox" id="music"> BGMも再生</label>
-<label>歓声 <select id="crowd"><option value="">自動</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
 <button id="mute">すべて停止</button><output id="readout">読み込み中</output>
 </aside></main>
 <script>
