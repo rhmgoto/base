@@ -3,6 +3,8 @@
 window.battingAnalyzer = (() => {
   const mounted = typeof document.getElementById("battingAnalyzerPanel")?.querySelectorAll === "function";
   const worker = mounted && new URLSearchParams(location.search).has("batting-test-worker");
+  // 旧バージョンの本体を読み込む比較テストでは当時の判定幅を使う。
+  const justMs = typeof battingTiming === "undefined" ? 12 : battingTiming.player.justMs;
   const MAX_FRAMES = 240, MAX_RASTERS = 160, MAX_PITCHES = 20;
   let enabled = false, trial = false, pitch = null, frames = [], history = [], closest = null;
   let breakdown, currentCandidate, stopped = false, cursor = -1, stopAt = -1, speed = 0, playedAt = 0;
@@ -580,8 +582,8 @@ window.battingAnalyzer = (() => {
       return [n,rate(sw.length-hits.length),rate(hits.length-fouls),rate(hits.filter(r=>!r.foul&&r.q>=.7).length),
         mean("q",3),mean("error",1),n-sw.length,sw.length,sw.length-hits.length,
         rate(strikes.filter(r=>!r.hit).length,strikes.length),rate(hits.length),rate(normal),rate(hits.length-normal),rate(fouls),
-        region("core"),region("root"),region("tip"),mean("abs",1),rate(times.filter(r=>r.error>12).length,times.length),
-        rate(times.filter(r=>r.error< -12).length,times.length),mean("velocity",1),
+        region("core"),region("root"),region("tip"),mean("abs",1),rate(times.filter(r=>r.error>justMs).length,times.length),
+        rate(times.filter(r=>r.error< -justMs).length,times.length),mean("velocity",1),
         rate(hits.filter(r=>r.rank==="PERFECT!").length),rate(hits.filter(r=>["PERFECT!","GREAT!"].includes(r.rank)).length)];
     };
     const labels=["球","空振率","フェア","強打","Q","差ms","見送り","振数","空振数","ストライク空振率","接触","通常","救済","ファウル","芯","根元","先端","絶対差ms","遅れ","早振り","初速km/h","PERFECT","GREAT以上"];
@@ -652,7 +654,7 @@ window.battingAnalyzer = (() => {
       '<label><input type="checkbox" data-ui="repeatPitch">連続</label><button data-action="clearOne">選択分を消去</button><button data-action="clearScores">全消去</button></div>'+
       '<p data-ui="easeMessage"></p><div class="ba-scroll"><table class="ba-comparison" data-ui="easeReport"></table></div>'+
       '<details><summary>詳細成績・集計方法</summary><div class="ba-scroll"><table class="ba-comparison" data-ui="easeDetail"></table></div>'+
-      '<p>比較球のみ。率は振数比。ストライクは該当振数比（接触時は接触軌道から推定）。部位と時間は判定できた接触のみ。±12ms超を早振り・遅れ、フェアでQ≧0.70を強打。初速はフェアのみ。</p></details></details>'+
+      '<p>比較球のみ。率は振数比。ストライクは該当振数比（接触時は接触軌道から推定）。部位と時間は判定できた接触のみ。±'+justMs+'ms超を早振り・遅れ、フェアでQ≧0.70を強打。初速はフェアのみ。</p></details></details>'+
       '<div class="ba-sweet"><div class="ba-tools"><label>判定 <select data-ui="mode" data-setting="mode">'+
       setOptions(["第4-B段階 打球弾道","弾道比較（第4-A／第4-B）","第4-A段階 際どいコース","第3段階／第4-A段階 比較","第3段階 ゾーン・タイミング","第2段階 3領域","旧方式","同一入力比較（旧・第2段階）"],["stage4","compareArc","classic4","compare4","zoneTiming","threeRegion","legacy","compare"])+'</select></label>'+
       '<label>表示線 <select data-ui="lines">'+setOptions(["重ね合わせ","新のみ","旧のみ"],["both","threeRegion","legacy"])+'</select></label></div>'+
@@ -1637,7 +1639,7 @@ window.battingAnalyzer = (() => {
     const xpx=v=>65+(v-x0)/Math.max(.001,x1-x0)*555, ypx=v=>275-(v-y0)/Math.max(.001,y1-y0)*231;
     if(mode===18){
       c.fillStyle="#5bdeac28";
-      c.fillRect(xpx(-12),44,xpx(12)-xpx(-12),231);
+      c.fillRect(xpx(-justMs),44,xpx(justMs)-xpx(-justMs),231);
       line(c,{x:xpx(0),y:44},{x:xpx(0),y:275},"#6deaba",1);
     }
     c.font=mode>=17?"14px sans-serif":"11px sans-serif";
@@ -1658,7 +1660,7 @@ window.battingAnalyzer = (() => {
         const x=xpx(p.x),y=ypx(p.y);dot(c,{x,y},colour,3);chartDots.push({x,y,point:p});
       });
     }
-    ui.chartInfo.textContent=mode===18?"緑の帯は基準入力から±12 ms。左が早振り、右が振り遅れです。"
+    ui.chartInfo.textContent=mode===18?"緑の帯は基準入力から±"+justMs+" ms。左が早振り、右が振り遅れです。"
       :chartDots.length+" 点。点をクリックすると条件と結果が表示されます。";
   }
   function chartPick(event) {

@@ -8732,14 +8732,25 @@ function swingProgressAtTime(ms, duration = swingState.duration, profile = curre
   return 2 * t / (b + Math.sqrt(b * b + 4 * advance * t / swingRampEnd ** 2));
 }
 
+// 操作者ごとに打球評価と表示をそろえる。接触位置・打球方向には補正前の時差を使う。
+const battingTiming = Object.freeze({
+  cpu:    { justMs: 12, slightMs: 25, normalMs: 40, largeMs: 60, falloffMs: 52 },
+  player: { justMs: 18, slightMs: 33, normalMs: 50, largeMs: 75, falloffMs: 60 }
+});
+
+function swingTimingScore(error, rules, bonusMs = 0) {
+  const deviation = Math.max(0, Math.abs(error) - (rules.justMs + bonusMs));
+  return 1 / (1 + (deviation / rules.falloffMs) ** 2);
+}
+
 function getSwingTiming() {
   const crossing = getPitchCrossingTime();
   const idealLead = swingTimeAtProgress(.56);
   // 描画周期で異なる浮動小数の端数が打球方向に残らないよう、μsに揃える。
   const error = Math.round((swingState.startTime + idealLead - crossing) * 1000) / 1000;
-  const deviation = Math.max(0, Math.abs(error) - 12);
-  const score = 1 / (1 + (deviation / 52) ** 2);
-  return { crossing, idealLead, error, score };
+  const control = isPlayerBatting() ? "player" : "cpu";
+  const score = swingTimingScore(error, battingTiming[control]);
+  return { crossing, idealLead, error, score, control };
 }
 
 // 広い判定枠の外縁より、打ち頃に近い実サンプルを優先。先読みは見送るか
@@ -8910,11 +8921,11 @@ function getSwingExecutionGrade(contact, bunt = false) {
   return { score, rank };
 }
 
-function feedbackTiming(error) {
+function feedbackTiming(error, rules = battingTiming.cpu) {
   if (!Number.isFinite(error)) return "―";
   const ms = Math.round(Math.abs(error)), side = error < 0 ? "早い" : "遅い";
-  if (ms <= 12) return ms ? `ジャスト（${ms}ms${side}）` : "ジャスト";
-  const label = ms <= 25 ? "少し" + side : ms <= 40 ? side : ms <= 60 ? "かなり" + side :
+  if (ms <= rules.justMs) return ms ? `ジャスト（${ms}ms${side}）` : "ジャスト";
+  const label = ms <= rules.slightMs ? "少し" + side : ms <= rules.normalMs ? side : ms <= rules.largeMs ? "かなり" + side :
     error < 0 ? "早すぎる" : "振り遅れ";
   return `${label}（${ms}ms）`;
 }
@@ -8941,7 +8952,7 @@ function battingFeedbackCard(contact, result) {
     ? { t:impact.t, start:impact.start, end:impact.end } : null;
   const core = [impact?.label, Number.isFinite(contact.sweetSpotScore)
     ? Math.round(clamp(contact.sweetSpotScore, 0, 1) * 100) + "%" : "―"].filter(Boolean).join(" ");
-  const timing = feedbackTiming(contact.timeDiff);
+  const timing = feedbackTiming(contact.timeDiff, battingTiming[contact.swingTiming?.control]);
   const course = feedbackCourse(contact, activeBatterSide);
   const buntScore = bunt ? Math.round(getBuntFeedbackScore(contact) * 100) : null;
   const aim = (contact.buntAimMagnitude ?? result.battedProfile?.buntAimControl ?? 0) > 0 ? "あり" : "なし";
@@ -9430,7 +9441,7 @@ function plateMarginAtContact(hit) {
 
 // 4-D.3: only the time gate of yellow-zone relief changes. Tq = Tb (α = 0).
 const courseTimingTuning = Object.freeze({
-  baseMs: 12, maxMs: 25, beta: .40, outsideBalls: .20, fadeMs: 30, stopMs: 50,
+  maxBonusMs: 13, beta: .40, outsideBalls: .20, fadeMs: 30, stopMs: 50,
   // Plate coordinates at 0/25/50/75% of the half-width and the strike edge.
   distances: [0, 11.939311728, 23.878623456, 35.817935184, 52.339313388],
   weights: [0, 3, 8, 13, 18]
@@ -9441,8 +9452,8 @@ function reliefSmooth(a, b, x) {
   return u * u * (3 - 2 * u);
 }
 
-function getCourseTimingAdjustment(x, e, tb, edge) {
-  const {baseMs, maxMs, beta, outsideBalls, fadeMs, stopMs, distances, weights} = courseTimingTuning;
+function getCourseTimingAdjustment(x, e, tb, edge, rules = battingTiming.cpu) {
+  const {maxBonusMs, beta, outsideBalls, fadeMs, stopMs, distances, weights} = courseTimingTuning;
   const dx = (x - field.plateX) * (activeBatterSide === "R" ? 1 : -1);
   const d = Math.abs(dx), ms = Math.abs(e);
   let f = 0;
@@ -9452,8 +9463,8 @@ function getCourseTimingAdjustment(x, e, tb, edge) {
     const u = reliefSmooth(distances[j - 1], distances[j], d);
     f = (weights[j - 1] + (weights[j] - weights[j - 1]) * u) / weights[weights.length - 1];
   }
-  const w = baseMs + f * (maxMs - baseMs);
-  const tc = 1 / (1 + (Math.max(0, ms - w) / 52) ** 2);
+  const w = rules.justMs + f * maxBonusMs;
+  const tc = swingTimingScore(e, rules, f * maxBonusMs);
   const outside = 1 - reliefSmooth(0, outsideBalls, edge);
   const late = 1 - reliefSmooth(fadeMs, stopMs, ms);
   const gb = reliefSmooth(.915, .995, tb);
@@ -9569,7 +9580,7 @@ function buildContactProfile(bestHit, mode = window.battingAnalyzer?.mode() ?? "
   if (swingTiming && isContact && mode !== "zoneTiming") {
     swingTiming.edge = plateMarginAtContact(bestHit);
     if (mode === "stage4" && getCurrentSwingType() === "strong") {
-      swingTiming.course = getCourseTimingAdjustment(bestHit.x, timeDiff, timingScore, swingTiming.edge);
+      swingTiming.course = getCourseTimingAdjustment(bestHit.x, timeDiff, timingScore, swingTiming.edge, battingTiming[swingTiming.control]);
     }
     swingTiming.relief = contactZoneRelief(timingScore, sweetSpotScore, zoneScore, swingTiming.edge, contactRescueUse, swingTiming.course?.gz);
   }

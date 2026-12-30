@@ -47,7 +47,10 @@ function verify(seeds) {
       assert(hits.every(m=>m?.swingTiming));
       const [early,good,late]=hits;
       assert(early.timeDiff < -35 && late.timeDiff > 35 && Math.abs(good.timeDiff)<12);
-      assert(good.timingScore===1&&good.timingScore>Math.max(early.timingScore,late.timingScore)+.25);
+      assert.equal(good.timingScore,1);
+      for(const m of [early,late]){
+        assert.equal(m.timingScore,1/(1+(Math.max(0,Math.abs(m.timeDiff)-18)/60)**2));
+      }
     }
   }
   const out=[];
@@ -98,6 +101,38 @@ function verify(seeds) {
   }
   return out;
 }
+
+function verifyTimingByControl() {
+  playerTeam = "away";
+  ball.plateCrossingTime = 1000;
+  const lead = swingTimeAtProgress(.56);
+  for (const [mode,team,players,human] of [
+    ["single","away",1,true], ["single","home",1,false], ["watch","away",1,false],
+    ["versus","home",2,true], ["practice","away",1,true], ["pitchPractice","away",1,false],
+    ["homerDerby","away",1,true], ["homerDerby","home",1,false], ["homerDerby","home",2,true]
+  ]) {
+    gameMode = mode;
+    battingTeam = team;
+    homeRunDerbyState.playerCount = players;
+    const [just,slight,normal,large,scale] = human ? [18,33,50,75,60] : [12,25,40,60,52];
+    for (const sign of [-1,1]) {
+      const side = sign < 0 ? "早い" : "遅い";
+      for (const ms of [0,just,just+1,slight,slight+1,normal,normal+1,large,large+1,40,60]) {
+        const error = ms ? sign * ms : 0;
+        swingState.startTime = 1000 - lead + error;
+        const timing = getSwingTiming();
+        assert.equal(timing.error, error);
+        assert.equal(timing.idealLead, lead);
+        assert.equal(timing.score, 1 / (1 + (Math.max(0, ms - just) / scale) ** 2));
+        const card = battingFeedbackCard({timeDiff:error,swingTiming:timing}, {});
+        const label = ms <= just ? "ジャスト" : ms <= slight ? "少し"+side : ms <= normal ? side :
+          ms <= large ? "かなり"+side : sign < 0 ? "早すぎる" : "振り遅れ";
+        assert.equal(card.timing.split("（")[0], label);
+      }
+    }
+  }
+}
+simulateWith("",42,verifyTimingByControl);
 
 const count=Number(process.argv[2]||1);
 const data=simulateWith(analyzer,42,verify,count);

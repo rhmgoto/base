@@ -52,7 +52,7 @@ function test() {
         const r=fire(true,offset,59137+j*1673,side,x);
         n++;
         if(r.rank==='PERFECT!'||r.rank==='GREAT!')good++;
-        if(Math.round(r.error)>60)late++;
+        if(Math.round(r.error)>battingTiming.player.largeMs)late++;
         if(['single','double','triple','homer'].includes(r.outcome))hits++;
         if(r.speed&&!r.foul){fair++;if(r.speed>=140)hard++}
       }

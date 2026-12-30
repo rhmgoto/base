@@ -12,6 +12,8 @@ function human(stage,job){
   const replay=stage==="A"?"":`
     for(const [key,speed,display] of [["normal",.85,.87],["slow",.60,.73],["special",1.10,1.10]])
       Object.assign(pitchTypes[key],{speedFactor:1.15*speed,baseKmhFactor:display});
+    // G.1当時は手動打撃も現在のCPUと同じ判定幅だった。
+    Object.assign(battingTiming.player,battingTiming.cpu);
     liveBallTuning.directReboundDistanceScale=1;
     // G.1のCPU差分比較は二遊間の位置と担当判断も当時のものに統一する。
     readInfieldPlay=()=>null;
