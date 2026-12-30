@@ -134,6 +134,10 @@ cpuAI = (() => {
         }
       };
       for(const fraction of durations)tryBend(bend.start,(bend.end-bend.start)*fraction);
+      // 中央に寄り過ぎる予測なら、変化を短くかける操作も比較する。
+      if(d.cornerHold && direction && !plan.tempt && direction*(predicted.x-desired)<0){
+        for(const fraction of [.22,.34])tryBend(bend.start,(bend.end-bend.start)*fraction);
+      }
       if(Math.abs(predicted.x-desired)>9){
         tryBend(.66,.042);
         tryBend(.77,.026);

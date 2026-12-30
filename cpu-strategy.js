@@ -13,7 +13,9 @@ const BaseballStrategy = (() => {
     ["最強",115,19,2.5,14,2.5,.97,.98,1,.033,.04,1,.98]
   ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate],i)=>
     Object.freeze({name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate,
-      index:i,startMs:[105,42,18,0,0][i],center:[.66,.52,.43,.31,.21][i],
+      index:i,startMs:[105,42,18,0,0][i],center:[.78,.52,.43,.31,.21][i],
+      // 内外角から中央へ曲げる量を抑える割合。実際の制球誤差には適用しない。
+      cornerHold:[0,0,0,.42,.68][i],
       // 四球回避・制球・疲労による減少を見込み、試合全体でLv3から順に約10%、20%、30%を狙う。
       holdRate:[.04,.11,.13,.24,.35][i],
       selection:[[.32,.41,.27,0],[.28,.48,.212,.028],[.216,.58,.17,.034],[.10,.694,.141,.065],[.061,.741,.13,.068]][i],
@@ -267,9 +269,9 @@ const BaseballStrategy = (() => {
     const outside=clip(.52+adjust*((h.awayMiss-h.insideMiss)*.25+(h.away-h.inside)*.26+(h.insideSolid-h.awaySolid)*.31)
       +counter+mix*((sameHand?.052:-.038)+advantage*.12)+(danger?.08:0)-(doublePlay?.16:0),.18,.84);
     const commandCenter=type==="normal" ? Math.min(.4,need*.11) : 0;
-    // カウント、相手、疲労を反映した最終的な中央狙いの確率を、ふつう以上で3割減。
+    // ふつうまで中央狙いを増やす。つよい以上では従来の3割減を維持。
     const middle=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
-    const center=middle*(d.index===0?1:.70);
+    const center=middle*(d.index<2?1:.70);
     const outsideBalls=tempt?straightBait(s,d,h,duel,type,rng):0;
     // 内角の見せ球は半個分の速球だけ。制球難・疲労時や押し出しの危険がある時は避ける。
     const showInside=outsideBalls===.5&&type==="fast"&&!duel.avoid&&!loaded&&s.balls<2
@@ -319,7 +321,12 @@ const BaseballStrategy = (() => {
     }
     // Relative to the legal corner command. The engine tests reachable bends
     // against this desired endpoint before sampling any actual command error.
-    const edge=outsideBalls?null:tempt?1.55:side?clip(1.44-confidence*.96+(danger?.045:0),.51,1):.17;
+    let edge=outsideBalls?null:tempt?1.55:side?clip(1.44-confidence*.96+(danger?.045:0),.51,1):.17;
+    // 1は端ぎりぎり。ストライクを取りたい場面ではゾーン内へ戻す余地を残す。
+    if(d.cornerHold && side && !tempt && bend.length){
+      const hold=d.cornerHold*(duel.secure?.45:s.balls>=2?.7:1);
+      edge+=(1-edge)*hold;
+    }
     if(duel.secure){
       speed.length=0;
       if(!side)bend.length=0;

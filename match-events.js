@@ -262,6 +262,14 @@ matchEvents = (() => {
     }
     if(d.livePath ? d.wallContactTime!=null : h.wallHit&&t>=h.ballTime)
       cue("fence",h.wallHit&&h.exitSpeedKmh>=150?{vol:1.18,rate:.87}:{});
+    if(d.clearedFence && d.standLanding && t>=d.standLanding.time){
+      const kind=d.standLanding.kind;
+      if(kind==="board" || kind==="rail")cue("fence",{vol:.64,rate:1.15});
+      if(kind==="aisle")cue("bound",{vol:.7});
+      cue("clap",{vol:.68});
+      flight=0;
+      return;
+    }
     if(d.impact&&t-d.impact.t>.14&&!d.visualCatchShown&&!d.throw?.active)cue("roll");
     if(d.visualCatchShown||d.unifiedCircleCatchComplete){
       if(d.outcome?.fieldingError)cue("error");else catchBall();

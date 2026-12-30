@@ -296,7 +296,7 @@ const edgeStrikeContactTuning = {
 // 真ん中に投げるときのばらつき (pitchTypes の targetSpread) には影響しない。
 const pitchControlTuning = {
   typeSpreadMultiplier: { slow: 1.8, normal: 0.76, fast: 1.3, special: 1 },
-  stick: { dead: .15, corner: .60, outside: .75, oneBall: .90 },
+  stick: { dead: .15, corner: .50, outside: .80, oneBall: .90, maxOutsideBalls: 1.5 },
   edgeOverlap: 3.5
 };
 
@@ -5836,13 +5836,13 @@ function getGamepadPitchCourse(pad) {
   if (dpad !== null) return { direction: dpad };
   const x = pad.axes?.[0] ?? 0;
   const amount = Math.min(1, Math.abs(x));
-  const {dead, corner, outside, oneBall} = pitchControlTuning.stick;
+  const {dead, corner, outside, oneBall, maxOutsideBalls} = pitchControlTuning.stick;
   if (!Number.isFinite(amount) || amount <= dead) return getHeldCourseAim();
   const edgeFraction = Math.min(1, (amount - dead) / (corner - dead));
   if (amount > outside && amount < oneBall) {
     return { direction: Math.sign(x), edgeFraction, outsideBalls: 1, cornerBlend: (amount - outside) / (oneBall - outside) };
   }
-  const outsideBalls = amount <= outside ? 0 : 1 + (amount - oneBall) / (1 - oneBall);
+  const outsideBalls = amount <= outside ? 0 : lerp(1, maxOutsideBalls, (amount - oneBall) / (1 - oneBall));
   return { direction: Math.sign(x), edgeFraction, outsideBalls };
 }
 
@@ -12713,6 +12713,9 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   };
   defenseState.flightRead = flightRead;
   defenseState.livePath = livePath;
+  if (battedBall.fenceOver && livePath?.fence && getCurrentStadium().id === "fireworks") {
+    defenseState.standLanding = getFireworksLanding(battedBall, livePath);
+  }
   if (defenseState.livePath) defenseState.throw = null;
   if (read) cpuAI.startRunners();
   if (battedBall.isGrounder && !battedBall.isBunt && !battedBall.wallHit && !battedBall.fenceOver) {
@@ -18672,7 +18675,12 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
 
 function getHomeRunPlayFinishTime(battedBall, fireworks) {
   if (gameShow && !isAnyPracticeMode() && !fireworks?.boatCatch && !fireworks?.rockets?.length
-      && !fireworks?.mStadiumRocket && !fireworks?.trains?.length) return (battedBall?.ballTime ?? .7) + .09;
+      && !fireworks?.mStadiumRocket && !fireworks?.trains?.length) {
+    const finish=(battedBall?.ballTime ?? .7) + .09;
+    const landing=defenseState.battedBall===battedBall && defenseState.standLanding;
+    if(!landing?.fan || !defenseState.clearedFence || stadiumSound?.prefs?.shortHR) return finish;
+    return Math.max(finish,landing.time+(matchView?.prefs.motion ? .62 : 1.18));
+  }
   const ballTime = Math.max(0.15, battedBall?.ballTime ?? 0.7);
   if (!fireworks) return ballTime + 1.2;
   const startDelay = Math.max(ballTime, fireworks.startDelay ?? 0);
@@ -23191,6 +23199,95 @@ function getFireworksStandLift(x, depth, extra, centerLift) {
   return lerp(stands, sky, clamp((depth - 2450) / 350, 0, 1));
 }
 
+// 観客席の断面。単位は守備画面の座標。奥行きと段の高さを足すと
+// 黄色い笠木からの画面上の距離になる。中央の掲示板とポールは原画のまま残す。
+const fireworksSeats = {
+  apron: 12, lowerRun: 13, lowerRise: 6, lowerRows: 8,
+  aisle: 90, upperRun: 16, upperRise: 8, upperRows: 9,
+  boardHalf: 346, boardHeight: 322
+};
+
+function fireworksAisleWidth(dx) {
+  const x = Math.abs(dx);
+  return fireworksSeats.aisle * reliefSmooth(320, 352, x);
+}
+
+function fireworksRimY(x, points) {
+  // ポール寄りの打球は柵越え後に輪郭の終点を越える。端の接線を延ばす。
+  let i = 1;
+  while (i < points.length - 1 && points[i].x < x) i++;
+  const a = points[i - 1], b = points[i];
+  return lerp(a.y, b.y, (x - a.x) / (b.x - a.x)) - a.fenceHeight;
+}
+
+function fireworksSeatSurface(dx, depth) {
+  const s = fireworksSeats;
+  const lowerEnd = s.apron + s.lowerRun * s.lowerRows;
+  const upperStart = lowerEnd + fireworksAisleWidth(dx);
+  const rise = s.lowerRows * s.lowerRise;
+  if (depth < s.apron) return {rise:0, kind:"rail"};
+  if (depth < lowerEnd) return {rise: s.lowerRise * (1 + Math.floor((depth-s.apron)/s.lowerRun)), kind:"lower"};
+  if (depth < upperStart) return {rise, kind:"aisle"};
+  if (depth < upperStart + s.upperRun * s.upperRows)
+    return {rise:rise + s.upperRise * (1 + Math.floor((depth-upperStart)/s.upperRun)), kind:"upper"};
+  return {rise:0, kind:"outside"};
+}
+
+// 見た目の交点だけを求める。飛距離・本塁打判定・送球や走者の時計には書き戻さない。
+function getFireworksLanding(hit, path) {
+  const points = getActiveFencePolyline(), home = getFenceCenter(), s = fireworksSeats;
+  const rim = path.fence.fenceHeight;
+  function sample(t) {
+    const p = liveBallPoint(hit, path, t);
+    const y = fireworksRimY(p.x, points);
+    const dx = p.x - home.x;
+    const depth = Math.max(0, (y + rim - p.y) * .68);
+    const height = liveBallHeight(hit, path, t) - rim;
+    const surface = fireworksSeatSurface(dx, depth);
+    const projected = y-depth-height;
+    if (Math.abs(dx) <= s.boardHalf && depth >= 10 && depth <= 32 && y-projected <= s.boardHeight)
+      return {x:p.x, y:projected, gap:0, depth, height, kind:"board"};
+    // 最上段を越えた後は地面が隠れるため、樹冠までの軌道を見せる。
+    const outside = surface.kind === "outside";
+    const back = s.apron+s.lowerRows*s.lowerRun+fireworksAisleWidth(dx)+s.upperRows*s.upperRun;
+    const ground = outside ? y-back-s.lowerRows*s.lowerRise-s.upperRows*s.upperRise
+      -Math.min(65,(depth-back)*.32) : y-depth-surface.rise;
+    const screenY = projected + (outside ? depth-back : 0);
+    return {x:p.x, y:screenY, gap:outside ? ground-screenY : height-surface.rise, depth, height, ground, kind:surface.kind};
+  }
+  let lo = path.wallTime, hi = hit.ballTime;
+  // 段差・掲示板・最後列の切れ目で高さが不連続なので、最初の交差だけを絞る。
+  const count = Math.max(1, Math.ceil((Math.hypot(hit.target.x-hit.origin.x,hit.target.y-hit.origin.y)-path.fence.travelDistance)/4));
+  for (let i=1; i<=count; i++) {
+    const t = lerp(path.wallTime, hit.ballTime, i/count);
+    if (sample(t).gap <= 0) { hi=t; break; }
+    lo=t;
+  }
+  for (let i=0; i<16; i++) {
+    const t = (lo+hi)/2;
+    if (sample(t).gap <= 0) hi=t; else lo=t;
+  }
+  const contact = sample(hi);
+  const fan=fireworksOutfield?.terraces?.findFan(contact,home);
+  if(fan) fan.radius=fireworksBallRadius(hit,contact.depth)/fan.size;
+  const start = path.wallTime;
+  const time = start + Math.min(hit.ballTime-start, Math.max(fan ? .23 : .16, hi-start));
+  const atWall = sample(start);
+  atWall.y = path.fence.point.y-getDefenseBallVisualHeightOffset(atWall.height+rim,hit);
+  const from=flightFraction(start/hit.ballTime), to=flightFraction(hi/hit.ballTime);
+  return {...contact, fan, start, time, pointAt(t) {
+    if (t<=start) return atWall;
+    if (t>=time) return contact;
+    // 柵と着弾点を結ぶ直線に元の弾道の曲がりを足す。上空の高さ強調を
+    // 段ごとに切り替えると、落下中の球が途中で上昇してしまう。
+    const elapsed=lerp(start,hi,(t-start)/(time-start));
+    const p=sample(elapsed);
+    const u=clamp((flightFraction(elapsed/hit.ballTime)-from)/Math.max(1e-9,to-from),0,1);
+    p.y=lerp(atWall.y,contact.y,u)-(p.height-lerp(atWall.height,contact.height,u));
+    return p;
+  }};
+}
+
 // フェンスは高さを保って移動し、内野の土より奥の芝だけを伸ばす。
 // 原画の該当範囲を一度だけ作成し、試合中は通常の画像として描く。
 function buildFireworksOutfield(image) {
@@ -23222,7 +23319,7 @@ function buildFireworksOutfield(image) {
     function drawTo(end, shift) {
       const nextY = Math.round(end - shift);
       const nextSource = nextY + shift;
-      brush.drawImage(image, src, sourceY, 1, nextSource - sourceY, col, destY, 1, nextY - destY);
+      if(nextY>destY)brush.drawImage(image,src,sourceY,1,nextSource-sourceY,col,destY,1,nextY-destY);
       destY = nextY;
       sourceY = nextSource;
     }
@@ -23239,12 +23336,30 @@ function buildFireworksOutfield(image) {
     if(destY<join)drawTo(join,0);
     if(destY<layer.height)drawTo(layer.height,0);
   }
+  const scale=fireworksDefenseBackgroundLayout.outfieldScale;
+  const rim=x=>{
+    const a=columns[1].x*scale,b=columns.at(-2).x*scale;
+    const wallX=clamp(x,a,b);
+    const p=getFireworksArtworkDepth(wallX/scale,columns);
+    return -(p.depth+p.extra)*scale-stadiumPresets.fireworks.fenceHeight+Math.abs(x-wallX)*.59;
+  };
+  brush.save();
+  brush.translate(homeX-left,homeY);
+  brush.scale(1/(unit*scale),1/(unit*scale));
+  const terraces=typeof FireworksStands!=="undefined" ? FireworksStands.build(brush,rim,fireworksSeats) : null;
+  brush.restore();
   const flagPosts = fireworksArtwork.flagPosts.map(([x, y]) => {
     const wall=getFireworksArtworkDepth(x,columns,"source");
-    return [wall.x,y-getFireworksStandLift(wall.x,-y,wall.extra,centerLift)];
+    if(!terraces)return [wall.x,y-getFireworksStandLift(wall.x,-y,wall.extra,centerLift)];
+    const postY=terraces.flagY(wall.x*scale)/scale;
+    const px=homeX-left+wall.x/unit,py=homeY+postY/unit;
+    brush.fillStyle="#203d45";brush.fillRect(px-1.8,py-3,4,54);
+    brush.fillStyle="#e5dcc0";brush.fillRect(px-1,py-3,1.5,53);
+    brush.fillStyle="#ffe58c";brush.beginPath();brush.arc(px,py-3,2.5,0,Math.PI*2);brush.fill();
+    return [wall.x,postY];
   });
   const infield = buildFireworksInfield(image, bottom);
-  return { layer, left, centerLift, flagPosts, infield };
+  return { layer, left, centerLift, flagPosts, infield, columns, terraces };
 }
 
 // 拡大した背景のうち内野を原寸で描き戻す。土と塁は固定し、外側の芝でつなぐ。
@@ -23468,9 +23583,17 @@ function drawFireworksDefenseBackground(camera) {
     image.naturalWidth * art.unitsPerPixel, image.naturalHeight * art.unitsPerPixel);
   fireworksOutfield ??= buildFireworksOutfield(image);
   if (fireworksOutfield && top < fieldTop + fireworksOutfield.layer.height * art.unitsPerPixel) {
-    const { layer, left: offset } = fireworksOutfield;
-    ctx.drawImage(layer, fieldLeft + offset * art.unitsPerPixel, fieldTop,
-      layer.width * art.unitsPerPixel, layer.height * art.unitsPerPixel);
+    const { layer, left: offset, columns } = fireworksOutfield;
+    const unit=art.unitsPerPixel, dx=fieldLeft+offset*unit;
+    // 一番奥の客席より上だけ視差をつける。下端は固定し、街・雲ほどゆっくり移動。
+    const peak=getFireworksArtworkDepth(clamp(0,left,right),columns);
+    const horizon=-peak.depth-peak.extra-545;
+    const drift=matchView?.prefs.motion ? 0 : clamp((top-horizon+310)*.10,-58,31);
+    if(top<horizon && drift){
+      const cut=Math.round((horizon-fieldTop)/unit);
+      ctx.drawImage(layer,0,0,layer.width,cut,dx,fieldTop+drift,layer.width*unit,cut*unit-drift);
+      ctx.drawImage(layer,0,cut,layer.width,layer.height-cut,dx,fieldTop+cut*unit,layer.width*unit,(layer.height-cut)*unit);
+    } else ctx.drawImage(layer,dx,fieldTop,layer.width*unit,layer.height*unit);
   }
   if (fireworksOutfield?.infield) {
     const { patch, top: start, half } = fireworksOutfield.infield;
@@ -23611,8 +23734,12 @@ function drawDefenseView() {
     ctx.save();
     clipBeyondOutfieldFence();
   }
-  if (!isInfieldOverviewActive() && !fieldScene?.attached()) drawBallTrail();
-  drawBall();
+  if (defenseState.clearedFence && defenseState.standLanding) {
+    drawFireworksLanding(defenseState.standLanding,(gameNow()-defenseState.startTime)/1000);
+  } else {
+    if (!isInfieldOverviewActive() && !fieldScene?.attached()) drawBallTrail();
+    drawBall();
+  }
   if (defenseState.clearedFence) ctx.restore();
   drawDefenseCatchEffect();
   drawDefenseLandingMissEffect();
@@ -23621,6 +23748,78 @@ function drawDefenseView() {
   fieldScene?.diagnostic?.();
 }
 
+function fireworksBallRadius(hit,depth) {
+  return (hit.isLiner?ball.radius:ball.radius+1)*(1-.28*clamp(depth/300,0,1));
+}
+
+// フェンス通過後は芝の影・残像を描かず、同じ時計で客席面への影と着弾を描く。
+function drawFireworksLanding(landing,t) {
+  const age=t-landing.time, p=landing.pointAt(t);
+  if(age>.88 && !landing.fan) return;
+  const reduced=matchView?.prefs.motion;
+  const hard=landing.kind==="aisle" || landing.kind==="board";
+  const outside=landing.kind==="outside";
+  const radius=fireworksBallRadius(defenseState.battedBall,p.depth);
+  ctx.save();
+  ctx.lineCap="round";
+  if(age<0){
+    if(p.ground!=null && p.kind!=="outside"){
+      ctx.fillStyle="rgba(8,24,36,"+(.52*(1-reliefSmooth(0,105,p.gap)))+")";
+      ctx.beginPath();ctx.ellipse(p.x,p.ground,radius*1.2,4,0,0,Math.PI*2);ctx.fill();
+    }
+    if(!reduced){
+      for(let i=6;i>0;i--){
+        const a=t-i*.012;
+        if(a<landing.start) continue;
+        const prev=landing.pointAt(a), next=landing.pointAt(a+.012);
+        ctx.lineWidth=radius*(1.45-i*.18);
+        ctx.strokeStyle="rgba(255,232,142,"+(.64-i*.09)+")";
+        drawLine(prev.x,prev.y,next.x,next.y);
+      }
+    }
+  }
+  if(landing.fan) FireworksStands.animate(ctx,landing,age,reduced);
+  if(age<0 || (!landing.fan && (age<.07 || (hard && age<.36)))){
+    const u=Math.max(0,age)/.36;
+    const x=p.x+(hard ? Math.sign(defenseState.battedBall.direction.x)*u*34 : 0);
+    const y=p.y-(hard ? 4*u*(1-u)*29 : 0)+(landing.kind==="board"?u*u*88:0);
+    ctx.globalAlpha=hard ? 1-reliefSmooth(.65,1,u) : 1-reliefSmooth(0,.07,age);
+    ctx.strokeStyle="#ffed97";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x,y,radius+4,0,2*Math.PI);ctx.stroke();
+    drawBaseballIcon(x,y,radius);
+  }
+  if(age>=0 && !reduced){
+    const f=clamp(age/.36,0,1);
+    ctx.globalAlpha=1-f;
+    for(let i=0;!landing.fan && i<12;i++){
+      const a=i*Math.PI/6, dist=(i%2?37:54)*Math.sqrt(f);
+      const dx=Math.cos(a)*dist, dy=Math.sin(a)*dist;
+      ctx.strokeStyle=i%2?"#fffde4":"#ffcf40"; ctx.lineWidth=3.5;
+      drawLine(p.x+dx*.58,p.y+dy*.58,p.x+dx,p.y+dy);
+    }
+    // 着弾した区画の後ろで一発だけ開き、既存の本塁打演出につなぐ。
+    if (age>.08 && !outside && !isAnyPracticeMode() && gameShow) {
+      const a=age-.08;
+      const sky=fireworksRimY(p.x,getActiveFencePolyline())-413-fireworksAisleWidth(p.x-getFenceCenter().x);
+      ctx.globalAlpha=1-reliefSmooth(.35,.76,a);
+      if(a<.18){
+        ctx.strokeStyle="#fff5bd";ctx.lineWidth=3;
+        drawLine(p.x,sky-480*a,p.x,sky-480*a+19);
+      } else {
+        const u=(a-.18)/.62;
+        for(let i=0;i<32;i++){
+          const angle=i*Math.PI/16, r=(i%2?73:104)*u*(2-u);
+          const x=Math.cos(angle)*r, y=Math.sin(angle)*r;
+          ctx.strokeStyle=i%2?"#ffbe40":"#fff7d7";
+          ctx.lineWidth=3;
+          const cy=sky-86+u*u*45;
+          drawLine(p.x+x*.78,cy+y*.78,p.x+x,cy+y);
+        }
+      }
+    }
+  }
+  ctx.restore();
+}
 function clipBeyondOutfieldFence() {
   const home = getFenceCenter();
   const span = defenseField.fenceDistance * 3;
@@ -25024,6 +25223,22 @@ function getHomeRunCameraOffset() {
   const fireworks = defenseState.homeRunFireworks;
   const center = getFenceCenter();
   const elapsedSeconds = defenseState.active ? (gameNow() - defenseState.startTime) / 1000 : 0;
+  const landing=defenseState.standLanding;
+  if(landing){
+    const fixed=getInfieldOverviewCamera();
+    const follow=reliefSmooth(0,.55,elapsedSeconds);
+    const settle=reliefSmooth(landing.time-1.05,landing.time-.32,elapsedSeconds);
+    const lift=getDefenseBallVisualHeightOffset(getDefenseBallHeightAtPoint(0,elapsedSeconds),battedBall);
+    const reaction=landing.fan && defenseState.clearedFence && !matchView?.prefs.motion && !matchView?.prefs.camera
+      ? reliefSmooth(landing.start,landing.time+.35,elapsedSeconds)*(.31/landing.fan.size) : 0;
+    const scale=(lerp(fixed.scale,fieldTuning.wallZoom,follow)+.15*settle+reaction)*(matchView?.prefs.camera===2?.90:1);
+    const x=lerp(fixed.x,canvas.width*.5-lerp(ball.x,landing.x,settle)*scale,follow);
+    const y=lerp(fixed.y,canvas.height*.54-lerp(ball.y-lift*.76,landing.y,settle)*scale,follow);
+    // 球を画面外に出さず、着弾直前は客席を固定して落下を見せる。
+    const p=elapsedSeconds>=landing.start ? landing.pointAt(elapsedSeconds) : {x:ball.x,y:ball.y-lift};
+    return {x:clamp(x,90-p.x*scale,canvas.width-90-p.x*scale),
+      y:clamp(y,140-p.y*scale,canvas.height-65-p.y*scale),scale};
+  }
   const travelProgress = clamp(elapsedSeconds / Math.max(0.1, battedBall.ballTime ?? 1), 0, 1);
   const standFocus = getHomeRunStandFocusPoint();
   const ballFocus = {

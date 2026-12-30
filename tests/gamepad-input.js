@@ -195,15 +195,16 @@ function pitchAimChecks() {
       const corner = edge + side * (radius - 3.5);
       near(aim(button, side * .15), field.plateX);
       assert.equal(pendingPitch.typeKey, type);
-      near(aim(button, side * .375), (field.plateX + corner) / 2);
-      for (const fraction of [.6, .7, .75]) near(aim(button, side * fraction), corner);
+      near(aim(button, side * .325), (field.plateX + corner) / 2);
+      for (const fraction of [.5, .55, .6, .7, .75, .8]) near(aim(button, side * fraction), corner);
       // The stick still interpolates from the grazing corner, including the
       // original 3.5px overlap. A true half-ball gap is just past halfway.
-      near(aim(button, side * .825), (corner + edge + side * 3 * radius) / 2);
-      const half = .75 + .15 * (radius + 3.5) / (2 * radius + 3.5);
+      near(aim(button, side * .85), (corner + edge + side * 3 * radius) / 2);
+      const half = .8 + .1 * (radius + 3.5) / (2 * radius + 3.5);
       near(aim(button, side * half), edge + side * 2 * radius);
       near(aim(button, side * .9), edge + side * 3 * radius);
-      near(aim(button, side), edge + side * 5 * radius);
+      near(aim(button, side * .95), edge + side * 3.5 * radius);
+      near(aim(button, side), edge + side * 4 * radius);
       near(aim(button, -side, side < 0 ? 14 : 15), corner);
       near(aim(button, -side, null, side < 0 ? .714 : -.429), corner);
     }

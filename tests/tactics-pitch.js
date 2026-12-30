@@ -134,6 +134,35 @@ function choices() {
   return tested;
 }
 
+// Same opening matchup at all five levels. Compare decisions before scatter
+// so a lucky miss cannot stand in for aiming a breaking pitch at the edge.
+function pitchLocations(){
+  firstBatSelect.value="away";
+  const samples=1500, rows=[];
+  for(let level=1;level<=5;level++){
+    cpuAI.configure({home:level});
+    startGame("watch");
+    const pitcherBefore={...activePitcher};
+    let seed=7854,center=0,bends=0,distance=0;
+    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let i=0;i<samples;i++){
+      const cmd=cpuAI.choose(),p=cmd.decision;
+      if(!p.side)center++;
+      if(!p.side || p.tempt || !cmd.bendSegments.length)continue;
+      assert.equal(cmd.lockTarget,false);
+      assert.equal(cmd.targetX,getPitchCourseTargetX({direction:p.direction},getPitchRadius(p.type)));
+      distance+=p.direction*(p.predicted.x-field.plateX);
+      bends++;
+    }
+    assert.deepEqual(activePitcher,pitcherBefore);
+    rows.push({center:center/samples,bends,mean:distance/bends});
+  }
+  const [easy,normal,mid,hard,top]=rows;
+  assert(easy.center>.75 && normal.center>.44 && normal.center>mid.center+.15);
+  assert(hard.bends>mid.bends && top.bends>mid.bends);
+  assert(hard.mean>mid.mean+2 && top.mean>hard.mean+1);
+}
+
 // Compare identical 0-2 counts with completed pitches only. Never feed the
 // strategy a batter cursor, future pitch, or the intended miss distance.
 function straightBaits(){
@@ -351,6 +380,7 @@ function parity(){
   return compared;
 }
 console.log("Pitch decisions",simulate(80511,choices));
+simulate(7,pitchLocations);
 console.log("Direct pitches per 2000 [level, 0-2, chase, take, wide chase, wide take]",simulate(621,straightBaits));
 simulate(80523,trajectory);
 console.log("Manual/CPU frames",simulate(80524,parity));
