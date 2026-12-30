@@ -4977,7 +4977,7 @@ const pitchControlState = JSON.parse(runInGame(
     const rightEdgeNormalX = getPitchCourseTargetX({ direction: 1, offset: 48 }, getPitchRadius("normal"), "normal");
     const leftEdgeFastX = getPitchCourseTargetX({ direction: -1, offset: -48 }, getPitchRadius("fast"), "fast");
     const rightEdgeSpecialX = getPitchCourseTargetX({ direction: 1, offset: 48 }, getPitchRadius("special"), "special");
-    const slowLegacyX = getPitchCourseTargetX({ direction: 1, offset: 48 }, getPitchRadius("slow"), "slow");
+    const rightEdgeSlowX = getPitchCourseTargetX({ direction: 1, offset: 48 }, getPitchRadius("slow"), "slow");
     const normalEdgeSpread = getPitchCourseBaseSpread({ direction: 1, offset: 48 }, "normal", pitchTypes.normal);
     const fastEdgeSpread = getPitchCourseBaseSpread({ direction: -1, offset: -48 }, "fast", pitchTypes.fast);
     const specialEdgeSpread = getPitchCourseBaseSpread({ direction: 1, offset: 48 }, "special", pitchTypes.special);
@@ -5005,7 +5005,7 @@ const pitchControlState = JSON.parse(runInGame(
       rightEdgeNormalDistance: distanceToHomePlate(rightEdgeNormalX, field.plateY, getPitchRadius("normal")),
       leftEdgeFastDistance: distanceToHomePlate(leftEdgeFastX, field.plateY, getPitchRadius("fast")),
       rightEdgeSpecialDistance: distanceToHomePlate(rightEdgeSpecialX, field.plateY, getPitchRadius("special")),
-      slowLegacyOffset: slowLegacyX - field.plateX,
+      slowEdgeDifference: rightEdgeSlowX - rightEdgeNormalX,
       normalEdgeSpread,
       fastEdgeSpread,
       specialEdgeSpread,
@@ -5027,7 +5027,7 @@ assert(pitchControlState.low.spread > pitchControlState.high.spread * 4, "low-co
 assert(pitchControlState.rightEdgeNormalDistance < 0.6, "commanded normal pitches should target a ball that grazes the plate edge");
 assert(pitchControlState.leftEdgeFastDistance < 0.6, "commanded fastballs should target a ball that grazes the plate edge");
 assert(pitchControlState.rightEdgeSpecialDistance < 0.6, "commanded special pitches should target a ball that grazes the plate edge");
-assert(pitchControlState.slowLegacyOffset === 48, "commanded slow pitches should keep their previous offset target");
+assert(pitchControlState.slowEdgeDifference === 0, "slow and control pitches have the same radius and should graze the same plate edge");
 assert(pitchControlState.normalEdgeSpread === 1 && pitchControlState.fastEdgeSpread === 1 && pitchControlState.specialEdgeSpread === 1, "edge-command pitch types should share the same one-pixel base spread");
 assert(Math.abs(pitchControlState.low.mistakeChance - 0.04) < 0.000001, "control-1 center pitches should leak to the middle four percent of the time");
 assert(Math.abs(pitchControlState.low.wildMissChance - 0.04) < 0.000001, "control-1 center pitches should miss clearly outside four percent of the time");

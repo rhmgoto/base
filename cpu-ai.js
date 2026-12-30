@@ -96,13 +96,14 @@ cpuAI = (() => {
     const s=situation(),team=fieldingTeam(),d=levels[team],scout=read(s,false);
     const plan=AI.pitch(s,d,scout,style(team),Math.random);
     const {type,direction}=plan;
-    const course={direction,offset:direction*48,intent:plan.goal};
+    const course={direction,intent:plan.goal,outsideBalls:plan.outsideBalls};
     const command=applySharedComputerPitchAim({type,course,bendSegments:plan.bend,speedChangeSegments:plan.speed,
       pitcherX:clamp(field.centerX+pitcher.moveStep*plan.step,pitcher.minX,pitcher.maxX),humanControls:true});
     const bend=plan.bend[0];
     const radius=getPitchRadius(type);
-    const corner=getPitchCourseTargetX({direction:1,offset:48},radius,type)-field.plateX;
-    const desired=field.plateX+corner*plan.edge*(direction||bend?.direction||0);
+    const corner=getPitchCourseTargetX({direction:1},radius)-field.plateX;
+    const desired=plan.outsideBalls ? command.targetX
+      : field.plateX+corner*plan.edge*(direction||bend?.direction||0);
     // Vary the time holding a legal key, never the accuracy of the pitcher.
     // Fast and slow deliveries have very different times for a bend to grow.
     let predicted=predictComputerPitch(command);
@@ -147,7 +148,8 @@ cpuAI = (() => {
       plan.bend=command.bendSegments;
     }
     Object.assign(plan.matchup,{pitcherId:s.pitcher,batterId:s.batter});
-    Object.assign(plan,{course:plan.tempt?"外角ボール":plan.side<0?"内角":plan.side>0?"外角":"中央",
+    const location=plan.side<0?"内角":plan.side>0?"外角":"中央";
+    Object.assign(plan,{course:location+(plan.tempt?"ボール":""),
       aim:{x:command.targetX,y:command.targetY},desiredX:desired,predicted,
       pace:pitchPace(type,predicted.speedScale),actual:null,controlError:null,missType:null});
     command.decision=plan;
@@ -169,8 +171,8 @@ cpuAI = (() => {
     const controlError=Number.isFinite(ball.targetX)?ball.targetX-plan.aim.x:null;
     const missType=ball.commandMissType??null;
     Object.assign(plan,{actual,controlError,missType,endpointError:atPlate?actual.x-plan.predicted.x:null});
-    const {purpose,course,type,predicted,pace}=plan;
-    completedPitch={purpose,policy:plan.duel?.policy,course,type,predicted,actual,controlError,missType,pace};
+    const {purpose,course,type,predicted,pace,outsideBalls}=plan;
+    completedPitch={purpose,policy:plan.duel?.policy,course,type,predicted,actual,controlError,missType,pace,outsideBalls};
   }
 
   // This game's only two infielders are SS and 2B. They guard the third and
@@ -358,7 +360,11 @@ cpuAI = (() => {
     const elapsed=(ball.plateCrossingTime??gameNow())-ball.pitchStartTime;
     const distance=(Number.isFinite(ball.plateCrossingTime)?field.plateY:ball.y)-(pitcher.y+96);
     const velocity=elapsed>0&&distance>0?distance/elapsed*150*tickMs/(8.05*pitchTypes.fast.speedFactor*actualPitchSpeedBoost):null;
-    const rec={steal:!!stealState.active,velocity,bend:Math.sign(ball.curvePower),change:Math.abs(ball.speedScale-1)>.05?Math.sign(ball.speedScale-1):0,
+    // 外れ幅は実際の通過位置から測る。通過前の打球や死球から狙いを推測しない。
+    const gapBalls=Number.isFinite(ball.plateCrossingX)
+      ? getPitchGapBalls(ball.plateCrossingX,ball.radius)
+      : null;
+    const rec={gapBalls,steal:!!stealState.active,velocity,bend:Math.sign(ball.curvePower),change:Math.abs(ball.speedScale-1)>.05?Math.sign(ball.speedScale-1):0,
       type:currentPitchType,batter:s.batter,pitcher:s.pitcher,balls:s.balls,strikes:s.strikes,
       side:Math.abs(x)<18?0:Math.sign(x)*s.outside,
       // Do not treat a ball put in play before the plate as a proven chase.

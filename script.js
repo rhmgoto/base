@@ -295,7 +295,9 @@ const edgeStrikeContactTuning = {
 // 以前はコーナー狙いで球種の差がまったく出ず、外角の速球が決まりすぎていた。
 // 真ん中に投げるときのばらつき (pitchTypes の targetSpread) には影響しない。
 const pitchControlTuning = {
-  typeSpreadMultiplier: { slow: 1.8, normal: 0.76, fast: 1.3, special: 1 }
+  typeSpreadMultiplier: { slow: 1.8, normal: 0.76, fast: 1.3, special: 1 },
+  stick: { dead: .15, corner: .60, outside: .75, oneBall: .90 },
+  edgeOverlap: 3.5
 };
 
 const showHbpHitBox = false;
@@ -5464,7 +5466,16 @@ function startPitch(typeKey, options = {}) {
   const intendedX = options.targetX ?? sharedAim.targetX;
   const intendedY = getPitchVerticalTarget();
   const baseSpread = options.targetSpread ?? sharedAim.targetSpread;
-  const targetSpread = baseSpread * controlProfile.spread;
+  let targetSpread = baseSpread * controlProfile.spread;
+  // スティックを少し倒しただけでコーナー用の精度に飛ばないよう中央から補間する。
+  if (course.direction && course.edgeFraction < 1 && options.targetSpread == null) {
+    const center = getPitchControlProfile(effectiveControl, staminaFatigue, {
+      pitchType: typeKey, courseDirection: 0, countPressure: options.countPressure ?? 0
+    });
+    targetSpread = lerp(pitch.targetSpread * center.spread, targetSpread, course.edgeFraction);
+    controlProfile.mistakeChance = lerp(center.mistakeChance, controlProfile.mistakeChance, course.edgeFraction);
+    controlProfile.wildMissChance = lerp(center.wildMissChance, controlProfile.wildMissChance, course.edgeFraction);
+  }
   const controlMiss = perfectControl
     ? { x: intendedX, y: intendedY, type: "none" }
     : staminaMistake
@@ -5520,7 +5531,7 @@ function startPitch(typeKey, options = {}) {
   pitcher.windupTime = now;
   duelMotion?.reset();
   matchEvents?.begin();
-  pendingPitch = { releaseTime: now + pitchWindupDuration, typeKey, startX, startY, targetX, targetY, framesToPlate, speedKmh, controlMissType: controlMiss.type, staminaMistake, pitchAbilityMultiplier, courseDirection: course.direction || 0 };
+  pendingPitch = { releaseTime: now + pitchWindupDuration, typeKey, startX, startY, intendedX, targetX, targetY, framesToPlate, speedKmh, controlMissType: controlMiss.type, staminaMistake, pitchAbilityMultiplier, courseDirection: course.direction || 0, aimCourse: sharedAim.course };
   window.battingAnalyzer?.begin(pendingPitch, intendedX);
   autoPitchTimer = Number.POSITIVE_INFINITY;
   if (isPlayerBatting() && isBuntButtonHeld()) startBuntStance(now);
@@ -5546,7 +5557,7 @@ function pitchTravelFrames(pitch, startY, speedKmh) {
 function getPitchControlProfile(control = 5, staminaFatigue = 0, options = {}) {
   const effectiveControl = clamp(control ?? 5, 1, 10);
   const wildness = clamp((10 - (control ?? 5)) / 9, 0, 1);
-  const edgeCommandPitch = options.courseDirection !== 0 && isEdgeCommandPitch(options.pitchType);
+  const edgeCommandPitch = options.courseDirection !== 0 && usesEdgeControlCurve(options.pitchType);
   const edgeFastballPressure = edgeCommandPitch
     ? wildness * (options.pitchType === "fast" ? 1.08 : options.pitchType === "normal" ? 0.92 : 0.78)
     : 0;
@@ -5665,7 +5676,8 @@ function getPitchRadius(typeKey) {
   return typeKey === "fast" || typeKey === "special" ? 8 : 9;
 }
 
-function isEdgeCommandPitch(typeKey) {
+// 遅球も狙い位置は共通。ばらつきと失投率は従来の球種固有の計算を維持する。
+function usesEdgeControlCurve(typeKey) {
   return typeKey === "normal" || typeKey === "fast" || typeKey === "special";
 }
 
@@ -5675,21 +5687,34 @@ function getPitchTypeControlMultiplier(typeKey) {
   return Number.isFinite(multiplier) ? multiplier : 1;
 }
 
-function getPitchCourseTargetX(course, pitchRadius = 8, typeKey = "normal") {
-  if (!course?.direction || !isEdgeCommandPitch(typeKey)) return field.plateX + (course?.offset ?? 0);
-  const plateEdgeX = getHomePlateEdgeXAtY(field.plateY, course.direction);
-  return plateEdgeX + course.direction * Math.max(1.5, pitchRadius - 3.5);
+function getPitchCourseTargetX(course, pitchRadius = 8) {
+  const side = Math.sign(course?.direction || 0);
+  if (!side) return field.plateX;
+  const edge = getHomePlateEdgeXAtY(field.plateY, side);
+  const corner = edge + side * (pitchRadius - pitchControlTuning.edgeOverlap);
+  // 球数はベースの端から球の手前までの空き。スティックの最初の区間だけは、
+  // 球が端にかかった位置から1個分外まで連続的に移動する。
+  const outside = clamp(course.outsideBalls ?? 0, 0, 2);
+  if (outside > 0) {
+    const target = edge + side * pitchRadius * (1 + 2 * outside);
+    return lerp(corner, target, course.cornerBlend ?? 1);
+  }
+  return lerp(field.plateX, corner, clamp(course.edgeFraction ?? 1, 0, 1));
+}
+
+function getPitchGapBalls(x, radius) {
+  const side = x < field.plateX ? -1 : 1;
+  const edge = getHomePlateEdgeXAtY(field.plateY, side);
+  return Math.max(0, (side * (x - edge) - radius) / (2 * radius));
 }
 
 function getSharedPitchCourseAim(course, pitchRadius = 8, typeKey = "normal", pitch = pitchTypes[typeKey]) {
   const direction = Math.sign(course?.direction || 0);
-  const sharedCourse = {
-    direction,
-    offset: direction * 48
-  };
+  const sharedCourse = { direction, edgeFraction: course?.edgeFraction, outsideBalls: course?.outsideBalls,
+    cornerBlend: course?.cornerBlend };
   return {
     course: sharedCourse,
-    targetX: getPitchCourseTargetX(sharedCourse, pitchRadius, typeKey),
+    targetX: getPitchCourseTargetX(sharedCourse, pitchRadius),
     targetY: field.plateY,
     targetSpread: getPitchCourseBaseSpread(sharedCourse, typeKey, pitch)
   };
@@ -5697,7 +5722,7 @@ function getSharedPitchCourseAim(course, pitchRadius = 8, typeKey = "normal", pi
 
 function getPitchCourseBaseSpread(course, typeKey, pitch) {
   if (!course?.direction) return pitch.targetSpread;
-  if (!isEdgeCommandPitch(typeKey)) return 8;
+  if (!usesEdgeControlCurve(typeKey)) return 8;
   return 1;
 }
 
@@ -5787,9 +5812,38 @@ function releasePendingPitch() {
 }
 
 function getHeldCourseAim() {
-  if (isKeyHeld("4") && !isKeyHeld("6")) return { direction: -1, offset: -48 };
-  if (isKeyHeld("6") && !isKeyHeld("4")) return { direction: 1, offset: 48 };
-  return { direction: 0, offset: 0 };
+  return { direction: Number(isKeyHeld("6")) - Number(isKeyHeld("4")) };
+}
+
+function getPitchDpadDirection(pad) {
+  const left = isGamepadButtonDown(pad, 14);
+  const right = isGamepadButtonDown(pad, 15);
+  if (left || right) return Number(right) - Number(left);
+  // 十字キーがボタンではなく第10軸の8方向ハットとして届く機種にも対応。
+  // 上から時計回りに -1 ～ 1。無入力の 3.286 や通常軸の 0 は除外する。
+  const hat = pad.axes?.[9];
+  if (pad.mapping !== "standard" && hat >= -1 && hat <= 1) {
+    const value = (hat + 1) * 3.5;
+    const step = Math.round(value);
+    if (Math.abs(value - step) < .05 && step !== 0 && step !== 4) return step < 4 ? 1 : -1;
+  }
+  return null;
+}
+
+function getGamepadPitchCourse(pad) {
+  if (!pad) return getHeldCourseAim();
+  const dpad = getPitchDpadDirection(pad);
+  if (dpad !== null) return { direction: dpad };
+  const x = pad.axes?.[0] ?? 0;
+  const amount = Math.min(1, Math.abs(x));
+  const {dead, corner, outside, oneBall} = pitchControlTuning.stick;
+  if (!Number.isFinite(amount) || amount <= dead) return getHeldCourseAim();
+  const edgeFraction = Math.min(1, (amount - dead) / (corner - dead));
+  if (amount > outside && amount < oneBall) {
+    return { direction: Math.sign(x), edgeFraction, outsideBalls: 1, cornerBlend: (amount - outside) / (oneBall - outside) };
+  }
+  const outsideBalls = amount <= outside ? 0 : 1 + (amount - oneBall) / (1 - oneBall);
+  return { direction: Math.sign(x), edgeFraction, outsideBalls };
 }
 
 function movePitcherOnPlate(direction) {
@@ -6223,7 +6277,7 @@ function chooseComputerPitchPlan() {
     return syncComputerPitchPlanLegacyFields({
       type: "fast",
       course: { direction: -getPullSide(), offset: -getPullSide() * 48, intent: "plainEdge" },
-      targetX: getPitchCourseTargetX({ direction: -getPullSide() }, getPitchRadius("fast"), "fast"),
+      targetX: getPitchCourseTargetX({ direction: -getPullSide() }, getPitchRadius("fast")),
       targetY: field.plateY,
       targetSpread: 0,
       avoidCenter: true,
@@ -6267,7 +6321,7 @@ function chooseComputerPitchPlan() {
     bendSegments: [],
     speedChangeSegments: []
   };
-  const edgeTargetX = (side) => getPitchCourseTargetX({ direction: side || 0 }, getPitchRadius(type), type);
+  const edgeTargetX = (side) => getPitchCourseTargetX({ direction: side || 0 }, getPitchRadius(type));
   if (course.intent === "awayBall") {
     const side = awayFromBatter;
     plan.targetX = edgeTargetX(side);
@@ -6369,9 +6423,9 @@ function predictComputerPitch(command, player = activePitcher) {
 }
 
 function constrainComputerPitchPlanToPlayerReach(plan) {
-  if (!plan || !Number.isFinite(plan.targetX) || !isEdgeCommandPitch(plan.type)) return;
-  const leftEdge = getPitchCourseTargetX({ direction: -1 }, getPitchRadius(plan.type), plan.type);
-  const rightEdge = getPitchCourseTargetX({ direction: 1 }, getPitchRadius(plan.type), plan.type);
+  if (!plan || !Number.isFinite(plan.targetX) || !pitchTypes[plan.type]) return;
+  const leftEdge = getPitchCourseTargetX({ direction: -1 }, getPitchRadius(plan.type));
+  const rightEdge = getPitchCourseTargetX({ direction: 1 }, getPitchRadius(plan.type));
   plan.targetX = clamp(plan.targetX, leftEdge, rightEdge);
   if (plan.course?.direction) {
     const sharedAim = getSharedPitchCourseAim(plan.course, getPitchRadius(plan.type), plan.type, pitchTypes[plan.type]);
@@ -6764,22 +6818,15 @@ function pollGamepadInput() {
     const directions = getGamepadDirections(pitchingGamepad);
 
     if (isPlayerPitching() && gamePhase === "playing") {
-      if (!isPitching && !pendingPitch && pitchStartButtonPressed) {
-        if (directions.has("left")) addGamepadVirtualKey("4");
-        if (directions.has("right")) addGamepadVirtualKey("6");
-      }
       if (isGamepadButtonDown(pitchingGamepad, gamepadButtons.X)) addGamepadVirtualKey("0");
       if (isGamepadButtonDown(pitchingGamepad, gamepadButtons.B) || directions.has("down")) addGamepadVirtualKey("3");
+      if (isGamepadButtonDown(pitchingGamepad, gamepadButtons.Y) || directions.has("up")) addGamepadVirtualKey("1");
     }
 
     if (isPlayerPitching() && gamePhase === "playing" && isPitching && ball.inPitch) {
-      if (directions.has("left")) addGamepadVirtualKey("4");
-      if (directions.has("right")) addGamepadVirtualKey("6");
-      const vertical = pitchingGamepad.axes?.[1] ?? 0;
-      if (vertical < -0.42 || directions.has("up")) addGamepadVirtualKey("1");
-      if (vertical > 0.42 || directions.has("down")) addGamepadVirtualKey("3");
-      if (isGamepadButtonDown(pitchingGamepad, gamepadButtons.B)) addGamepadVirtualKey("3");
-      if (isGamepadButtonDown(pitchingGamepad, gamepadButtons.Y)) addGamepadVirtualKey("1");
+      const dpad = getPitchDpadDirection(pitchingGamepad);
+      if (dpad === null ? directions.has("left") : dpad < 0) addGamepadVirtualKey("4");
+      if (dpad === null ? directions.has("right") : dpad > 0) addGamepadVirtualKey("6");
     }
   }
 
@@ -7577,10 +7624,9 @@ function handleGamepadButtonPresses(gamepad, team, options = {}) {
       if (justPressed(gamepadButtons.LB)) movePitcherOnPlate(-1);
       if (justPressed(gamepadButtons.RB)) movePitcherOnPlate(1);
     }
-    if (justPressed(gamepadButtons.A)) startPitch("fast");
-    if (justPressed(gamepadButtons.B)) startPitch("normal");
-    if (justPressed(gamepadButtons.Y)) startPitch("slow");
-    if (justPressed(gamepadButtons.X)) startPitch("special");
+    const pitchType = justPressed(gamepadButtons.A) ? "fast" : justPressed(gamepadButtons.B) ? "normal"
+      : justPressed(gamepadButtons.Y) ? "slow" : justPressed(gamepadButtons.X) ? "special" : null;
+    if (pitchType) startPitch(pitchType, { course: getGamepadPitchCourse(gamepad) });
   }
   if(gamePhase==="playing"&&team===fieldingTeam()&&justPressed(gamepadButtons.A)&&directions.has("down")&&requestStealReturn()){
     gamepadState.previousButtons[team]=pressed;

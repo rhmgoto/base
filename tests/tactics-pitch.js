@@ -83,8 +83,18 @@ function choices() {
     const outside=side==="R"?1:-1;
     const chase=outcomes.filter(p=>p.tempt),inside=outcomes.filter(p=>p.side<0);
     assert.ok(chase.length>50&&inside.length>50);
-    assert.ok(chase.every(p=>p.bend[0].direction===outside));
-    assert.ok(chase.every(p=>outside*(p.predicted.x-field.plateX)>0));
+    const curves=chase.filter(p=>!p.outsideBalls),direct=chase.filter(p=>p.outsideBalls);
+    assert.ok(curves.length && direct.length);
+    assert.ok(curves.every(p=>p.bend[0].direction===outside));
+    assert.ok(chase.every(p=>p.direction*(p.predicted.x-field.plateX)>0));
+    for(const p of direct){
+      assert.ok(!p.bend.length && !p.speed.length);
+      assert.ok([.5,1,2].includes(p.outsideBalls));
+      assert.ok(p.side===1 || (p.side===-1 && p.type==="fast" && p.outsideBalls===.5));
+      const radius=getPitchRadius(p.type),edge=getHomePlateEdgeXAtY(field.plateY,p.direction);
+      assert.ok(Math.abs(p.predicted.x-edge-p.direction*radius*(1+2*p.outsideBalls))<1e-6);
+      assert.equal(p.desiredX,p.aim.x);
+    }
     assert.ok(inside.every(p=>p.direction===-outside));
     assert.ok(outcomes.every(p=>p.matchup.sameHand===(arm===side)));
     console.log(index++,arm+" vs "+side,"outward command",outside,"count",chase.length);
@@ -94,7 +104,10 @@ function choices() {
   compare("20 tired pitcher",p=>p.type==="normal",two,tired,15);
   const force=draw({first:true});
   compare("21 double play",p=>p.purpose==="併殺を狙う",draw({first:true,outs:2}),force,65);
-  compare("21 off-speed",p=>p.pace==="offSpeed",base,force,20);
+  // Small effect across a mix of breaking and straight deliveries. Keep the
+  // same percentage margin over ten times as many samples.
+  const paceSamples=sampleCount*10;
+  compare("21 off-speed",p=>p.pace==="offSpeed",draw({n:paceSamples}),draw({first:true,n:paceSamples}),20*10);
   compare("22 power hitter",p=>p.side!==0,base,draw({power:10}),25);
   const full=draw({balls:3,strikes:2,loaded:true});
   compare("24 full count",p=>p.predicted.zone,two,full,40);
@@ -119,6 +132,89 @@ function choices() {
   assert.equal(one.matchup.batter,"L");
   assert.ok(tested>=10000);
   return tested;
+}
+
+// Compare identical 0-2 counts with completed pitches only. Never feed the
+// strategy a batter cursor, future pitch, or the intended miss distance.
+function straightBaits(){
+  firstBatSelect.value="away";
+  const examples=new Map(), rows=[];
+  for(let level=1;level<=5;level++){
+    cpuAI.configure({home:level});
+    startGame("watch");
+    const history=cpuAI.inspect().history.away;
+    function sample(profile,balls=0,strikes=2,loaded=false){
+      Object.assign(count,{balls,strikes,outs:0});
+      bases=createEmptyBases();
+      if(loaded)for(const base of ["first","second","third"])bases[base]=makeBaseRunner(activeBatter);
+      history.length=0;
+      if(profile)for(let i=0;i<16;i++){
+        const type=i%2?"fast":"slow",gapBalls=i%4<2?.5:1.5;
+        const swing=profile==="chase"||profile===type||profile==="near"&&gapBalls<1;
+        history.push({pitcher:activePitcher.id,batter:activeBatter.id,balls:0,strikes:1,
+          type,pace:i%2?"quick":"offSpeed",side:1,zone:false,gapBalls,swing,miss:swing,timing:0});
+      }
+      let seed=87235;
+      Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+      const result={total:0,wide:0,fast:0,normal:0,slow:0};
+      for(let i=0;i<2000;i++){
+        const cmd=chooseComputerPitchPlan(),p=cmd.decision;
+        if(!p.outsideBalls)continue;
+        assert.ok(p.tempt && !cmd.lockTarget && !cmd.bendSegments.length && !cmd.speedChangeSegments.length);
+        assert.equal(cmd.course.outsideBalls,p.outsideBalls);
+        assert.ok([.5,1,2].includes(p.outsideBalls));
+        assert.ok(p.side===1 || (p.outsideBalls===.5&&cmd.type==="fast"&&!loaded));
+        if(p.outsideBalls===2)assert.ok(strikes===2&&balls<2&&!loaded&&p.side===1);
+        result.total++;result[cmd.type]++;result.wide+=Number(p.outsideBalls===2);
+        if(level===5&&p.side===1)examples.set(cmd.type+p.outsideBalls,cmd);
+      }
+      return result;
+    }
+    const chase=sample("chase"),take=sample("take"),two=sample(null);
+    assert.ok(two.total>sample(null,0,0).total);
+    assert.equal(sample("chase",3,2).total,0);
+    assert.equal(sample("chase",2,2,true).total,0);
+    if(level===1)assert.deepEqual(chase,take);
+    else assert.ok(chase.total>take.total && chase.wide>take.wide);
+    if(level===5){
+      assert.ok(chase.wide>sample("near").wide*3);
+      const slow=sample("slow"),fast=sample("fast");
+      assert.ok(slow.slow>fast.slow*2 && fast.fast>slow.fast*2);
+    }
+    rows.push([level,two.total,chase.total,take.total,chase.wide,take.wide]);
+  }
+  for(let i=1;i<rows.length;i++)assert.ok(rows[i][2]-rows[i][3]>rows[i-1][2]-rows[i-1][3]);
+  // Send each exact gap through the match physics, with scatter neutralized.
+  // Replay in single-player as well as watch mode, including a real miss.
+  for(const mode of ["single","watch"]){
+    startGame(mode);
+    for(const type of ["fast","normal","slow"])for(const gap of [.5,1,2]){
+      const cmd=examples.get(type+gap);
+      assert(cmd,type+" at "+gap);
+      for(const random of [.5,.72]){
+        resetBall();__advanceTime(1000);
+        activePitcher.currentStamina=getPitcherMaxStamina(activePitcher);
+        assert(setPitcherReady());
+        computerPitchPlan=cmd;
+        Math.random=()=>random;
+        startPitch(type,cmd);
+        assert.equal(pendingPitch.intendedX,cmd.targetX);
+        __advanceTime(pitchWindupDuration);releasePendingPitch();
+        for(let i=0;i<400&&ball.plateCrossingX==null;i++){
+          updateBall(tickMs);__advanceTime(tickMs);
+        }
+        assert(Number.isFinite(ball.plateCrossingX));
+        assert.equal(ball.curvePower,0);assert.equal(ball.speedScale,1);
+        const edge=getHomePlateEdgeXAtY(field.plateY,cmd.course.direction);
+        const measured=(Math.abs(ball.plateCrossingX-edge)-ball.radius)/(2*ball.radius);
+        if(random===.5)assert(Math.abs(measured-gap)<1e-6);
+        else assert(Math.abs(measured-gap)>.001,"pitcher scatter must remain active");
+        cpuAI.finish(ball.touchedPlate?"strike":"ball",0,null);
+        assert.ok(Math.abs(cpuAI.inspect().history.away.at(-1).gapBalls-Math.max(0,measured))<1e-6);
+      }
+    }
+  }
+  return rows;
 }
 
 // Release the nominal command through the actual player/CPU physics. The
@@ -255,5 +351,6 @@ function parity(){
   return compared;
 }
 console.log("Pitch decisions",simulate(80511,choices));
+console.log("Direct pitches per 2000 [level, 0-2, chase, take, wide chase, wide take]",simulate(621,straightBaits));
 simulate(80523,trajectory);
 console.log("Manual/CPU frames",simulate(80524,parity));

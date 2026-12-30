@@ -147,3 +147,89 @@ function exercise() {
   return "stick, swings, hold isolation, pause/resume, two pads, reconnect, practice, derby";
 }
 console.log("Gamepad checks passed", simulate(411, exercise));
+
+function pitchAimChecks() {
+  const pad = index => ({
+    index, connected: true, axes: [0, 0, 0, 0],
+    buttons: Array.from({length: 16}, () => ({pressed: false, value: 0}))
+  });
+  const a = pad(0), b = pad(1);
+  navigator.getGamepads = () => [a, b, null, null];
+  draw = () => {};
+  const press = (index, down) => { b.buttons[index] = {pressed: down, value: Number(down)}; };
+  const tick = () => { __advanceTime(tickMs); gameLoop(performance.now()); };
+  const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-6, actual + " vs " + expected);
+  modeSelect.value = "versus";
+  firstBatSelect.value = "away";
+  startGame("versus");
+  if (isSwitchBatterChoicePending()) confirmSwitchBatterChoice();
+  a.axes[0] = -1; // Only the fielding team's pad may set the pitch target.
+  function aim(button, axis, dpad = null, hat = 3.286) {
+    resetBall();
+    resetSwing();
+    activePitcher.currentStamina = getPitcherMaxStamina(activePitcher);
+    b.buttons.forEach((_, index) => press(index, false));
+    b.axes[0] = 0;
+    b.axes[9] = 3.286;
+    tick();
+    press(7, true);
+    tick();
+    press(7, false);
+    b.axes[0] = axis;
+    b.axes[9] = hat;
+    if (dpad !== null) press(dpad, true);
+    press(button, true);
+    const random = Math.random;
+    Math.random = () => .5; // Isolate input from control scatter.
+    tick();
+    Math.random = random;
+    assert(pendingPitch);
+    near(pendingPitch.targetX, pendingPitch.intendedX);
+    return pendingPitch.intendedX;
+  }
+
+  for (const [button, type] of [[1, "normal"], [2, "fast"], [0, "slow"], [3, "special"]]) {
+    const radius = getPitchRadius(type);
+    for (const side of [-1, 1]) {
+      const edge = getHomePlateEdgeXAtY(field.plateY, side);
+      const corner = edge + side * (radius - 3.5);
+      near(aim(button, side * .15), field.plateX);
+      assert.equal(pendingPitch.typeKey, type);
+      near(aim(button, side * .375), (field.plateX + corner) / 2);
+      for (const fraction of [.6, .7, .75]) near(aim(button, side * fraction), corner);
+      // The stick still interpolates from the grazing corner, including the
+      // original 3.5px overlap. A true half-ball gap is just past halfway.
+      near(aim(button, side * .825), (corner + edge + side * 3 * radius) / 2);
+      const half = .75 + .15 * (radius + 3.5) / (2 * radius + 3.5);
+      near(aim(button, side * half), edge + side * 2 * radius);
+      near(aim(button, side * .9), edge + side * 3 * radius);
+      near(aim(button, side), edge + side * 5 * radius);
+      near(aim(button, -side, side < 0 ? 14 : 15), corner);
+      near(aim(button, -side, null, side < 0 ? .714 : -.429), corner);
+    }
+    // Holding both the pitch button and the stick must neither bend nor slow
+    // a straight pitch. Releasing and reapplying the stick still adds break.
+    for (const reapply of [false, true]) {
+      const away = -getPullSide();
+      const locked = aim(button, away);
+      if (reapply) b.axes[0] = 0;
+      for (let i = 0; i < 90 && !ball.inPitch; i++) tick();
+      assert(ball.inPitch);
+      tick();
+      near(ball.targetX, locked);
+      near(ball.curvePower, 0);
+      near(ball.speedScale, 1);
+      if (reapply) {
+        b.axes[0] = away;
+        tick();
+        assert.notEqual(ball.curvePower, 0);
+      } else {
+        for (let i = 0; i < 180 && ball.plateCrossingX == null; i++) tick();
+        near(ball.plateCrossingX, locked);
+        near(ball.speedScale, 1);
+      }
+    }
+  }
+  return "four pitches, both edges, analog range, D-pad, hat, release and bend";
+}
+console.log("Pitch aim checks passed", simulate(286, pitchAimChecks));

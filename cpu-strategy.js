@@ -109,7 +109,10 @@ const BaseballStrategy = (() => {
       // The plate is viewed from above. These are observed changes of pace,
       // not unobservable pitch heights or the opponent's control inputs.
       if(!attack){
-        if(p.zoneKnown!==false&&!p.zone&&p.pace)note("chase_"+p.pace,p.swing,w);
+        if(p.zoneKnown!==false&&!p.zone){
+          if(p.pace)note("chase_"+p.pace,p.swing,w);
+          if(p.gapBalls>=1-1e-6)note("wideChase",p.swing,w);
+        }
         if(p.swing){
           note("full",!!p.full,w);
           if(p.pace)note("missPace_"+p.pace,p.miss,w);
@@ -143,7 +146,7 @@ const BaseballStrategy = (() => {
     return {memory,atCount,lane:bias("lane",0),acceleration:bias("acceleration",0),steal:bias("steal",.1),n:log.length,stats,delta,strength,last:freshArm?null:last?.type,side:freshArm?null:last?.side,repeat,
       sideRun,freshArm,pace:freshArm?null:last?.pace,
       awaySolid:bias("awaySolid",.3),insideSolid:bias("insideSolid",.3),full:bias("full",.42),
-      offChase:bias("chase_offSpeed",.31),zipChase:bias("chase_quick",.31),
+      offChase:bias("chase_offSpeed",.31),zipChase:bias("chase_quick",.31),wideChase:bias("wideChase",.20),
       offMiss:bias("missPace_offSpeed",.2),zipMiss:bias("missPace_quick",.2),
       late:bias("late",.25),early:bias("early",.28),solid:bias("solidFast",.32),
       fast:bias("fast",.44),outside:bias("outside",.43),chase:bias("chase",.31),
@@ -185,6 +188,25 @@ const BaseballStrategy = (() => {
     [[93,90,88,85,83],[90,87,83,80,78],[83,78,73,68,65]],
     [[95,92,90,88,85],[95,92,90,88,85],[95,92,90,88,85]]
   ];
+  // 誘い球の一部だけを、リリース後に曲げずに外す。0なら従来の変化球。
+  function straightBait(s,d,h,duel,type,rng){
+    if(duel.secure||s.balls===3||type==="special")return 0;
+    const loaded=s.first&&s.second&&s.third;
+    const two=s.strikes===2, ahead=s.strikes>s.balls;
+    const paceChase=type==="slow"?h.offChase:type==="fast"?h.zipChase:h.chase;
+    const bite=h.chase*.55+paceChase*.45;
+    const confidence=d.adapt*(bite+.35*h.miss[type]);
+    const rate=.16+.28*d.mix+.16*confidence+d.adapt*((two?.12:0)-(s.balls>=2?.22:0));
+    if(rng()>=clip(rate,.08,.68))return 0;
+    // 余裕のないカウントは際どく。大きく外すのは追い込んで余裕のある時だけ。
+    const room=ahead&&!loaded&&s.balls<2;
+    const wide=two&&room ? clip(.08+d.adapt*((s.balls===0?.09:.02)
+      +.44*bite+.66*h.wideChase),0,.62) : 0;
+    const one=clip(.32+d.adapt*((room?(two?.22:.08):-.15)
+      -(s.balls>=2?.12:0))+.32*confidence,.04,.70);
+    const roll=rng();
+    return roll<wide ? 2 : roll<wide+(1-wide)*one ? 1 : .5;
+  }
   function pitch(s,d,h,style,rng){
     const duel=matchup(s,d,h);
     const p=s.p,b=s.b,behind=s.balls>s.strikes,two=s.strikes===2,first=!s.strikes&&!s.balls;
@@ -248,17 +270,21 @@ const BaseballStrategy = (() => {
     // カウント、相手、疲労を反映した最終的な中央狙いの確率を、ふつう以上で3割減。
     const middle=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
     const center=middle*(d.index===0?1:.70);
-    const side=tempt?1:rng()<center?0:rng()<outside?1:-1;
+    const outsideBalls=tempt?straightBait(s,d,h,duel,type,rng):0;
+    // 内角の見せ球は半個分の速球だけ。制球難・疲労時や押し出しの危険がある時は避ける。
+    const showInside=outsideBalls===.5&&type==="fast"&&!duel.avoid&&!loaded&&s.balls<2
+      &&duel.control>=.5&&rng()<clip(.09+adjust*(.07+.2*(h.away-h.inside)+.14*h.insideMiss),.04,.32);
+    const side=tempt?(showInside?-1:1):rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
     const purposeful=tempt||rng()<(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
       *(type==="normal"?.68:1)*(d.index===0?.65:1);
-    const offSpeed=soft||(!zip&&(doublePlay||change&&rng()<.53+mix*.24||tempt&&h.offChase>h.zipChase));
-    const goal=tempt?"外へ誘う":mustThrow||behind?"ストライク確保":
+    const offSpeed=soft||(!outsideBalls&&!zip&&(doublePlay||change&&rng()<.53+mix*.24||tempt&&h.offChase>h.zipChase));
+    const goal=showInside?"内角を見せる":tempt?"外へ誘う":mustThrow||behind?"ストライク確保":
       doublePlay?"併殺を狙う":danger&&side?"長打警戒":two&&side&&!zip?"見逃し三振を狙う":
       two?"空振りを狙う":change&&offSpeed?"緩急":side<0?(zip?"詰まらせる":"内角を見せる"):
       side>0&&purposeful?"芯を外す":first?"先行":"次球への布石";
     const bend=[],speed=[];
-    if(purposeful){
+    if(purposeful&&!outsideBalls){
       const dir=tempt?s.outside:side?-direction:(p.rightBreak>p.leftBreak?1:-1);
       const skill=breakRating(dir);
       const start=clip((tempt?.28:.45)+sign(rng)*(.13-.07*mix),.21,.68);
@@ -270,7 +296,7 @@ const BaseballStrategy = (() => {
     const tap=(type==="normal"?.58:1)*clip(mix*(.58+(offSpeed?.17:0)+(changeSkill-5)*.02)+adjust*h.bunt*.24-fatigue*.15,.015,.89);
     const hold=duel.secure?0:d.holdRate*(type==="normal"?.55:1)*(1-fatigue*.35);
     const roll=rng();
-    if(roll<hold){
+    if(!outsideBalls&&roll<hold){
       // 遅い球は手前で加速、速球・決め球は即加速または中間からの減速を優先。
       const choice=rng();
       let direction,start;
@@ -286,20 +312,21 @@ const BaseballStrategy = (() => {
         start=phase<.26?0:phase<.60?.43+rng()*.14:.70+rng()*.13;
       }
       speed.push({direction,start,end:1,holdToPlate:true});
-    }else if(roll<hold+(1-hold)*tap){
+    }else if(!outsideBalls&&roll<hold+(1-hold)*tap){
       const dir=offSpeed?-1:1;
       const start=.26+rng()*(two||tempt?.49:.4);
       speed.push({direction:dir,start,end:start+(offSpeed?.026:.067)+mix*(offSpeed?.013:.042)});
     }
     // Relative to the legal corner command. The engine tests reachable bends
     // against this desired endpoint before sampling any actual command error.
-    const edge=tempt?1.55:side?clip(1.44-confidence*.96+(danger?.045:0),.51,1):.17;
+    const edge=outsideBalls?null:tempt?1.55:side?clip(1.44-confidence*.96+(danger?.045:0),.51,1):.17;
     if(duel.secure){
       speed.length=0;
       if(!side)bend.length=0;
       else if(!bend.length)bend.push({direction:-direction,start:.38,end:.59});
     }
     const reasons=[goal,duel.policy,`${s.balls}ボール${s.strikes}ストライク`];
+    if(outsideBalls)reasons.push(`${outsideBalls}個分外す・変化なし`);
     if(mustThrow)reasons.push(loaded?"押し出しを避ける":onDeck>0?"次打者の打力を警戒":"四球を避ける");
     if(doublePlay)reasons.push("一塁に走者・二死未満");
     if(danger)reasons.push("長打力を考慮し中央を減らす");
@@ -311,10 +338,10 @@ const BaseballStrategy = (() => {
     if(!tempt&&h.chase<-.1)reasons.push("ボール球を見送る傾向");
     if(fatigue>.76)reasons.push("体力を考慮し決め球を除外");
     return {type,direction,side,goal,purpose:goal,bend,speed,weight,confidence,chase,direct:center,duel,
-      step:Math.round(sign(rng)*(1+mix)-direction+arm*.65),adjust:factors,edge,tempt,outside,
+      step:Math.round(sign(rng)*(1+mix)-direction+arm*.65),adjust:factors,edge,tempt,outside,outsideBalls,
       walkCost,doublePlay,reasons,matchup:{pitcher:p.throws,batter:s.outside===1?"R":"L",sameHand},
       estimated:{samples:h.n,late:h.late,early:h.early,chase:h.chase,offChase:h.offChase,
-        zipChase:h.zipChase,full:h.full,first:h.first,bunt:h.bunt,away:h.away,inside:h.inside,miss:h.miss}};
+        zipChase:h.zipChase,wideChase:h.wideChase,full:h.full,first:h.first,bunt:h.bunt,away:h.away,inside:h.inside,miss:h.miss}};
   }
 
   // Public fielding positions and the preceding pitch are available before a

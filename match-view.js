@@ -379,14 +379,14 @@ matchView = (() => {
     if(isPlayerPitching()){
       const entries=Object.entries(pitchTypes);
       rect(907,full?680:720,353,71,"#112f57f2",13,"#ffffffde");
-      text(tag(fieldingTeam())+(pitcherReady?"球種を選択":(usePad?"ボタン 7":"P")+"  投球準備"),1084,full?699:739,17,yellow,"center");
+      text(tag(fieldingTeam())+(pitcherReady||isAnyPracticeMode()?"球種を選択":(usePad?"ボタン 7":"P")+"  投球準備"),1084,full?699:739,17,yellow,"center");
       entries.forEach(([k,p],i)=>{
         const x=914+i*86,y=full?717:757;
         rect(x,y,80,27,white,7);rect(x+2,y+2,24,23,blue,5);
         text(usePad?({normal:"B",slow:"Y",fast:"A",special:"X"})[k]:p.key,x+14,y+14,16,white,"center");
         text(p.label,x+52,y+14,16,navy,"center",50);
       });
-      if(full)row(usePad?"方向でコース　LB / RB 位置調整":"4 / 6 コース　7 / 9 投球位置",759);
+      if(full)row(usePad?"左スティックで狙う　十字キーで端　LB/RB 位置調整":"4 / 6 コース　7 / 9 投球位置",759, usePad?444:355);
     }
     if(isPlayerBatting())row(tag(battingTeam)+(usePad?(full?"方向 移動　A 強振　B 軽打　X バント":"方向 移動　A スイング"):(full?"矢印 移動　Space 打撃　3 バント":"矢印 移動　Space スイング")),803);
   }
@@ -541,6 +541,25 @@ matchView = (() => {
     const c=/ホームラン|サヨナラ/.test(s)?yellow:/アウト|三振|ストライク/.test(s)?red:/セーフ|四球/.test(s)?"#008e74":blue;
     banner(s,stamp()-hitEffect.startTime,major?1000:680,c,major);
   }
+  function pitchAim() {
+    if (!isPitchingPracticeMode() || gamePhase!=="playing" || pickoffMode || ball.inPitch) return;
+    const pad=touchControlState.enabled ? getTouchVirtualGamepad() : getGamepadForTeam(fieldingTeam());
+    const aim=pendingPitch?.aimCourse ?? getGamepadPitchCourse(pad);
+    // 球種選択までは制球の球径を目安にし、選択後は誤差を加える前の位置で固定。
+    const radius=getPitchRadius(pendingPitch?.typeKey ?? "normal");
+    const x=pendingPitch?.intendedX ?? getPitchCourseTargetX(aim,radius);
+    const gap=getPitchGapBalls(x,radius);
+    const color=gap>0 ? "#ffb665" : yellow;
+    const y=getHomePlateBottomY()+9;
+    arrow(x,y,0,-1,navy,14);
+    arrow(x,y,0,-1,color,10);
+    const side=aim.direction<0?"左":"右";
+    const label=!aim.direction ? "中央" : gap>=.05
+      ? side+"　"+gap.toFixed(1)+"球分 外す"
+      : side+((aim.edgeFraction??1)===1 ? "　ぎりぎり" : "　ゾーン内");
+    rect(field.plateX-102,y+11,204,33,"#081e40f2",12,"#c5e5ff",2);
+    text("狙い　"+label,field.plateX,y+28,17,color,"center",184);
+  }
   function hud() {
     if(!matchInProgress())return;
     const now=stamp(),steal=isStealOverviewActive(), live=gamePhase==="defense"||steal;
@@ -554,11 +573,7 @@ matchView = (() => {
       nameplates(now);
       drawChanges(now);
       if(pickoffMode&&isPlayerPitching())banner("牽制　方向 ＋ A",300,650,navy);
-      if(pitcherReady&&isPlayerPitching()&&gameMode!=="versus"){
-        const dir=getHeldCourseAim().direction||0;
-        const target=field.plateX+dir*42;
-        arrow(target,field.plateY+49,0,-1,yellow,9);
-      }
+      pitchAim();
     }
     if(live&&!steal){
       playMarks();
