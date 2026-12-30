@@ -6315,6 +6315,13 @@ function applySharedComputerPitchAim(plan) {
   return plan;
 }
 
+// 長押しは残り時間の再計算で途切れないよう、投手からの実移動距離で開始する。
+function cpuPitchSpeedHeld(segment, progress, y) {
+  if (!segment.holdToPlate) return segment.start <= progress && progress < segment.end;
+  const release = pitcher.y + 96;
+  return (y - release) / (field.plateY - release) >= segment.start;
+}
+
 // Preview only a legal command, at nominal release speed and 60 Hz. No
 // control roll, future ball state, random function or batter position here.
 function predictComputerPitch(command, player = activePitcher) {
@@ -6338,7 +6345,7 @@ function predictComputerPitch(command, player = activePitcher) {
       if (!bent) adjustPitcherStamina(arm, -cost * staminaTuning.horizontalVariationCostRate);
       bent = true;
     }
-    if (speed && speed.start <= progress && progress < speed.end) {
+    if (speed && cpuPitchSpeedHeld(speed, progress, depth)) {
       const rating = (speed.direction < 0 ? arm.slowChange : arm.fastChange)
         * motion.pitchAbilityMultiplier * pitcherAbilityTuning.globalMultiplier;
       const next = nextPitchSpeedScale(arm, scale, rating, speed.direction, 1, command.type, speedKmh);
@@ -8560,7 +8567,7 @@ function updateBall(delta) {
       && computerPitchPlan?.humanControls ? computerPitchPlan : null;
     const held = segment => segment.start <= progress && progress < segment.end;
     const heldBend = manual ? getHeldBendDirection() : cpu?.bendSegments.find(held)?.direction ?? 0;
-    const heldSpeedChange = manual ? getHeldSpeedChangeDirection() : cpu?.speedChangeSegments.find(held)?.direction ?? 0;
+    const heldSpeedChange = manual ? getHeldSpeedChangeDirection() : cpu?.speedChangeSegments.find(s => cpuPitchSpeedHeld(s, progress, ball.y))?.direction ?? 0;
     if (heldBend !== 0) applyPitchBend(heldBend, frameScale, progress);
     if (heldSpeedChange !== 0) applyPitchSpeedChange(heldSpeedChange, frameScale);
     ball.x += ball.curvePower * Math.max(0, progress - 0.28) * 0.31 * frameScale;

@@ -14,6 +14,8 @@ const BaseballStrategy = (() => {
   ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate],i)=>
     Object.freeze({name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate,
       index:i,startMs:[105,42,18,0,0][i],center:[.66,.52,.43,.31,.21][i],
+      // 四球回避・制球・疲労による減少を見込み、試合全体でLv3から順に約10%、20%、30%を狙う。
+      holdRate:[.04,.11,.13,.24,.35][i],
       selection:[[.32,.41,.27,0],[.28,.48,.212,.028],[.216,.58,.17,.034],[.10,.694,.141,.065],[.061,.741,.13,.068]][i],
       fieldMs:[288,217,173,146,115][i],runMs:[275,210,170,145,115][i],
       commitMs:[315,275,249,228,212][i],guessMs:[96,86,77,62,47][i],
@@ -243,7 +245,9 @@ const BaseballStrategy = (() => {
     const outside=clip(.52+adjust*((h.awayMiss-h.insideMiss)*.25+(h.away-h.inside)*.26+(h.insideSolid-h.awaySolid)*.31)
       +counter+mix*((sameHand?.052:-.038)+advantage*.12)+(danger?.08:0)-(doublePlay?.16:0),.18,.84);
     const commandCenter=type==="normal" ? Math.min(.4,need*.11) : 0;
-    const center=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
+    // カウント、相手、疲労を反映した最終的な中央狙いの確率を、ふつう以上で3割減。
+    const middle=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
+    const center=middle*(d.index===0?1:.70);
     const side=tempt?1:rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
     const purposeful=tempt||rng()<(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
@@ -261,8 +265,28 @@ const BaseballStrategy = (() => {
       const length=(soft?.068:zip?.187:.121)*(tempt?1.47:1)*clip(1+(skill-6)*.025,.8,1.21);
       bend.push({direction:dir,start,end:Math.min(.94,start+length)});
     }
+    // 投球直後・中間・打者手前からの長押し。四球を避ける場面では従来通り変速しない。
     const changeSkill=offSpeed?p.slowChange:p.fastChange??5;
-    if(rng()<(type==="normal"?.58:1)*clip(mix*(.58+(offSpeed?.17:0)+(changeSkill-5)*.02)+adjust*h.bunt*.24-fatigue*.15,.015,.89)){
+    const tap=(type==="normal"?.58:1)*clip(mix*(.58+(offSpeed?.17:0)+(changeSkill-5)*.02)+adjust*h.bunt*.24-fatigue*.15,.015,.89);
+    const hold=duel.secure?0:d.holdRate*(type==="normal"?.55:1)*(1-fatigue*.35);
+    const roll=rng();
+    if(roll<hold){
+      // 遅い球は手前で加速、速球・決め球は即加速または中間からの減速を優先。
+      const choice=rng();
+      let direction,start;
+      if(soft && choice<.70){
+        direction=1;start=.70+rng()*.11;
+      }else if(zip && choice<.40){
+        direction=1;start=0;
+      }else if(zip && choice<.76){
+        direction=-1;start=.45+rng()*.10;
+      }else{
+        direction=rng()<.5?1:-1;
+        const phase=rng();
+        start=phase<.26?0:phase<.60?.43+rng()*.14:.70+rng()*.13;
+      }
+      speed.push({direction,start,end:1,holdToPlate:true});
+    }else if(roll<hold+(1-hold)*tap){
       const dir=offSpeed?-1:1;
       const start=.26+rng()*(two||tempt?.49:.4);
       speed.push({direction:dir,start,end:start+(offSpeed?.026:.067)+mix*(offSpeed?.013:.042)});

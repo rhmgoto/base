@@ -109,7 +109,8 @@ cpuAI = (() => {
     // Slowing down lengthens the time in the input window. Avoid a sustained
     // brake at the speed limit, which can also magnify the lateral bend.
     const speed=plan.speed[0];
-    if(speed && (predicted.speedScale<.59||predicted.speedScale>1.4)){
+    // 意図した長押しは短縮しない。曲げ方は変速後の軌道で調整する。
+    if(speed && !speed.holdToPlate && (predicted.speedScale<.59||predicted.speedScale>1.4)){
       const target=1+speed.direction*.2;
       for(const fraction of [.35,.6,.84]){
         const candidate=[{...speed,start:.18,end:.18+(speed.end-speed.start)*fraction}];

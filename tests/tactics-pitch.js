@@ -63,7 +63,10 @@ function choices() {
   const onTime=observations(()=>({})),late=observations(()=>({timing:85}));
   compare("11 late on fast",quick,draw({log:onTime}),draw({log:late}),20);
   const slowLog=(timing,swing=true,zone=true)=>observations(()=>({type:"slow",pace:"offSpeed",timing,swing,zone}));
-  compare("12 early on slow",p=>p.type==="slow",draw({log:slowLog(0)}),draw({log:slowLog(-78)}),12);
+  // Rare after repeated slow pitches. Increase the sample and margin together.
+  const repeat=5;
+  compare("12 early on slow",p=>p.type==="slow",
+    draw({log:slowLog(0),n:sampleCount*repeat}),draw({log:slowLog(-78),n:sampleCount*repeat}),12*repeat);
   const low=draw({strikes:2,log:slowLog(-37,true,false)});
   compare("13 chase off-speed",off,draw({strikes:2,log:slowLog(-37,false,false)}),low,35);
   assert.ok(low[0].estimated.offChase>0);
@@ -212,7 +215,10 @@ function parity(){
         clearPitchControlKeys();
         const t=getPitchProgress();
         for(const seg of plan.bendSegments)if(seg.start<=t&&t<seg.end)keysDown.add(seg.direction<0?"4":"6");
-        for(const seg of plan.speedChangeSegments)if(seg.start<=t&&t<seg.end)keysDown.add(seg.direction<0?"1":"3");
+        const travel=(ball.y-pitcher.y-96)/(field.plateY-pitcher.y-96);
+        for(const seg of plan.speedChangeSegments){
+          if(seg.holdToPlate ? travel>=seg.start : seg.start<=t&&t<seg.end)keysDown.add(seg.direction<0?"1":"3");
+        }
       }else computerBendPitch();
       updateBall(1000/hz);
       path.push([ball.x,ball.y,ball.curvePower,ball.speedScale,activePitcher.currentStamina]);
@@ -223,6 +229,20 @@ function parity(){
   const draws=Array.from({length:250},()=>cpuAI.choose())
     .filter(a=>a.bendSegments.length&&a.speedChangeSegments.length).slice(0,10);
   assert.equal(draws.length,10);
+  // Include all three signature holds, including both kinds of hard pitch.
+  cpuAI.configure({away:5,home:5});startGame("watch");
+  const holds=Array.from({length:800},()=>cpuAI.choose()).filter(p=>p.speedChangeSegments[0]?.holdToPlate);
+  for(const type of ["slow","fast","special"]){
+    for(const dir of type==="slow"?[1]:[1,-1]){
+      const plan=holds.find(p=>{
+        const s=p.speedChangeSegments[0];
+        return p.type===type && s.direction===dir &&
+          (type==="slow"?s.start>=.7:dir>0?s.start===0:s.start>=.43&&s.start<=.57);
+      });
+      assert(plan,"missing hold "+type+" "+dir);
+      draws.push(plan);
+    }
+  }
   Math.random=()=>.5;
   let compared=0;
   for(const hz of [30,60,120])for(const plan of draws){
