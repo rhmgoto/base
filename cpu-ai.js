@@ -193,7 +193,7 @@ cpuAI = (() => {
     const x=home.x-200,y=home.y-190,base=defenseField.bases.first;
     const runTime=Math.hypot(home.x-base.x,home.y-base.y)/getRunnerSpeed(activeBatter);
     const fieldTime=Math.min(...[p,left].map(f=>getFielderTravelTime(f,Math.hypot(x-f.x,y-f.y))
-      +.18+Math.hypot(base.x-x,base.y-y)/getArmThrowSpeed(f.arm)));
+      +.18+Math.hypot(base.x-x,base.y-y)/(getArmThrowSpeed(f.arm)*fieldTuning.throwBoost)));
     const depth=out.reduce((v,f)=>v+outfielderStartPoint(f.role).y-f.y,0)/out.length;
     return {left:third,right:first,gap:Math.max(third,first),forward,alert:clamp(forward/84,0,1),
       arm:out.reduce((v,f)=>v+f.arm,0)/out.length,depth,safetyMargin:fieldTime-runTime};
@@ -477,7 +477,7 @@ cpuAI = (() => {
     if(!f)return 0; // first and third can be covered by anonymous receivers
     const bag=getDefenseBasePointByName(base);
     const d=distance(spot(f),bag);
-    return Math.min(.68,Math.max(0,(d-48)/getFielderSpeed(f)-distance(from,bag)/850)*.33);
+    return Math.min(.68,Math.max(0,(d-48)/getFielderSpeed(f)-distance(from,bag)/(850*fieldTuning.throwBoost))*.33);
   }
   function catchRecovery(p){
     const v=p.catchVisual;

@@ -108,7 +108,7 @@ simulateWith(ext,42,function scenarios(){
   }
   const dp=play(1512529);
   assert.equal(dp.contact.action,"diveCatch");assert.equal(dp.outs,2);
-  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[966118,"fumble"]]){
+  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[966118,"drop"],[130,"fumble"]]){
     const miss=play(seed);
     assert.equal(miss.error,type);assert.equal(miss.contact,null);
   }

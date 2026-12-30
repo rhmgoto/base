@@ -323,6 +323,21 @@ fieldScene = (() => {
     }
     catchSteps.set(m.role,{x:dx,y:dy,time:view.time,height:m.height});
   }
+  // 描画専用。走行実績と役割を併用し、反応待ちや短い切り返しでは走り込まない。
+  function chaseStride(m,player,job) {
+    if(view.steal || !player || !job || !m.moving)return;
+    const target=job.kind==="primary" ? getDefenseFielderMovementTarget(player,view.time) : job.aim;
+    const left=target ? length(m,target) : 0;
+    const ratio=m.speed/getFielderSpeed(player);
+    const t=fieldTuning;
+    const continuing=m.wasSprinting && ratio>=t.sprintStop && left>t.sprintRemaining*.46;
+    const starting=ratio>=t.sprintStart && left>=t.sprintRemaining && m.travelled>=t.sprintDistance
+      && m.runTime>=t.sprintDelay;
+    if(m.action==="run" && (continuing || starting)) {
+      m.action="sprint";
+      m.chaseStride=t.sprintStride;
+    }
+  }
   function fielder(x,y,role,name,chosen,player) {
     const m=actor("defense:"+role,pt(x,y),toward({x,y},home));
     Object.assign(m,{role,name,chosen});
@@ -332,13 +347,15 @@ fieldScene = (() => {
       const dir=direction(watch.x-x,watch.y-y,gaze.get(role)??m.dir);
       gaze.set(role,dir);
       if(m.moving) {
-        if(m.action==="run" && m.speed>222)m.action="sprint";
+        chaseStride(m,player,job);
         glance(m,dir);
       } else if(m.action==="ready" && job.kind!=="back") {
         m.action="alert";m.dir=dir;
       }
     }
     fieldBall(m,player);
+    // 捕球姿勢・踏み込みが始まれば走行リズムだけ連続させ、グラブの目標を優先。
+    if(m.action!=="sprint")m.chaseStride=0;
     settleCatchStep(m,x,y);
     if(toss?.relay?.role===role)relayAction(m,toss.relay);
     if(view.coverRole===role)coverAction(m,view.coverBase);

@@ -13,6 +13,14 @@ function human(stage,job){
     for(const [key,speed,display] of [["normal",.85,.87],["slow",.60,.73],["special",1.10,1.10]])
       Object.assign(pitchTypes[key],{speedFactor:1.15*speed,baseKmhFactor:display});
     liveBallTuning.directReboundDistanceScale=1;
+    // H.1の外野だけを拡張前の輪郭に戻して同じ打球座標を比較。
+    const boosted=getFieldingMoveSpeed,profile=getThrowProfile;
+    getFieldingMoveSpeed=x=>boosted(x)/fieldTuning.runBoost;
+    getThrowProfile=(...args)=>{
+      const p=profile(...args);p.throwTime*=fieldTuning.throwBoost;p.throwSpeed/=fieldTuning.throwBoost;return p;
+    };
+    const contour=getActiveFencePolyline;
+    getActiveFencePolyline=(scale=getOutfieldScale())=>contour(scale);
   `;
   engine.simulate=(extra,fn,args)=>simulate(stage,fn,args,replay+extra);
   try{

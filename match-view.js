@@ -266,25 +266,36 @@ matchView = (() => {
       z*=1+amount;x=lerp(x,base.x,amount*2);y=lerp(y,base.y,amount*2);
     } else if(mode!=="内野" && !d.rundown) {
       const origin=defender?getDefenseFielderDrawPosition(defender):ball;
-      const focus=live?base:d.landingTarget||hit?.target||ball;
+      // 返球は中継地点→塁、壁に当たった後は反射後の終点を先読みする。
+      const relay=toss?.relay;
+      const wall=d.livePath?.fence;
+      const rebound=d.wallContactTime!=null && d.livePath?.rebound;
+      const focus=live ? (relay && t<relay.release ? relay.point : base || toss.to)
+        : rebound ? rebound.end : d.landingTarget||hit?.target||ball;
       const companion=partner?getDefenseFielderDrawPosition(partner):origin;
       const eta=live?clamp((t-toss.startTime)/Math.max(.01,toss.throwTime),0,1):0;
-      const ahead=live ? .16:.12;
+      const ahead=live ? .24 : rebound ? .18 : .15;
       const fx=ball.x+clamp((focus.x-ball.x)*ahead,-155,155);
       const fy=ball.y+clamp((focus.y-ball.y)*ahead,-126,126);
       const desired=live?focus:origin;
       const spanX=Math.max(Math.abs(desired.x-ball.x),.56*Math.abs(companion.x-ball.x));
-      const spanY=Math.max(Math.abs(desired.y-ball.y),.48*Math.abs(companion.y-ball.y));
-      const expand=clamp((depth-520)/830,0,1);
-      z=lerp(z,clamp(Math.min(1050/(spanX+420),660/(spanY+380)),.52,mode==="フェンス" ? .73:.84)*wideFactor,expand);
-      x=lerp(x,fx+clamp((desired.x-fx)*.24,-250,250),expand);
-      y=lerp(y,fy+clamp((desired.y-fy)*.24,-184,184)-clamp(lift*.22,0,78),expand);
+      const fenceWeight=wall&&!live ? clamp(1-Math.hypot(ball.x-wall.point.x,ball.y-wall.point.y)/560,0,1) : 0;
+      const topOfPlay=Math.min(p.y,desired.y-118,lerp(ball.y,wall?.point.y??ball.y,fenceWeight)-fieldTuning.wallMargin*fenceWeight);
+      const spanY=Math.max(Math.max(ball.y,desired.y)-topOfPlay,.38*Math.abs(companion.y-ball.y));
+      const expand=clamp((depth-430)/900,0,1);
+      const ceiling=lerp(fieldTuning.zoomMax,fieldTuning.wallZoom,fenceWeight);
+      const fit=Math.min(1080/(spanX+260),656/(spanY+165));
+      z=lerp(z,clamp(fit,fieldTuning.zoomMin,ceiling)*wideFactor,expand);
+      // 離れている間は両者の中間、追いつくにつれて進行方向の空間を優先。
+      const weight=live ? .27 : .23+.21*clamp((Math.max(spanX,spanY)-300)/600,0,1);
+      x=lerp(x,fx+clamp((desired.x-fx)*weight,-430,430),expand);
+      y=lerp(y,fy+clamp((desired.y-fy)*weight,-330,330)-clamp(lift*.46,0,215)-60*fenceWeight,expand);
       if(live&&eta>.65)z=lerp(z,fixed.scale*wideFactor,(eta-.65)/.35);
     }
-    const response=prefs.camera===1?5.8:8.8;
+    const response=fieldTuning.followRate*(prefs.camera===1?.70:1);
     const blend=fresh?1:1-Math.exp(-response*dt);
     const last=fresh?{x,y,z}:cam;
-    const zNow=lerp(last.z,z,fresh?1:1-Math.exp(-5.8*dt));
+    const zNow=lerp(last.z,z,fresh?1:1-Math.exp(-fieldTuning.zoomRate*dt));
     // Limit changes in tracking velocity, especially at a relay or a tag.
     const step=(axis,goal)=>{
       const old=last["v"+axis]||0;
@@ -298,7 +309,7 @@ matchView = (() => {
     const state={mode,x:cx,y:cy,z:zNow,vx,vy};
     // The upper edge reserves space for the score. Hard limits only
     // intervene when a very fast ball would leave the safe rectangle.
-    const top=80+115*clamp(((state.x-ball.x)*state.z-220)/80,0,1);
+    const top=88+113*clamp(((state.x-ball.x)*state.z-220)/80,0,1);
     const offX=clamp(640-state.x*state.z,63-p.x*state.z,1217-p.x*state.z);
     const offY=clamp(463-state.y*state.z,top-p.y*state.z,796-ball.y*state.z);
     state.x=(640-offX)/state.z;state.y=(463-offY)/state.z;

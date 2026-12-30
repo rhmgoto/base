@@ -4491,8 +4491,8 @@ assert(Math.abs(defenseTuningState.fenceHeight - 138) < 0.001, "fence height sho
 assert(Math.abs(defenseTuningState.grassRadius - 2014.8 * 121 / 118) < 0.001, "outfield grass should match the expanded Ohanabi field");
 assert(defenseTuningState.hardBattedBallSpeedScale === 0.8, "hard-hit batted balls should be about twenty percent slower");
 assert(defenseTuningState.fielderMoveSpeedScale === 0.880308, "defensive fielder movement should be another ten percent faster");
-assert(Math.abs(defenseTuningState.fielderSpeed1 - defenseTuningState.oldFielderSpeed36 * 1.2) < 0.001, "fielding speed 1 should be twenty percent faster than the previous low-end baseline");
-assert(Math.abs(defenseTuningState.fielderSpeed10 - defenseTuningState.oldFielderSpeed10 * 0.85) < 0.001, "fielding speed 10 should be 85 percent of the previous top speed");
+assert(Math.abs(defenseTuningState.fielderSpeed1 - defenseTuningState.oldFielderSpeed36 * 1.2 * 1.08) < 0.001, "fielding speed 1 must gain 8% after redistribution");
+assert(Math.abs(defenseTuningState.fielderSpeed10 - defenseTuningState.oldFielderSpeed10 * 0.85 * 1.08) < 0.001, "fielding speed 10 must gain 8% after the existing top-end reduction");
 assert(defenseTuningState.fielderSpeed > defenseTuningState.fielderSpeed1 && defenseTuningState.fielderSpeed < defenseTuningState.fielderSpeed10, "fielding movement should be redistributed across ten steps");
 assert(Math.abs(defenseTuningState.throwSpeed1 - 860) < 0.001, "arm 1 throw speed should be 860");
 assert(Math.abs(defenseTuningState.throwSpeed10 - 1040) < 0.001, "arm 10 throw speed should be 1040");
@@ -4628,9 +4628,9 @@ const fireworksFenceGeometryState = JSON.parse(runInGame(
 ));
 
 assert(fireworksFenceGeometryState.pointCount === 23, "the fireworks stadium should use all sampled background-fence points");
-assert(Math.abs(fireworksFenceGeometryState.centerDistance - 2145.80755448 * 1.15 * 1.07) < 0.001, "Ohanabi should expand from its previous center depth by 7%");
+assert(Math.abs(fireworksFenceGeometryState.centerDistance - 2145.80755448 * 1.15 * 1.07 * 1.08) < 0.001, "Ohanabi must extend the existing center by 8%");
 assert(Math.abs(fireworksFenceGeometryState.leftDistance - fireworksFenceGeometryState.rightDistance) < 18, "the sampled left-center and right-center fence distances should remain visually symmetric");
-assert(Math.abs(fireworksFenceGeometryState.nearLineDistance - 2832 * 1.07) < 2, "the near-line boundary must also expand by 7%");
+assert(Math.abs(fireworksFenceGeometryState.nearLineDistance - 2832 * 1.07 * 1.0223) < 2, "54 degrees must expand just over 2% relative to G.2");
 assert(fireworksFenceGeometryState.battedLeftUsesSampledFence, "left-field batted balls should intersect the sampled background fence");
 assert(fireworksFenceGeometryState.battedRightUsesSampledFence, "right-field batted balls should intersect the sampled background fence");
 assert(fireworksFenceGeometryState.battedLineDistanceDifference < 18, "line-side batted-ball fence distances should remain visually symmetric");
@@ -4663,17 +4663,23 @@ const fireworksExpansionState = JSON.parse(runInGame(context, `(() => {
   const transform = getFireworksDefenseBackgroundTransform();
   const fence = getActiveFencePolyline();
   const previousFence = getActiveFencePolyline(1);
+  const g2 = getActiveFencePolyline(1.07);
   for (let degrees = -55; degrees <= 55; degrees++) {
     const direction = { x: Math.sin(degreesToRadians(degrees)), y: -Math.cos(degreesToRadians(degrees)) };
     const oldHit = getPolylineFenceIntersection(transform.home, direction, previousFence);
     const hit = getPolylineFenceIntersection(transform.home, direction, fence);
-    if (!oldHit || !hit || Math.abs(hit.travelDistance / oldHit.travelDistance - 1.07) > 1e-8)
+    const before = getPolylineFenceIntersection(transform.home,direction,g2);
+    const theta = Math.atan2(Math.abs(direction.x)*498,-direction.y*712);
+    const expected = 1.02+.06*Math.max(0,Math.cos(2*theta));
+    // The old 7% is exact. H.1 uses 23 straight segments between radial samples.
+    if (!oldHit || !hit || !before || Math.abs(before.travelDistance/oldHit.travelDistance-1.07)>1e-8
+        || Math.abs(hit.travelDistance/before.travelDistance-expected)>.00016)
       throw Error("Ohanabi outfield scale mismatch at " + degrees);
   }
   const gains = layout.fenceSourcePoints.map((p, i) =>
-    (transform.home.y - fence[i].y) / ((layout.sourceHomeY - p.y) * transform.verticalScale * 1.07) - 1);
+    (transform.home.y - g2[i].y) / ((layout.sourceHomeY - p.y) * transform.verticalScale * 1.07) - 1);
   const paintedFenceError = Math.max(...layout.fenceSourcePoints.map((p, i) => {
-    const dx = (p.x - layout.sourceHomeX) * transform.horizontalScale;
+    const dx = (fence[i].x-transform.home.x)/layout.outfieldScale;
     const wall = getFireworksArtworkDepth(dx);
     const depth = wall.depth + wall.extra;
     return Math.hypot(transform.home.x + dx * layout.outfieldScale - fence[i].x,
@@ -4696,7 +4702,7 @@ assert(JSON.stringify(fireworksExpansionState.before.second) === JSON.stringify(
 assert(fireworksExpansionState.centerMeters === 121 && fireworksExpansionState.lineMeters === 98, "Ohanabi center and foul-line fences must both move three meters farther away");
 assert(fireworksExpansionState.allFencePointsMovedOut && fireworksExpansionState.paintedFenceError < 1e-8, "every painted fence point must coincide with the expanded collision boundary");
 const depthGains = fireworksExpansionState.gains;
-assert(Math.abs(depthGains[0]) < 1e-8 && Math.abs(depthGains.at(-1)) < 1e-8, "both poles must expand exactly 7% without the additional center boost");
+assert(Math.abs(depthGains[0]) < 1e-8 && Math.abs(depthGains.at(-1)) < 1e-8, "G.2 pole expansion must remain 7% before H.1");
 assert(Math.abs(depthGains[11] - 0.15) < 1e-8 && depthGains.every((g, i) =>
   i === 0 || (i <= 11 ? g > depthGains[i - 1] : g < depthGains[i - 1])), "extra depth must taper from center to both poles");
 assert(fireworksExpansionState.innerScales.every(scale => scale === 1), "the painted infield must keep its original scale");
@@ -4786,7 +4792,7 @@ const homeRunFireworksState = JSON.parse(runInGame(
     homerBall.ballTime = 0.9;
     homerBall.target = {
       x: field.plateX,
-      y: defenseField.bases.home.y - defenseField.fenceDistance - 520
+      y: defenseField.bases.home.y - getFenceTravelDistanceForDirection({x:0,y:-1}) - 520
     };
     const fireworks = createHomeRunFireworks(homerBall);
     bases.first = makeBaseRunner(findById(batters, "ichiro"));
@@ -5641,9 +5647,9 @@ assert(throwProfileState.normalLongTime > throwProfileState.normalShortTime, "lo
 assert(throwProfileState.normalLongArc > throwProfileState.normalShortArc, "long throws should have a higher arc");
 assert(throwProfileState.strongLongTime < throwProfileState.weakLongTime, "strong-arm fielders should throw long balls faster");
 assert(throwProfileState.strongLongArc < throwProfileState.weakLongArc, "strong-arm fielders should throw long balls on a lower arc");
-assert(Math.abs(throwProfileState.normalShortSpeed - 940) < 0.001, "arm 5 should use the linear speed between 860 and 1040");
-assert(Math.abs(throwProfileState.strongShortSpeed - 1040) < 0.001, "arm 10 should throw at speed 1040");
-assert(Math.abs(throwProfileState.weakShortSpeed - 860) < 0.001, "arm 1 should throw at speed 860");
+assert(Math.abs(throwProfileState.normalShortSpeed - 940 * 1.04) < 0.001, "arm 5 must gain 4% on the linear curve");
+assert(Math.abs(throwProfileState.strongShortSpeed - 1040 * 1.04) < 0.001, "arm 10 must gain 4% over 1040");
+assert(Math.abs(throwProfileState.weakShortSpeed - 860 * 1.04) < 0.001, "arm 1 must gain 4% over 860");
 assert(throwProfileState.weakLongBounce === true, "weak arms should bounce deep outfield throws");
 assert(throwProfileState.normalLongBounce === true, "average arms should bounce deep outfield throws");
 assert(throwProfileState.strongLongBounce === false, "strong arms should be able to reach deep throws without a bounce");
@@ -6029,7 +6035,7 @@ const variedBattedBallState = JSON.parse(runInGame(
       builtFenceLinerHeight: builtFenceLiner.maxHeight,
       shortFenceLinerWallHit: shortFenceLiner.wallHit,
       shortFenceLinerOver: shortFenceLiner.fenceOver,
-      shortFenceLinerLandingBeforeFence: shortFenceLiner.flightDistance < defenseField.fenceDistance,
+      shortFenceLinerLandingBeforeFence: shortFenceLiner.flightDistance < getFenceIntersectionFromPoint(shortFenceLiner.origin,shortFenceLiner.direction).travelDistance,
       homerFenceLinerOver: homerFenceLiner.fenceOver,
       homerFenceLinerTrajectory: homerFenceLiner.trajectory,
       homerFenceLinerHeight: homerFenceLiner.maxHeight,
@@ -10486,7 +10492,13 @@ const outfieldPositionAndRollState = JSON.parse(runInGame(
     return JSON.stringify({
       depths,
       // 外野の深さは script.js の定数を正とする (以前は 0.92 を直接書いていた)
-      expectedDepth: (outfieldStartDepthRatio - 3 / getCurrentStadium().centerFenceMeters) * 1.035 / 1.07,
+      expectedDepth:Object.fromEntries(outfielders.map(f=>{
+        const h=defenseField.bases.home,dir=normalize({x:f.x-h.x,y:f.y-h.y});
+        const old=getPolylineFenceIntersection(h,dir,getActiveFencePolyline(1.07)).travelDistance;
+        const now=getFenceBoundaryDistanceForPoint(f);
+        const depth=(outfieldStartDepthRatio - 3/getCurrentStadium().centerFenceMeters)*1.035/1.07;
+        return [f.role,(old*depth+(now-old)*.5)/now];
+      })),
       outfieldStartDepthRatio,
       normalRollDistance,
       longerRollDistance,
@@ -10516,9 +10528,9 @@ const outfieldPositionAndRollState = JSON.parse(runInGame(
   })()`
 ));
 
-assert(Math.abs(outfieldPositionAndRollState.depths.L - outfieldPositionAndRollState.expectedDepth) < 0.01, "left fielder should move back by half of the proportional depth increase");
-assert(Math.abs(outfieldPositionAndRollState.depths.C - outfieldPositionAndRollState.expectedDepth) < 0.01, "center fielder should move back by half of the proportional depth increase");
-assert(Math.abs(outfieldPositionAndRollState.depths.R - outfieldPositionAndRollState.expectedDepth) < 0.01, "right fielder should move back by half of the proportional depth increase");
+assert(Math.abs(outfieldPositionAndRollState.depths.L - outfieldPositionAndRollState.expectedDepth.L) < 0.01, "left fielder should move back by half of the proportional depth increase");
+assert(Math.abs(outfieldPositionAndRollState.depths.C - outfieldPositionAndRollState.expectedDepth.C) < 0.01, "center fielder should move back by half of the proportional depth increase");
+assert(Math.abs(outfieldPositionAndRollState.depths.R - outfieldPositionAndRollState.expectedDepth.R) < 0.01, "right fielder should move back by half of the proportional depth increase");
 assert(outfieldPositionAndRollState.outfieldGrounderLinerScale === 1.95, "outfield grounders and liners should use the increased roll scale");
 assert(["L", "C", "R"].includes(outfieldPositionAndRollState.frontDropChoiceRole), "center-front outfield drops should make an outfielder charge forward");
 // 外野に落ちる打球で外野手が守備位置に突っ立ってしまわないよう、深すぎない位置に立たせる

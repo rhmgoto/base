@@ -272,7 +272,11 @@ if(require.main===module){
     assert(d.tag&&d.runs===1&&d.target==="home");
     assert(!e.air&&e.role==="C"&&e.runs===1&&e.surface==="ground");
     // A late throw home can now be followed by a return throw to third.
-    assert(f.wall&&f.wall<f.caught&&f.release-f.wall<.08&&f.targets.includes("home"));
+    // 拡張後は中央右で捕球が遅れ、走者は本塁に突入せず二塁での攻防になる。
+    assert(f.wall&&f.wall<f.caught&&f.release-f.wall<.08&&f.targets.includes("second"));
+    // 中央寄りの早い処理では、本塁返球から三塁への転送まで確認する。
+    const backHome=test({...cases[5],x:.06,hz,frameClock:true});
+    assert(backHome.wall && backHome.targets.includes("home") && backHome.targets.at(-1)==="third");
     assert(f.outs===1 && !f.runs && f.bases.length===2);
     assert(g.jump&&g.air&&g.tag&&g.target==="third"&&!g.wall);
     assert(h.lead>.8&&h.air&&!h.runs&&!h.bases.length);

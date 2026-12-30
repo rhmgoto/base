@@ -25,6 +25,9 @@ function repeatGames(style){
     audioSettings.soundEffects=style!=="シンプル";
     StadiumAudio.prefs.shortHR=style==="シンプル";
   }
+  // 本体の固定ステップと同じ時刻を使い、演出の有無で休止中の端数を持ち込まない。
+  let step=0;
+  gameClock.sampled=1000;
   for(let i=0;i<6;i++){
     let state=2312+i;
     Math.random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
@@ -39,6 +42,7 @@ function repeatGames(style){
         gameClock.offset+=tickMs;
         continue;
       }
+      gameClock.sampled=Math.round((1000+(++step)*tickMs)*1e6)/1e6;
       update(tickMs);
     }
     assert.equal(gamePhase,"gameover");
@@ -150,7 +154,8 @@ function cases(){
   // Keep the close play at home independent of the CPU's quick-throw rate.
   cpuAI.quickThrow=()=>false;
   startTrial(42484);
-  defenseState.fielders.find(f=>f.role==="R").arm=8;
+  // 拡張後は肩8だと0.057秒差。肩9で従来と同じ僅差（0.027秒）を検証。
+  defenseState.fielders.find(f=>f.role==="R").arm=9;
   progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   cpuAI.quickThrow=quickThrow;
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){

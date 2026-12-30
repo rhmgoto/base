@@ -51,14 +51,16 @@ const FieldMotion = (() => {
       if(dt>0) {
         if(len>.22 && len/dt>12) {
           const d=direction(dx,dy,s.dir);
-          if(!s.travel) s.goAt=t;
+          if(!s.travel){s.goAt=t;s.runOrigin=s.distance;}
           if(s.travel && d!==s.dir) {
+            if(Math.cos((s.dir-d)*tau/8)<.1)s.runOrigin=s.distance;
             s.turnAt=t;
             s.turnSide=Math.sign(dx*vector(s.dir).y-dy*vector(s.dir).x)||Math.sign(dx)||1;
           }
           s.travel=true;s.moveAt=t;s.dir=d;
           s.distance+=len;
-          s.strideLength=(runner?126:114)*(.70+.30*smooth(60,230,len/dt));
+          const stride=(runner?126:114)*(.70+.30*smooth(60,230,len/dt));
+          s.strideLength=s.chaseStride||stride;
           s.stride=(s.stride+len/s.strideLength)%1;
           s.speed=len/dt;
           s.x=p.x;s.y=p.y;
@@ -72,12 +74,13 @@ const FieldMotion = (() => {
       const run=runner?"runnerRun":"run";
       const action=s.travel ? (t-s.turnAt<.19 ? (runner?"runnerTurn":"turn") : run)
         : t-s.stopAt<.2 ? "brake" : runner?"runnerReady":"ready";
-      return {runner,action,dir:s.dir,time:t,seed:s.seed,stride:s.stride,moving:s.travel,
+      return {runner,action,wasSprinting:s.action==="sprint",travelled:s.distance-(s.runOrigin||0),runTime:t-s.goAt,dir:s.dir,time:t,seed:s.seed,stride:s.stride,moving:s.travel,
         strideLength:s.strideLength, acceleration:1-smooth(0,.24,t-s.goAt),speed:s.speed??0,distance:s.distance,
         turn:(s.turnSide||1)*(1-smooth(0,.19,t-s.turnAt)),brake:1-smooth(0,.2,t-s.stopAt)};
     }
     function commit(key,m) {
       const s=players.get(key);
+      s.chaseStride=m.chaseStride;
       if(s.action!==m.action) { s.action=m.action;s.since=m.time; }
       m.since=s.since;
       m.elapsed=m.time-s.since;
@@ -131,12 +134,12 @@ const FieldMotion = (() => {
 
   // 演出の走り。進行方向と上下の平面で膝を前に曲げてから、画面に投影する。
   // 接地中の足運びは塁間の歩数に同期。蹴り上げた靴は腰の下を通す。
-  function showStride(s,i,phase,sweep,f,depth) {
+  function showStride(s,i,phase,sweep,f,depth,chase=0) {
     const sign=i?1:-1;
     const swing=unit((phase-.375)/.625);
     const lift=Math.sin(Math.PI*swing);
     const step=phase<.375?sweep*(.5-phase/.375):sweep*(smooth(.08,.94,swing)-.5)-21*lift;
-    const y=-36-lift*(48+15*Math.cos(Math.PI*swing));
+    const y=-36-lift*(48+15*Math.cos(Math.PI*swing)+chase*(17+12*Math.cos(Math.PI*swing)));
     const forward=step-12;
     const down=y-s.hip.y-30;
     const length=Math.hypot(forward,down);
@@ -146,7 +149,7 @@ const FieldMotion = (() => {
     const foot=pt(sign*depth*37+f*step,y+depth*step*.16-sign*f*5);
     s.feet[i]=foot;
     s.knees[i]=pt((hip.x+foot.x)/2+f*down*bend,
-      (hip.y+foot.y)/2-forward*bend+depth*down*bend*.16);
+      (hip.y+foot.y)/2-forward*bend+depth*down*bend*.16-chase*lift*15);
     s.angles[i]=f*lift*(.44+.65*Math.cos(Math.PI*swing));
   }
 
@@ -200,7 +203,8 @@ const FieldMotion = (() => {
       const start=m.acceleration||0;
       const phase=m.stride%1;
       // In the sprint frames the ankle sits above the heel, behind the cleat's centre.
-      const sprinting=(m.show||runner)&&k==="sprint";
+      const sprinting=k==="sprint";
+      const chase=sprinting&&!runner&&!m.show ? smooth(0,.12,m.elapsed??.12) : 0;
       if(sprinting){
         s.showLegs=true;s.cleatOffset=f*24;
         s.hip.y=-162;
@@ -213,12 +217,19 @@ const FieldMotion = (() => {
       s.tilt=weight*(f*(.23+.09*effort+.19*start)+turning*.29);
       s.headTilt=-s.tilt*.45;
       s.headShift=f*(13+start*12)*weight;
+      if(chase){
+        // 背走では奥行き方向の振りを上下動に投影し、横走りでは腰と頭を前に倒す。
+        s.hip.y+=chase*(11*Math.abs(depth)+3*bob);
+        s.tilt+=chase*f*.115;
+        s.headShift+=chase*f*13;
+        s.headTilt+=chase*(.025*bob-.058*f);
+      }
       s.open=false;
       for(let i=0;i<2;i++) {
         const sign=i===0?-1:1;
         const t=(phase+i*.5)%1;
         if(sprinting) {
-          showStride(s,i,t,sweep,f,depth);
+          showStride(s,i,t,sweep,f,depth,chase);
         } else {
           const flight=unit((t-.375)/.625);
           const heel=Math.sin(Math.PI*flight);
@@ -233,9 +244,9 @@ const FieldMotion = (() => {
         const arm=-Math.cos(t*tau+.32)*(.52+effort*.47+start*.12);
         if(k!=="carry" || i===0) {
           // Keep the far fist above the belt on the backswing.
-          const swing=sprinting?8+arm*32:arm*((runner?72:56)+depth*18);
-          s.hands[i]=between(s.hands[i],pt(sign*depth*117+f*(39+arm*133),s.hip.y-23-swing),weight);
-          s.elbows[i]=pt(sign*depth*97+f*(3+arm*75),s.hip.y-23-arm*23);
+          const swing=sprinting?8+arm*(32+chase*(30+depth*19)):arm*((runner?72:56)+depth*18);
+          s.hands[i]=between(s.hands[i],pt(sign*depth*(117-22*chase*arm)+f*(39+arm*(133+chase*17)),s.hip.y-23-swing),weight);
+          s.elbows[i]=pt(sign*depth*97+f*(3+arm*75),s.hip.y-23-arm*(23+chase*17));
         }
         if(i===1) s.gloveAngle=arm*.34;
       }

@@ -126,11 +126,11 @@ function scenarios(){
     if(!decide({depth:1500,run:1}).advance&&decide({depth:1500,run:10}).advance)cases.speed++; // 42
     if(!plain.advance&&dive.advance)cases.dive++; // 43
   }
-  // 送球速度の変更後は深さ1480で通常捕球でも走る場合がある。
-  // 同じ条件で少し浅い位置も測り、両地点を合わせて従来の75%を要求する。
+  // H.1では深さ1440でダイブ後も自重する。判断が分かれる帯を2点×24回調べる。
+  assert(!decide({depth:1440,dive:true}).advance);
   for(let n=0;n<24;n++){
-    const plain=decide({depth:1440});
-    const cover=decide({depth:1440,cover:1200}),dive=decide({depth:1440,dive:true});
+    const plain=decide({depth:1490});
+    const cover=decide({depth:1490,cover:1200}),dive=decide({depth:1490,dive:true});
     assert(dive.receive>plain.receive&&cover.receive>plain.receive);
     if(!plain.advance&&cover.advance)cases.cover++;
     if(!plain.advance&&dive.advance)cases.dive++;

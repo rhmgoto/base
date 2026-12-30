@@ -1248,6 +1248,19 @@ const defenseRangeTuning = {
 
 // 元の大花火球場の芝とフェンスの境界を5度刻みで採取した判定用の原座標。
 // 夏の背景はこの点列をフィールド座標に変換して作成。新しい画像の寸法とは独立。
+// 第4-H.1。球場は大花火のみ、野手は全球場。倍率は第4-G.2に対する値。
+const fieldTuning = Object.freeze({
+  centerExpansion: 1.08, poleExpansion: 1.02, // 塁間で縦横比を直し、倍角の余弦で補間
+  followFence: 0.5, // 外野手は新旧フェンスの差の半分だけ後退
+  runBoost: 1.08, throwBoost: 1.04, // 守備の最高速と送球飛行速度
+  sprintStart: .85, sprintStop: .70, // 自分の最高速に対する開始・解除の比率
+  sprintDistance: 48, sprintRemaining: 85, sprintDelay: .20, // 継続距離、残り距離、秒
+  sprintStride: 88, // 一周期で進む距離。足の位相は実際の移動量から求める
+  zoomMin: .51, zoomMax: .84, wallZoom: .75, // 外野の標準倍率
+  followRate: 8.4, zoomRate: 5.4, wallMargin: 208 // 追従とズームの応答、壁の上の余白
+});
+
+const fireworksFenceCache = new Map();
 const fireworksDefenseBackgroundLayout = Object.freeze({
   centerDepthIncrease: 0.15,
   outfieldScale: 1.07,
@@ -1324,9 +1337,11 @@ function outfielderStartPoint(side, depthRatio = outfieldStartDepthRatio) {
     : realFieldMetrics.centerFieldFenceMeters;
   // 守備開始位置は拡張前と、フェンスに比例して下げた位置の中間。
   const scale = getOutfieldScale();
-  const activeFenceDistance = getFenceTravelDistanceForDirection(direction) * (1 + 1 / scale) / 2;
+  const current=getFenceTravelDistanceForDirection(direction);
+  const previous=priorFenceDistance(direction) ?? current;
+  const activeFenceDistance = previous * (1 + 1 / scale) / 2;
   const forwardUnits = 3 / Math.max(0.001, centerFenceMeters / Math.max(1, activeFenceDistance));
-  const depth = Math.max(0, activeFenceDistance * activeDepthRatio - forwardUnits);
+  const depth = Math.max(0, activeFenceDistance * activeDepthRatio - forwardUnits + (current-previous)*fieldTuning.followFence);
   return clampOutfielderBeyondRiversideRiver(clampPointInsideFence({
     x: center.x + direction.x * depth,
     y: center.y + direction.y * depth
@@ -1351,7 +1366,7 @@ function infielderStartPoint(role) {
 
 // 守備範囲や投手の立ち位置は、外野の拡張前と同じ縮尺を使う。
 function getFieldUnitsForMeters(meters, direction = { x: 0, y: -1 }) {
-  const fenceTravelDistance = getFenceTravelDistanceForDirection(direction) / getOutfieldScale();
+  const fenceTravelDistance = (priorFenceDistance(direction) ?? getFenceTravelDistanceForDirection(direction)) / getOutfieldScale();
   const metersPerUnit = getMetersPerBattedBallFieldUnit({
     direction,
     fenceTravelDistance
@@ -7989,7 +8004,7 @@ function stealRelay(s,t,cut){
   matchEvents?.receiveSound(initial);
   const role=cut?"P":"2B",f=getDefensiveLineup(fieldingTeam()).find(p=>p.role===role);
   const from=cut?s.cutPoint:initial.to,to={...defenseField.bases.home};
-  const profile=getThrowProfile(f,Math.hypot(from.x-to.x,from.y-to.y),{from,targetBase:"home"});
+  const profile=getThrowProfile(f,Math.hypot(from.x-to.x,from.y-to.y),{from,targetBase:"home",steal:true});
   const startTime=t+stealTuning.catcherReleaseDelaySeconds,endTime=startTime+profile.throwTime;
   s.throw={from,to,role,startTime,endTime,throwTime:profile.throwTime,tagTime:Math.max(endTime+.12,s.partner.arrivalTime),
     targetBase:"home",safe:s.partner.arrivalTime<=endTime+.12,relayHome:true,manual:initial.manual};
@@ -8007,7 +8022,7 @@ function updatePartnerSteal(s,t){
       const arrival=getRunnerRouteDistance(route)/getStealRunnerSpeed(runner);
       const receiver=getDefensiveLineup(fieldingTeam()).find(p=>p.role==="2B");
       const distance=getRunnerRouteDistance([defenseField.bases.second,defenseField.bases.home]);
-      const estimate=getThrowProfile(receiver,distance,{from:defenseField.bases.second,targetBase:"home"});
+      const estimate=getThrowProfile(receiver,distance,{from:defenseField.bases.second,targetBase:"home",steal:true});
       // Estimate the return via second, without reading the defender's next input.
       const observed=Math.min(1,(t-toss.startTime)/toss.throwTime)*distance;
       const remaining=(distance-observed)/Math.max(1,observed/(t-toss.startTime));
@@ -13721,7 +13736,8 @@ function updateRundown(elapsed, previousBatterPoint = null) {
   if (chase.moving) {
     const target = getDefenseBasePointByName(chase.targetBase);
     const distance = Math.hypot(target.x - chase.x, target.y - chase.y);
-    const step = Math.min(1, getFielderSpeed(chase.fielder) * 3 * dt / Math.max(0.001, distance));
+    const speed=getFielderSpeed(chase.fielder)/(defenseState.pickoff ? fieldTuning.runBoost : 1);
+    const step = Math.min(1, speed * 3 * dt / Math.max(0.001, distance));
     chase.x = lerp(chase.x, target.x, step);
     chase.y = lerp(chase.y, target.y, step);
     defenseState.lastManualThrowCommandTime = elapsed;
@@ -14685,7 +14701,9 @@ function getThrowProfile(fielder, distance, options = {}) {
         height: clamp(22 + (longOutfieldHomeThrow ? 9 - arm : 8 - arm) * 5 + longThrowFactor * 18, 28, longOutfieldHomeThrow ? 74 : 62)
       }
     : null;
-  return { throwSpeed, throwTime, arcHeight, longThrowFactor, bounce };
+  // 最低時間・遠投・バウンドの計算後に一度だけ適用する。捕球や持ち替えは含めない。
+  const boost=options.steal || (gamePhase==="defense" && defenseState.pickoff) ? 1 : fieldTuning.throwBoost;
+  return { throwSpeed:throwSpeed*boost, throwTime:throwTime/boost, arcHeight, longThrowFactor, bounce };
 }
 
 function isLongOutfieldHomeThrow(fielder, distance, options = {}) {
@@ -15025,15 +15043,33 @@ function getOutfieldScale() {
   return getCurrentStadium().id === "fireworks" ? fireworksDefenseBackgroundLayout.outfieldScale : 1;
 }
 
-function getActiveFencePolyline(scale = getOutfieldScale()) {
+// 旧輪郭を本塁から放射状に拡張。原画と物理の両方で同じ標本を使う。
+function fireworksExpansion(x, depth) {
+  const { home, first } = defenseField.bases;
+  const angle = Math.atan2(Math.abs(x) * (home.y - first.y), depth * (first.x - home.x));
+  return lerp(fieldTuning.poleExpansion,fieldTuning.centerExpansion,Math.max(0,Math.cos(2*angle)));
+}
+
+function getActiveFencePolyline(scale) {
   if (getCurrentStadium().id !== "fireworks") return null;
-  const layout = fireworksDefenseBackgroundLayout;
-  const transform = getFireworksDefenseBackgroundTransform(defenseField.fenceDistance * scale);
-  return fireworksFenceProfile.map(({ dx, depth, extra }) => ({
-    x: transform.home.x + dx * transform.horizontalScale,
-    y: transform.home.y - (depth + extra) * transform.verticalScale,
-    fenceHeight: defenseField.fenceHeight * layout.fenceHeightScale
-  }));
+  // 明示倍率の指定は比較用。1 は旧球場、1.07 は第4-G.2。
+  const home=getFenceCenter(), distance=defenseField.fenceDistance, height=defenseField.fenceHeight;
+  const saved=fireworksFenceCache.get(scale);
+  if(saved && saved.distance===distance && saved.height===height && saved.x===home.x && saved.y===home.y)return saved.points;
+  const layout=fireworksDefenseBackgroundLayout;
+  const transform=getFireworksDefenseBackgroundTransform(distance*(scale??layout.outfieldScale));
+  const points=fireworksFenceProfile.map(({dx,depth,extra})=>{
+    const x=dx*transform.horizontalScale, y=(depth+extra)*transform.verticalScale;
+    const factor=scale==null ? fireworksExpansion(x,y) : 1;
+    return {x:home.x+x*factor,y:home.y-y*factor,fenceHeight:height*layout.fenceHeightScale};
+  });
+  fireworksFenceCache.set(scale,{distance,height,x:home.x,y:home.y,points});
+  return points;
+}
+
+function priorFenceDistance(direction,origin=getFenceCenter()) {
+  const line=getActiveFencePolyline(getOutfieldScale());
+  return line && getPolylineFenceIntersection(origin,normalize(direction),line)?.travelDistance;
 }
 
 function crossFenceVectors2d(a, b) {
@@ -15373,8 +15409,12 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     ? getPolylineFenceIntersection(origin, direction, getActiveFencePolyline(1)) : null;
   const referenceTravel = referenceFence?.travelDistance ?? fenceTravelDistance;
   const flightScale = referenceFence ? fenceTravelDistance / referenceTravel : 1;
+  const previousTravel = referenceFence ? priorFenceDistance(direction,origin) ?? fenceTravelDistance : fenceTravelDistance;
+  let displayFence = isGrounder || isBunt || isPopupFly ? previousTravel : fenceTravelDistance;
   if (fenceIntersection && getCurrentStadium().id === "fireworks") {
-    distance *= getDirectionalFieldScale(direction) / getOutfieldScale();
+    // 従来の飛距離計算に今回の拡張分を入れない。深い打球だけ下の flightScale で変換。
+    distance *= (priorFenceDistance(direction) ?? getFenceTravelDistanceForDirection(direction))
+      / defenseField.fenceDistance / getOutfieldScale();
   }
   const activeFenceHeight = fenceIntersection?.fenceHeight ?? defenseField.fenceHeight;
   const forceUnifiedWallHit = Boolean(battedProfile?.unifiedForceWallHit && fairDeepFlight && fenceIntersection);
@@ -15442,7 +15482,10 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   if (driveArc) {
     const metersPerUnit = getMetersPerBattedBallFieldUnit({ direction, fenceTravelDistance });
     distance = driveArc.rangeMeters * (getCurrentStadium().airCarryScale ?? 1) / metersPerUnit;
-    landingDistance = distance;
+    // 打球の評価・滞空時間・高さは公称距離のまま。内野では従来の座標に戻す。
+    const u=clamp((distance/fenceTravelDistance-.46)/.34,0,1);
+    displayFence=lerp(previousTravel,fenceTravelDistance,u*u*(3-2*u));
+    landingDistance = displayFence === fenceTravelDistance ? distance : distance * (displayFence / fenceTravelDistance);
   }
   const isHardOutfieldHit = isHardOutfieldBounce || (isLiner && power >= 0.78 && landingDistance > 620);
   const isHardBattedBall = (isGrounder && power >= hardGrounderTuning.minPower)
@@ -15628,14 +15671,14 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   }
   const lowGravityTimeScale = !isGrounder && !isBunt ? (getCurrentStadium().lowGravityTimeScale ?? 1) : 1;
   let ballTime = driveArc
-    ? driveArc.seconds * (flightDistance / distance) * lowGravityTimeScale
+    ? driveArc.seconds * (flightDistance / landingDistance) * lowGravityTimeScale
     : (baseBallTime / (ballSpeedMultiplier * battedBallPaceMultiplier) + flightDistance / (baseBallSpeed * (1 + gain)))
     * lowGravityTimeScale
     * (battedProfile?.unifiedFlightTimeScale ?? 1)
     * (trajectory === "fly" ? flyBallFlightTimeScale : 1);
   const flightDistanceMeters = getBattedBallDistanceMeters(flightDistance, {
     direction,
-    fenceTravelDistance
+    fenceTravelDistance: wallHit || fenceOver ? fenceTravelDistance : displayFence
   });
   const maxHeightMeters = getBattedBallDistanceMeters(maxHeight, {
     direction,
@@ -16456,7 +16499,7 @@ function getFieldingMoveSpeed(fieldingRating) {
   const ratingProgress = clamp((getOpenEndedAbilityRating(fieldingRating) - 1) / 9, 0, 1);
   const ratingSpeedScale = lerp(1, defenseFielderTopRatingSpeedScale, ratingProgress);
   return (abilitySpeedBaseRating + getRedistributedFieldingMovementRating(fieldingRating))
-    * fielderSpeedUnit * defenseFielderMoveSpeedScale * ratingSpeedScale;
+    * fielderSpeedUnit * defenseFielderMoveSpeedScale * ratingSpeedScale * fieldTuning.runBoost;
 }
 
 // 旧原画からの拡大率を検証するために残す。夏の原画は拡大後の座標で作成済み。
@@ -17948,9 +17991,15 @@ function updateFieldAssignments(t) {
       && t < toss.startTime && toss.throwTime>1.3 && dist(toss.from,toss.to)>1720) {
     const f=fielders[relayRole], lane=jobs[relayRole].aim;
     const cut=dist(toss.from,lane)/dist(toss.from,toss.to);
-    const at=toss.startTime+(toss.throwTime-.11)*cut;
+    // 旧飛行時間には中継の持ち替えも含まれていた。両区間の飛行分だけを短縮する。
+    const exchange=.11, correction=exchange*(1-1/fieldTuning.throwBoost);
+    const at=toss.startTime+(toss.throwTime+correction-exchange)*cut;
     if (at-t > dist(pos(f),lane)/getFielderSpeed(f)+.18+(cpuAI?.relayBuffer?.() ?? 0)) {
-      toss.relay={role:relayRole,point:lane,at,release:at+.11};
+      toss.relay={role:relayRole,point:lane,at,release:at+exchange};
+      for(const key of ["throwTime","endTime","baseTouchTime","tagTime","holdDeadline"]){
+        if(Number.isFinite(toss[key]))toss[key]+=correction;
+      }
+      toss.safe=isDefenseThrowSafeAtBase(toss.targetBase,toss.endTime,play.runner,play.baseRunners,play.outcome);
     }
   }
   if (flight && toss.relay && t<toss.relay.release+.26) {
@@ -18795,11 +18844,14 @@ function wallRebound(hit,intersection,speed,height) {
   const tangent=liveBallTuning.wallTangent;
   const reflected={x:tangent*(v.x-dot*n.x)-normal*n.x,y:tangent*(v.y-dot*n.y)-normal*n.y};
   const dir=normalize(reflected);
+  // 反発の非線形な減速は旧座標の速度で計算し、距離だけ新しい座標に戻す。
+  const prior=hit.origin && priorFenceDistance(v,hit.origin);
+  const projection=prior && intersection.travelDistance ? intersection.travelDistance/prior : 1;
   const outgoing=speed*Math.hypot(reflected.x,reflected.y);
   const drop=clamp(Math.sqrt(height/300),0,.84);
   // More time above the turf means less loss to rolling friction.
   const scale=hit.wallHit ? liveBallTuning.directReboundDistanceScale : 1;
-  const carry=outgoing*clamp(.24+outgoing/850+drop*.45,.24,1.35)*scale;
+  const carry=outgoing*clamp(.24+outgoing/projection/850+drop*.45,.24,1.35)*scale;
   const end=clampPointInsideFence({x:point.x+dir.x*carry,y:point.y+dir.y*carry},0);
   const distance=Math.hypot(end.x-point.x,end.y-point.y);
   // 直撃は減速の強さを保って反射速度を下げ、落下中に水平移動が止まらないようにする。
@@ -22829,16 +22881,34 @@ const fireworksArtwork = {
   ]
 };
 
-// 原画の各列で、フェンスの線分と同じ比率で奥行きを補間する。
-function getFireworksArtworkDepth(x) {
-  const { horizontalScale, verticalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
-  const i = fireworksFenceProfile.findIndex(p => p.dx * horizontalScale >= x);
-  if (i < 0 || x < fireworksFenceProfile[0].dx * horizontalScale) return null;
-  const a = fireworksFenceProfile[Math.max(0, i - 1)], b = fireworksFenceProfile[i];
-  const t = i === 0 ? 0 : (x - a.dx * horizontalScale) / ((b.dx - a.dx) * horizontalScale);
-  const depth = lerp(a.depth, b.depth, t) * verticalScale;
-  const extra = lerp(a.extra, b.extra, t) * verticalScale;
-  return { depth, extra };
+// 旧原画の列と新しい壁の座標を対応づける。外側は遠景の端に滑らかに戻す。
+function fireworksArtColumns() {
+  const {horizontalScale,verticalScale}=getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
+  const outline=fireworksFenceProfile.map(p=>{
+    const source=p.dx*horizontalScale, depth=p.depth*verticalScale;
+    const oldWall=depth+p.extra*verticalScale;
+    const k=fireworksExpansion(source,oldWall);
+    return {source,x:source*k,depth,wall:oldWall*k};
+  });
+  // 横方向はスコアボードをほぼ原寸に保ち、両ポール間に緩く分配。
+  // 新輪郭の各折点で原画側の足元を逆引きする。
+  const columns=outline.map((p,i)=>{
+    const source=p.x/fieldTuning.poleExpansion;
+    const j=clamp(outline.findIndex(v=>v.source>=source || v===outline.at(-1)),1,outline.length-1);
+    const a=outline[j-1],b=outline[j];
+    const depth=lerp(a.depth,b.depth,(source-a.source)/(b.source-a.source));
+    return {source,x:p.x,depth,extra:p.wall-depth};
+  });
+  const edge=side=>({source:side*3160,x:side*3160,depth:1600,extra:0});
+  return [edge(-1),...columns,edge(1)];
+}
+
+function getFireworksArtworkDepth(x,columns=fireworksArtColumns(),axis="x") {
+  const i=columns.findIndex(p=>p[axis]>=x);
+  if(i<1)return {x,source:x,depth:1600,extra:0};
+  const a=columns[i-1], b=columns[i], t=(x-a[axis])/(b[axis]-a[axis]);
+  return {source:lerp(a.source,b.source,t),x:lerp(a.x,b.x,t),
+    depth:lerp(a.depth,b.depth,t),extra:lerp(a.extra,b.extra,t)};
 }
 
 // 街並みを中央で水平に保ち、樹木と観客席の間でフェンスの奥行きに接続する。
@@ -22854,21 +22924,23 @@ function getFireworksStandLift(x, depth, extra, centerLift) {
 function buildFireworksOutfield(image) {
   if (typeof document.createElement !== "function") return null;
   const { unitsPerPixel: unit, homeX, homeY } = fireworksArtwork;
-  const { horizontalScale } = getFireworksDefenseBackgroundTransform(getStadiumFenceDistance(stadiumPresets.fireworks));
-  const left = Math.floor(homeX + fireworksFenceProfile[0].dx * horizontalScale / unit);
-  const right = Math.ceil(homeX + fireworksFenceProfile[fireworksFenceProfile.length - 1].dx * horizontalScale / unit);
+  const columns=fireworksArtColumns();
+  const left=Math.floor(homeX+columns[0].x/unit);
+  const right=Math.ceil(homeX+columns.at(-1).x/unit);
   const bottom = homeY - 1600 / unit;
   const layer = document.createElement("canvas");
   layer.width = right - left;
-  layer.height = bottom;
+  layer.height = homeY - 900 / unit;
   const brush = layer.getContext("2d");
   if (!brush) return null;
-  const centerLift = getFireworksArtworkDepth(0).extra;
+  const centerLift = getFireworksArtworkDepth(0,columns).extra;
   for (let col = 0; col < layer.width; col++) {
-    const src = left + col;
-    const x = (src + 0.5 - homeX) * unit;
-    const wall = getFireworksArtworkDepth(x);
-    if (!wall) continue;
+    const x = (left+col+.5-homeX)*unit;
+    const wall = getFireworksArtworkDepth(x,columns);
+    const src = homeX+wall.source/unit-.5;
+    // ポール外ではファウル側の壁も芝も連続させ、原画の端までに移動量をゼロに戻す。
+    const outside=clamp((Math.abs(x)-2010)/350,0,1);
+    const join=lerp(bottom,layer.height,outside);
     const foot = homeY - wall.depth / unit;
     const top = foot - stadiumPresets.fireworks.fenceHeight / unit;
     const lift = wall.extra / unit;
@@ -22887,13 +22959,17 @@ function buildFireworksOutfield(image) {
     drawTo(homeY - 2450 / unit, standLift);
     drawTo(top - 40, standLift);
     // 拡張後も壁の高さは衝突判定と同じに保つ。
-    drawTo(top, lift - (foot - top) * (1 - 1 / fireworksDefenseBackgroundLayout.outfieldScale));
+    drawTo(top, lift - (foot - top) * (1 - 1 / fireworksDefenseBackgroundLayout.outfieldScale)*(1-outside));
     drawTo(foot, lift);
-    drawTo(bottom, 0);
+    // ウォーニングトラックの幅は維持し、その手前の芝で奥行きを吸収する。
+    const track=Math.min(45,Math.max(0,(join-foot)*.55));
+    if(track>1)drawTo(foot+track,lift);
+    if(destY<join)drawTo(join,0);
+    if(destY<layer.height)drawTo(layer.height,0);
   }
   const flagPosts = fireworksArtwork.flagPosts.map(([x, y]) => {
-    const wall = getFireworksArtworkDepth(x);
-    return [x, wall ? y - getFireworksStandLift(x, -y, wall.extra, centerLift) : y];
+    const wall=getFireworksArtworkDepth(x,columns,"source");
+    return [wall.x,y-getFireworksStandLift(wall.x,-y,wall.extra,centerLift)];
   });
   const infield = buildFireworksInfield(image, bottom);
   return { layer, left, centerLift, flagPosts, infield };
@@ -22917,10 +22993,27 @@ function buildFireworksInfield(image, top) {
     const blend = t * t * (3 - 2 * t);
     const srcY = lerp(y, homeY + (y - homeY) * scale, blend);
     const srcHalf = fixed * lerp(1, scale, blend);
+    if(row<transition) {
+      const k=lerp(1/fieldTuning.poleExpansion,1,blend);
+      const reach=lerp(half/fieldTuning.poleExpansion,half,blend);
+      const mid=fixed*lerp(k,scale,blend);
+      brush.drawImage(image,homeX-mid,srcY,mid*2,1,half-fixed,row,fixed*2,1);
+      for(const side of [-1,1]){
+        brush.drawImage(image,homeX+(side<0?-reach:mid),srcY,reach-mid,1,
+          side<0?0:half+fixed,row,half-fixed,1);
+      }
+      continue;
+    }
     brush.drawImage(image, homeX - srcHalf, srcY, 2 * srcHalf, 1, half - fixed, row, 2 * fixed, 1);
     brush.drawImage(image, homeX - half, srcY, half - srcHalf, 1, 0, row, half - fixed, 1);
     brush.drawImage(image, homeX + srcHalf, srcY, half - srcHalf, 1, half + fixed, row, half - fixed, 1);
   }
+  // 土より外の芝だけをフェザー処理し、両翼側の外野レイヤーへ連結。
+  brush.globalCompositeOperation="destination-in";
+  const fade=brush.createLinearGradient(0,0,patch.width,0);
+  for(const p of [0,.10,.90,1])fade.addColorStop(p,p===0||p===1?"transparent":"#fff");
+  brush.fillStyle=fade;
+  brush.fillRect(0,0,patch.width,patch.height);
   return { patch, top, half };
 }
 
@@ -23086,6 +23179,14 @@ function drawFireworksDefenseBackground(camera) {
   const fieldTop = -art.homeY * art.unitsPerPixel;
   const scale = camera.scale ?? 1;
   const top = (-camera.y / scale - home.y) / outfieldScale;
+  const bottom=top+canvas.height/(scale*outfieldScale);
+  const end=fieldTop+image.naturalHeight*art.unitsPerPixel;
+  if(bottom>end){
+    // 広角で本塁の後方が原画を越えるときは最後の芝を折り返してつなぐ。
+    ctx.save();ctx.translate(0,2*end);ctx.scale(1,-1);
+    ctx.drawImage(image,fieldLeft,fieldTop,image.naturalWidth*art.unitsPerPixel,image.naturalHeight*art.unitsPerPixel);
+    ctx.restore();
+  }
   const left = (-camera.x / scale - home.x) / outfieldScale;
   const right = left + canvas.width / (scale * outfieldScale);
   if (top < fieldTop || left < fieldLeft || right > -fieldLeft) {
@@ -23258,8 +23359,8 @@ function drawHomeRunFireworks() {
     const alpha = 1 - progress;
     const rise = 42 + progress * 82;
     const camera = burst.screenLocked ? getDefenseCameraOffset() : { x: 0, y: 0 };
-    const x = burst.origin.x - camera.x;
-    const y = burst.origin.y - camera.y - rise;
+    const x = (burst.origin.x - camera.x)/(camera.scale??1);
+    const y = (burst.origin.y - camera.y)/(camera.scale??1) - rise;
 
     ctx.strokeStyle = `rgba(255, 255, 255, ${0.28 * alpha})`;
     ctx.lineWidth = 4;
@@ -24605,7 +24706,7 @@ function getDefenseCameraOffset() {
   let maxX = field.plateX + lateralExtent + 160;
   const centerDepth = getCurrentStadium().id === "fireworks"
     ? getFenceTravelDistanceForDirection({ x: 0, y: -1 }) : defenseField.fenceDistance;
-  let minY = homeY - centerDepth - 180;
+  let minY = homeY - centerDepth - fieldTuning.wallMargin;
   const maxY = homeY + 120;
   if (isHomeRunVisionField()) {
     const vision = getHomeRunVisionScreenFocusPoint();
@@ -24639,6 +24740,23 @@ function getHomeRunCameraOffset() {
   const focusBoundsX = Math.max(defenseField.fenceDistance + 520, Math.abs((target?.x ?? field.plateX) - field.plateX) + 420, Math.abs(standFocus.x - field.plateX) + 420);
   const minX = field.plateX - focusBoundsX;
   const maxX = field.plateX + focusBoundsX;
+  if(getCurrentStadium().id==="fireworks"){
+    // 柵越えも内野から連続して追い、着弾後は既存の花火の中心に寄せる。
+    const fixed=getInfieldOverviewCamera();
+    const lift=getDefenseBallVisualHeightOffset(getDefenseBallHeightAtPoint(travelProgress,elapsedSeconds),battedBall);
+    const follow=clamp(elapsedSeconds/.55,0,1);
+    const settle=clamp((travelProgress-.70)/.30,0,1);
+    const zoom=lerp(fixed.scale,fieldTuning.wallZoom,follow)+.17*settle;
+    const scale=zoom*(matchView?.prefs.camera===2?.90:1);
+    const weight=settle*settle*(3-2*settle);
+    const aimX=lerp(ball.x,standFocus.x,weight);
+    const aimY=lerp(ball.y-lift*.66,standFocus.y,weight);
+    const x=lerp(fixed.x,canvas.width*.5-aimX*scale,follow);
+    const y=lerp(fixed.y,canvas.height*.54-aimY*scale,follow);
+    if(travelProgress>=1)return {x,y,scale};
+    return {x:clamp(x,90-ball.x*scale,canvas.width-90-ball.x*scale),
+      y:clamp(y,155-(ball.y-lift)*scale,canvas.height-65-ball.y*scale),scale};
+  }
   const minY = Math.min(center.y - defenseField.fenceDistance - 1080, (target?.y ?? center.y) - 520, standFocus.y - 520);
   const maxY = center.y + 120;
   return {
