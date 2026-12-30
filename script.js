@@ -1248,6 +1248,24 @@ const defenseRangeTuning = {
 
 // 元の大花火球場の芝とフェンスの境界を5度刻みで採取した判定用の原座標。
 // 夏の背景はこの点列をフィールド座標に変換して作成。新しい画像の寸法とは独立。
+// 第4-H.2。判断・目標と見た目だけを調整。走力、反応時間、捕球範囲には加算しない。
+const infieldTuning = Object.freeze({
+  setback: 35,       // 大きいほど二遊間を外野寄りに配置
+  fringe: 160,       // 土の外縁から背走してよい奥行き
+  change: .14,       // 担当を替えるのに必要な到達差（秒）
+  interval: .12,     // 再評価の間隔。短くすると細かな変化に反応
+  flyRead: .38,      // 高い飛球の方向を読み直す時刻。それまでは概略方向へ踏み出す
+  retreatMargin: 1.05, // 難しい背走で必要な見込み時間。大きいほど外野に任せる
+  horizon: 1.35,     // 低い打球を先読みする秒数
+  pitcher: 230,      // マウンドから投手が先回りする最大距離
+  linerRead: .24,   // 速いライナーで打ち出し方向を優先する時間
+  near: 86,          // 予測で不足する距離がこの範囲なら短く追う
+  handoff: .23,      // 直前の予測地点を過ぎるまで担当を保つ許容時間
+  support: 165,      // 内野担当の後方で外野手が備える距離
+  reachTime: .18,    // グラブを伸ばす前後の時間
+  cooperate: true    // バックアップと惜しい打球への反応を併用
+});
+
 // 第4-H.1。球場は大花火のみ、野手は全球場。倍率は第4-G.2に対する値。
 const fieldTuning = Object.freeze({
   centerExpansion: 1.08, poleExpansion: 1.02, // 塁間で縦横比を直し、倍角の余弦で補間
@@ -1355,12 +1373,12 @@ function infielderStartPoint(role) {
   if (role === "2B") {
     return {
       x: first.x * 0.48 + second.x * 0.52,
-      y: first.y * 0.48 + second.y * 0.52 + 70
+      y: first.y * 0.48 + second.y * 0.52 + 70 - infieldTuning.setback
     };
   }
   return {
     x: third.x * 0.48 + second.x * 0.52,
-    y: third.y * 0.48 + second.y * 0.52 + 70
+    y: third.y * 0.48 + second.y * 0.52 + 70 - infieldTuning.setback
   };
 }
 
@@ -17104,8 +17122,23 @@ function updateDefensePlay(now) {
   const movementDeltaSeconds = clamp(elapsedSeconds - previousMovementElapsed, 0, 0.08);
   // CPU input only. The movement ramp, speed limit and catch tests stay shared.
   const fieldStart = cpuAI?.fieldStart?.() ?? 0;
+  defenseState.infieldRead=readInfieldPlay(defenseState,elapsedSeconds);
+  const read=defenseState.infieldRead;
+  if(read && read.role!==defenseState.chosenFielder?.role)
+    defenseState.chosenFielder=previousFielders.find(f=>f.role===read.role);
+  if(read?.reach && read.reach.at-elapsedSeconds<=infieldTuning.reachTime)
+    defenseState.gloveRead=read.reach;
   defenseState.outfieldPursuit = getLiveOutfieldPursuit(elapsedSeconds);
   updateFieldAssignments(elapsedSeconds);
+  // 内野を越えた後も追走表示、担当表示を実際の主担当にそろえる。
+  if(defenseState.outfieldPursuit && !defenseState.controlledRole){
+    const role=defenseState.coverage?.primary;
+    if(outfielderRoles.includes(role)){
+      defenseState.outfieldPursuit.role=role;
+      if(defenseState.chosenFielder?.role!==role)
+        defenseState.chosenFielder=previousFielders.find(f=>f.role===role);
+    }
+  }
   defenseState.fielders = defenseState.fielders.map((fielder) => {
     const heldAtCatchPoint = getCompletedInfieldCatchHoldPoint(fielder, elapsedSeconds);
     if (heldAtCatchPoint) {
@@ -17280,7 +17313,10 @@ function resolveLiveContact(t,previousTime,previousFielders) {
   if(!best)return false;
   const {f,point,v,time,jump,track,z}=best;
   const shock=hardInfieldContact(p,best,radius);
-  if (shock==="past") return resolveLiveContact(t,previousTime,previousFielders);
+  if (shock==="past") {
+    p.infieldRead=null;
+    return resolveLiveContact(t,previousTime,previousFielders);
+  }
   ball.x=v.x;ball.y=v.y;
   if(time<path.wallTime && (h.wallHit||h.fenceOver)){
     // Retire only an intercepted prediction. Keep the sampled path intact.
@@ -17323,6 +17359,10 @@ function updateLiveBall(t,previousTime,previousFielders){
   if(path.rebound && until>=path.wallTime){
     p.surfaceContact ||= "wall";
     p.wallContactTime=path.wallTime;
+  }
+  if(caught || p.errorRecovery){
+    p.infieldRead=null;
+    p.outfieldPursuit=null;
   }
   if(caught){
     const command=p.queuedThrow;
@@ -17879,14 +17919,15 @@ function updateFieldAssignments(t) {
   const caught = !!play.unifiedCircleCatchComplete;
   const stage = miss ? miss.type : play.rundown ? "chase" : toss?.completed ? "received"
     : flight && t >= toss.startTime ? "flight" : caught ? "fielded" : "live";
-  const key = [stage, target, play.chosenFielder?.role, play.outfieldPursuit?.role,
+  const read=!caught && !miss ? play.infieldRead : null;
+  const key = [stage, target, play.chosenFielder?.role, play.outfieldPursuit?.role,read?.reach?.role,read?.shade?.role,
     play.controlledRole, play.runner?.targetBase, ...play.baseRunners.map(r=>r.isOut?"-":r.targetBase)].join("/");
   if (prior && prior.key === key && prior.next > t) return;
   const pos = getDefenseFielderSimulationPosition;
   const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const point = (a,b,f) => ({x:lerp(a.x,b.x,f),y:lerp(a.y,b.y,f)});
   const landing = miss?.target || play.landingTarget || hit.target || play.target || ball;
-  const source = miss ? getFieldingErrorBallPoint(t+.22) : play.outfieldPursuit?.ball
+  const source = miss ? getFieldingErrorBallPoint(t+.22) : read?.aim || play.outfieldPursuit?.ball
     || (caught ? play.target : landing);
   const depth = getFenceDistance(source);
   const deep = !hit.isBunt && (depth > 1180 || hit.wallHit);
@@ -17928,8 +17969,13 @@ function updateFieldAssignments(t) {
   if (miss) {
     const pool=miss.type==="fumble"?list.filter(f=>f.role===miss.originalRole):
       miss.type==="misplay"&&out.length ? out : list;
-    leader=best(pool,source,"primary",f=>f.role===prior?.secondary ? .2 : 0);
-  } else if (!caught && play.outfieldPursuit) {
+    // 後逸は転がる先までの時間で比較する。元の捕球者を再び追走させる前に控えを評価。
+    if(infieldTuning.cooperate && miss.type==="misplay"){
+      const candidates=list.filter(f=>f.role!==miss.originalRole &&
+        (!isInfielderRole(f.role) || infieldDepth(miss.target)<=infieldTuning.fringe));
+      leader=best(candidates,miss.target,"primary",f=>f.role===prior?.secondary ? .2 : 0);
+    } else leader=best(pool,source,"primary",f=>f.role===prior?.secondary ? .2 : 0);
+  } else if (!caught && !read && play.outfieldPursuit) {
     const next=best(out,source,"primary");
     if (next && (!leader || !out.includes(leader) || eta(next,source)<eta(leader,source)-.12)) leader=next;
     else if(prior && out.includes(fielders[prior.primary]) && eta(fielders[prior.primary],source)<eta(leader,source)+.22) leader=fielders[prior.primary];
@@ -17938,14 +17984,16 @@ function updateFieldAssignments(t) {
   if (!leader) return;
   const exit = toss?.completed && t > toss.endTime+.35 && !play.rundown;
   const ready = !miss && !caught;
-  const focus = miss ? ball : play.outfieldPursuit && !caught ? play.outfieldPursuit.ball
+  const focus = miss ? ball : read?.aim ? read.aim : play.outfieldPursuit && !caught ? play.outfieldPursuit.ball
     : getDefenseFielderChaseTarget(t) || source;
   assign(leader,exit?"back":"primary",exit?leader:focus,100);
+  const attempt=read?.reach || read?.shade;
+  if(attempt)assign(fielders[attempt.role],"attempt",attempt.q,94);
   const useFirst = (hit.isBunt || towardRight && !deep && source.x > bases.first.x-220)
     && leader.role!=="P" && destination!=="home";
   if(useFirst) assign(fielders.P,"cover",bases.first,92,"first");
   const popup = hit.isPopupFly && ready;
-  const relay = deep && out.includes(leader) && !hit.fenceOver;
+  const relay = deep && out.includes(leader) && !hit.fenceOver && !attempt;
   let relayRole=null;
   if (relay) {
     const from=flight?toss.from:source;
@@ -17959,12 +18007,13 @@ function updateFieldAssignments(t) {
   const second=best(middle,bases.second,"cover");
   if (second && !popup) assign(second,"cover",bases.second,88,"second");
   const ray=normalize({x:source.x-bases.home.x,y:source.y-bases.home.y});
-  const offset=clamp(130+(hit.power||.5)*90,135,310);
+  const support=read?.aim && infieldTuning.cooperate;
+  const offset=support ? infieldTuning.support : clamp(130+(hit.power||.5)*90,135,310);
   const behind={x:source.x+ray.x*offset,y:source.y+ray.y*offset};
   const reserve=best(out,behind,"secondary");
   if (reserve) {
     const gap=dist(reserve,behind);
-    const blend=miss || deep ? 1 : Math.min(.78,(hit.isBunt?125:380)/Math.max(gap,1));
+    const blend=miss || deep || support ? 1 : Math.min(.78,(hit.isBunt?125:380)/Math.max(gap,1));
     assign(reserve,"secondary",point(reserve,behind,blend),80);
   }
   for (const f of list) {
@@ -18035,6 +18084,12 @@ function getDefenseFielderMovementTarget(fielder, elapsedSeconds) {
   const plan = defenseState.coverage;
   const job = plan?.jobs[fielder?.role];
   if (job) {
+    const read=defenseState.infieldRead;
+    if(read && !defenseState.unifiedCircleCatchComplete && !defenseState.errorRecovery){
+      if(job.kind==="primary" && read.aim)return read.aim;
+      if(job.kind==="attempt")return read.reach?.q || read.shade?.q || job.aim;
+      if(isTemporaryInfielderRole(fielder.role) || fielder.role==="P" && defenseState.battedBall.isGrounder)return job.aim;
+    }
     if (job.kind==="primary" && defenseState.outfieldPursuit && !defenseState.unifiedCircleCatchComplete)
       return clampOutfielderBeyondRiversideRiver(defenseState.outfieldPursuit.ball, fielder.role);
     if (job.kind==="primary" && !defenseState.errorRecovery)
@@ -18088,7 +18143,133 @@ function getInfieldCoverStep(fielder) {
 }
 
 // 打球の落下点にいちばん近い外野手。担当エリアの持ち主を決める。
+// 俯瞰での土の外縁を塁間に対する楕円で近似。打球物理の芝・土判定とは独立。
+function infieldDepth(q) {
+  const {home,second}=defenseField.bases;
+  const depth=home.y-second.y;
+  return Math.hypot((q.x-home.x)*.92,q.y-home.y)-depth*1.345;
+}
+
+// 実際の自由軌道から、限られた時間だけ捕れる高さの地点を共有する。
+// 戻り値は走る目標。捕球は必ず resolveLiveContact が実座標で確定する。
+function readInfieldPlay(play,t) {
+  const h=play.battedBall,path=play.livePath,cfg=infieldTuning;
+  if(!path || play.unifiedCircleCatchComplete || play.errorRecovery || play.controlledRole ||
+     play.pickoff || h.fenceOver || h.wallHit || h.isPopupFly || play.resolved)return null;
+  const old=play.infieldRead;
+  const fly=!h.isGrounder && !h.isLiner;
+  if(play.infieldPassed)return null;
+  const current=ball;
+  if(infieldDepth(current)>cfg.fringe || (fly && infieldDepth(h.target)>cfg.fringe)){
+    play.infieldPassed=true;
+    return null;
+  }
+  const reading=fly && t<cfg.flyRead;
+  const event=play.hardImpact?.kind || (t>=path.groundTime?"ground":reading?"read":"flight");
+  if(old && old.event===event && t<old.next && t<old.until)return old;
+
+  const pos=getDefenseFielderSimulationPosition;
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const ground=h.isGrounder,low=ground||h.isLiner;
+  const from=Math.max(t, cpuAI?.fieldStart?.()||0);
+  const span=low ? cfg.horizon : Math.max(cfg.horizon,path.groundTime-t+.65);
+  // 時刻を打撃からの格子に合わせ、再評価のたびに狭い捕球機会が消えるのを防ぐ。
+  const first=fly ? Math.max(t,path.groundTime-.42) : Math.ceil(t/.06)*.06;
+  const samples=[];
+  for(let at=first;at<=t+span+.001;at+=.06){
+    const q=liveBallPoint(h,path,at);
+    if(infieldDepth(q)>cfg.fringe || at>=path.wallTime)break;
+    const height=liveBallHeight(h,path,at);
+    if(height<=path.reach)samples.push({q,at,height});
+  }
+  const original=old?.original || play.chosenFielder?.role;
+  const out=play.fielders.filter(f=>outfielderRoles.includes(f.role));
+  const contenders=[];
+  let close=null;
+  for(const f of play.fielders){
+    const middle=isTemporaryInfielderRole(f.role),pitcher=f.role==="P";
+    if(pitcher && !ground && (cfg.cooperate || fly))continue;
+    if(play.hardImpact?.role===f.role && play.hardImpact.kind==="past")continue;
+    const a=pos(f),speed=getFielderSpeed(f),radius=getFielderCatchRangeRadius(f,h)+(ball.radius||8);
+    const start=getFielderRunDistance(f,from);
+    if(samples.length && distance(a,samples[0].q)>speed*span+radius+cfg.near+distance(samples[0].q,samples.at(-1).q))continue;
+    // 背走は初めから落下点を確定できない。横に離れた球ほど外野との交錯を避け、
+    // 追い始めた後は読み直すたびに安全余裕を縮める。
+    const chase=distance(f,h.target);
+    const cross=Math.abs(h.target.x-f.x)/Math.max(1,chase);
+    const risk=cfg.cooperate && middle && fly
+      ? cfg.retreatMargin*clamp((chase-230)/310,0,1)
+        *clamp(cross*1.6+.06,.16,1.15)
+        *clamp(-infieldDepth(h.target)/155+.18,.18,1)
+        *clamp(1.42-getFielderFieldingRating(f)*.075,.45,1.35)
+        *clamp(1-t/Math.max(.1,path.groundTime),0,1) : 0;
+    for(const {q,at,height} of samples){
+      if(at<from)continue;
+      const d=distance(a,q);
+      if(pitcher && cfg.cooperate && distance(f,q)>cfg.pitcher)continue;
+      const along=((f.vx||0)*(q.x-a.x)+(f.vy||0)*(q.y-a.y))/Math.max(1,d);
+      const turn=.085*clamp(-along/speed,0,1);
+      const gap=d-radius-Math.max(0,getFielderRunDistance(f,at)-start)+(turn+risk)*speed;
+      if(gap<=0){
+        contenders.push({f,q,at,height,score:at+gap/speed*.15});
+        break;
+      }
+      if(cfg.cooperate && middle && low && gap<cfg.near && (!close||gap<close.gap))
+        close={role:f.role,q,at,height,gap};
+    }
+  }
+  contenders.sort((a,b)=>a.score-b.score);
+  const incumbent=contenders.find(r=>r.f.role===old?.role);
+  const best=contenders[0];
+  let winner=incumbent && incumbent.score<=best.score+cfg.change ? incumbent : best;
+  if(!winner && close && old?.role===close.role && event===old.event && old.eta>t){
+    const f=play.fielders.find(f=>f.role===close.role);
+    if(close.gap<getFielderSpeed(f)*cfg.handoff)winner={...close,f};
+  }
+  const backupAt=ground ? samples.at(-1)?.q||current : h.target;
+  let leader=winner?.f;
+  if(!leader){
+    // 短時間の予測外にある緩い球は、まず近くの選手が詰める。
+    if(!low && !old && !outfielderRoles.includes(original))return null;
+    if(ground && infieldDepth(backupAt)<-200 && infieldDepth(path.end)<0){
+      leader=play.fielders.filter(f=>isInfielderRole(f.role) &&
+        (!cfg.cooperate || f.role!=="P" || distance(f,backupAt)<=cfg.pitcher)).sort((a,b)=>
+        distance(pos(a),backupAt)/getFielderSpeed(a)-distance(pos(b),backupAt)/getFielderSpeed(b))[0];
+    } else if(ground || old || close || fly){
+      leader=out.find(f=>f.role===old?.role) || out.find(f=>f.role===original) ||
+        out.sort((a,b)=>distance(pos(a),backupAt)/getFielderSpeed(a)-distance(pos(b),backupAt)/getFielderSpeed(b))[0];
+    } else return null;
+  }
+  if(!leader)return null;
+  const inside=isInfielderRole(leader.role);
+  let aim=inside ? winner?.q||backupAt : null;
+  if(aim && h.isLiner && cfg.cooperate && t<cfg.linerRead){
+    // 速い球への一歩目は横に合わせる。まだ確定しない奥行きへ全力で突っ込まない。
+    const a=pos(leader);
+    const rush=clamp((h.exitSpeedKmh-110)/55,0,1);
+    aim={x:aim.x,y:lerp(aim.y,a.y,rush*.8)};
+  }
+  if(aim && reading){
+    // 高い球では初動を打球の側と深さに限定し、落下点への直行を避ける。
+    const a=pos(leader);
+    aim={x:a.x+clamp((aim.x-a.x)*.55,-105,105),y:a.y+clamp(aim.y-a.y,-155,155)};
+  }
+  // 一度通過した球へは反転せず、後逸後の回収と塁カバーに切り替える。
+  const reach=!inside && close && close.at-t<.96 ? close : null;
+  // 高い球の読み始めは、外野手が主担当でも近い二遊間が後方を確認する。
+  let shade=null;
+  if(reading && cfg.cooperate && !inside){
+    const f=play.fielders.find(f=>isTemporaryInfielderRole(f.role) &&
+      distance(f,h.target)<getFielderSpeed(f)*path.groundTime+cfg.near*2);
+    if(f)shade={role:f.role,q:{x:f.x+(h.target.x-f.x)*.25,y:f.y-110}};
+  }
+  const reason=event==="past"?"past":inside ? (winner?"intercept":"charge") : (winner?"earlier":"through");
+  return {original,event,role:leader.role,aim,reason,reach,shade,eta:winner?.at,
+    next:t+cfg.interval,until:Math.max(t+.05,winner?.at??reach?.at??Infinity)};
+}
+
 function getLiveOutfieldPursuit(elapsedSeconds) {
+  if(defenseState.infieldRead?.aim)return null;
   const hit = defenseState.battedBall;
   if (!hit || defenseState.resolved || defenseState.unifiedCircleCatchComplete || defenseState.errorRecovery
     || (defenseState.throw && elapsedSeconds >= defenseState.throw.startTime)
@@ -18099,7 +18280,7 @@ function getLiveOutfieldPursuit(elapsedSeconds) {
   const distance = Math.hypot(ball.x - origin.x, ball.y - origin.y);
   if (distance < 620) return null;
   const point = { x: ball.x, y: ball.y };
-  const role = getResponsibleOutfielderRole(point, true);
+  const role = defenseState.infieldRead?.role || getResponsibleOutfielderRole(point, true);
   if (!role) return null;
   const direction = normalize(hit.direction || { x: point.x - origin.x, y: point.y - origin.y });
   const cover = clampPointInsideFence({ x: point.x + direction.x * 180, y: point.y + direction.y * 180 }, 36);

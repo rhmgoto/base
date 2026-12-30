@@ -258,6 +258,17 @@ const FieldMotion = (() => {
         s.headShift+=turning*14;
       }
     }
+    if(m.gloveRead){
+      // 足の周期は保ち、届きそうな球だけ腰とグラブを寄せ、通過後は元の動作に戻す。
+      const {weight:w,side:reach,low}=m.gloveRead;
+      s.tilt+=reach*w*.32;
+      s.hip.y+=w*(low?41:15);
+      s.headShift+=reach*w*30;
+      s.headTilt-=reach*w*.12;
+      s.hands[1]=between(s.hands[1],pt(reach*235,low?-40:-205),w);
+      s.hands[0]=between(s.hands[0],pt(-reach*132,-168),w);
+      s.elbows=[];s.open=true;s.frontGlove=true;s.gloveAngle=reach*w*.65;
+    }
     if(m.plantBase) {
       const i=s.feet[0].y>s.feet[1].y?0:1;
       const to=m.plantBase;
@@ -383,20 +394,25 @@ const FieldMotion = (() => {
       : high?pt(side*155,-408)
       : liner?pt(f*143+z*76,-202)
       : k==="reachCatch"?pt(side*220,-178):pt(side*147,-395));
+    // 奥へ転がるゴロは頭越しの捕球に見えないよう、体の向こう側にグラブを出す。
+    const behind=ground?smooth(150,305,-aim.y):0;
     const shock=pulse(0,.061,.18,age)*(liner?1:.28);
     const tuck=1-smooth(-.045,.21,age);
     const spring=jump ? pulse(-.22,-.115,-.033,age)+pulse(.1,.22,.34,age):0;
-    s.frontGlove=true;
+    s.frontGlove=behind<.5 || age>.14;
+    s.headShift-=side*68*behind*a;
     s.open=ground && age<.085;
     s.hip.y=mix(s.hip.y,ground?-101:liner?-139:stretch?-189:-163,running?.42*a:a)+spring*31+shock*12;
     s.tilt=mix(s.tilt,(ground?.33:running?.26:.11)*f+side*(reach?.39:.055),a)-side*shock*.15;
     s.headTilt=-s.tilt*.38-(high||k==="flyCatch"?f*.28*a:0);
+    const plant=running?smooth(.015,.23,age):m.moving?smooth(-.085,0,age):a;
+    // 走りの腰振りも足の接地と同時に収め、捕球フレームの跳ねを防ぐ。
+    if(m.moving)s.hip.x*=1-plant;
     s.hip.x+=side*((reach?62:ground?24:running?13:28)*a-shock*16);
     s.air=jump?(m.jumpHeight??85)*pulse(-.116,0,.21,age):0;
     s.hip.y-=s.air;
     for(let i=0;i<2;i++) {
       const sign=i?1:-1;
-      const plant=running?smooth(.015,.23,age):a;
       const step=sign*(Math.abs(z)<.1?f*65:z*(ground?137:103));
       s.feet[i]=between(s.feet[i],pt(step+(reach&&step*side>0?side*57:0),-35),plant);
       s.knees[i]=between(s.knees[i],pt(sign*z*98+f*(53+sign*31)+side*(reach?40:0),s.hip.y+41),plant);
@@ -424,30 +440,49 @@ const FieldMotion = (() => {
       }
       s.sweat=roll;
     }
-    // Shift weight toward the pocket without dragging the shoes or shadow
-    // into the air. Depth is handled by the screen projection in field-scene.
+    // 軸足を基準に片足を踏み出す。接触点はグラブの縁まで使い、
+    // 遠い球ほど片手で捕ってから胸元へ引き寄せる。
     const neck=shoulder(s,1);
-    const distance=Math.hypot(aim.x-neck.x,aim.y-neck.y);
-    if(distance>211) {
-      const t=a*(1-211/distance);
-      const dx=(aim.x-neck.x)*t,dy=Math.max(-17,Math.min(24,(aim.y-neck.y)*t));
-      s.hip.x+=dx;s.hip.y+=dy;
-      for(let i=0;i<2;i++) {
-        s.knees[i].x+=dx*.85;s.knees[i].y+=dy*.94;
-        s.feet[i].x+=dx*.42;
+    const dx=aim.x-neck.x,dy=aim.y-neck.y,d=Math.hypot(dx,dy);
+    const extension=m.target && !miss ? smooth(205,355,d) : 0;
+    if(extension>0) {
+      const w=a*extension;
+      const x=dx/d*Math.min(dive?64:118,d-205)*w;
+      const y=dy/d*Math.min(!dive && dy>0?165:58,d-205)*w;
+      s.hip.x+=x;s.hip.y+=y;
+      if(!dive){
+        const front=(m.plantSide??(Math.abs(z)<.1?f:z))*side>=0?1:0;
+        for(let i=0;i<2;i++){
+          const leading=i===front;
+          // 前後に踏み込むときは足幅を狭めて膝を曲げる。
+          const narrow=1-w*(.26+.31*Math.abs(dy/d));
+          s.knees[i].x=s.knees[i].x*narrow+x*(leading?1.12:.54);
+          s.knees[i].y+=y*(leading?1.22:.75);
+          s.feet[i].x=s.feet[i].x*narrow+x*(leading?1.1:.2);
+          s.feet[i].y+=y*(leading?1.45:.28)-Math.sin(a*Math.PI)*extension*(leading?28:0);
+        }
+        s.shadowX=x*.67;s.shadowY=y*.86;
       }
-      s.shadowX=(s.shadowX||0)+dx*.75;
     }
     const pocket=pt(s.hip.x+f*84+z*37,s.hip.y-40);
     const hand=pt(s.hip.x+f*76-z*24,s.hip.y-45);
     const closing=age>=0 ? 1-tuck : 0;
     const gather=dive?smooth(.14,.39,age):liner?.52*shock:smooth(.03,.26,age)*.38;
     const glove=between(aim,pocket,gather);
+    if(behind)glove.x+=side*80*behind*pulse(0,.12,.26,age);
     s.hands[1]=between(between(s.hands[1],pocket,closing),glove,a);
-    const bare=dive?pt(-side*50,-42-s.air):ground?
-      pt(s.hands[1].x-56*z-f*32,s.hands[1].y-47):pt(s.hip.x-z*131-f*81,s.hip.y+38);
-    const support=between(bare,pt(glove.x-side*52,glove.y+32),dive?0:closing);
-    s.hands[0]=between(between(s.hands[0],hand,closing),support,a);
+    const support=ground?between(pt(s.hands[1].x-56*z-f*32,s.hands[1].y-47),
+      pt(s.hip.x-z*128-f*81,s.hip.y+30),Math.max(extension,behind)):
+      dive?pt(-side*50,-42-s.air):pt(s.hip.x-z*131-f*81,s.hip.y+38);
+    const secondHand=between(support,pt(glove.x-side*52,glove.y+32),dive?0:closing*(1-Math.max(extension,behind)));
+    // 手の届く通常の捕球はグラブ中央で受ける。
+    if(extension>0 && d>245){
+      const tip=45*smooth(245,355,d)*a*(1-gather);
+      s.contact={...s.hands[1]};
+      s.hands[1].x-=tip*dx/d;
+      s.hands[1].y-=tip*dy/d;
+    }
+    s.hands[0]=between(between(s.hands[0],hand,closing),secondHand,a);
     s.frontHand=ground||closing>.35;
     if(high||k==="flyCatch") s.headShift-=side*46*a;
     s.gloveAngle=a*(ground?side*.31:dive?side*1.1:-side*.24);
@@ -721,7 +756,7 @@ const FieldMotion = (() => {
       else cell(g,img,dir%4*512,Math.floor(dir/4)*512,512,512,-256,-488);
     } else drawRig(g,img,s);
     g.restore();
-    const glove=world(s.hands[1]),hand=world(s.hands[0]);
+    const glove=world(s.contact||s.hands[1]),hand=world(s.hands[0]);
     return {glove,hand,ball:between(glove,hand,s.grip),feet:s.feet.map(world),
       top:y+(still?-464:s.hip.y-Math.cos(s.tilt)*76-254)*u,
       center:x+(s.hip.x+Math.sin(s.tilt)*88+s.headShift)*u};

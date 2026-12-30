@@ -279,7 +279,9 @@ simulateWith([motions,scene,source,trials].join("\n"),19,function defenseCases()
   assert.equal(sf.field("tucker").jumps,1);
   assert.equal(sf.run("greene").tagUps,1);
   assert.equal(sf.run("greene").extra,0);
-  const relay=trial(41043);
+  // 旧打球は遊撃の処理で野選。外野返球の進塁記録は同じ一・二塁で別途確認。
+  assert.equal(trial(41043).play.result,"fielderChoice");
+  const relay=trial(41235);
   assert.equal(relay.run("zaiahope").secondToHome,1);
   assert.equal(relay.run("dingler").firstToThird,1);
   // 球場・送球改修後、41115 は全員セーフ。落下後に送球でアウトを取った

@@ -43,7 +43,9 @@ function measure(){
 }
 const A=simulate("A",measure),E=simulate("E",measure);
 const same=(a,b)=>assert(Math.abs(a-b)<1e-6,a+" != "+b);
-for(const key of ["bases","lineup","reach"])assert.deepEqual(A[key],E[key]);
+for(const key of ["bases","reach"])assert.deepEqual(A[key],E[key]);
+// H.2 では二遊間だけが35後退し、投手と左右の座標は変わらない。
+assert.deepEqual(E.lineup,A.lineup.map(([role,x,y])=>[role,x,y-(role==="P"?0:35)]));
 E.start.forEach(([p,w],i)=>same(p-A.start[i][0],(w-A.start[i][1])/2));
 E.parks.forEach(([k,p,c,v,t],i)=>{
   const a=A.parks[i];

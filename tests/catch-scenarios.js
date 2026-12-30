@@ -12,14 +12,14 @@ const ext=[
 // Also runnable on the before snapshot with AUDIT_ROOT and --throws.
 simulateWith(ext,41,function manual(trace){
   const times=[];
-  for(const seed of [55433,1512529,1773856]){
+  for(const seed of [55433,1512529,1773856,42337]){
     for(const fast of [false,true]){
       startTrial(seed);
       const team=fieldingTeam(),d=defenseState;
       gameMode="versus";defenseControlMode[team]="manual";
       for(let tick=1;tick<=500&&!d.catchVisual;tick++){__advanceTime(tickMs);update(tickMs)}
       assert(d.catchVisual&&canManualDefenseThrow("first"));
-      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":"diveCatch");
+      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":seed===1512529?"scoopCatch":"diveCatch");
       const directions=new Set(["right"]);
       gamepadState.lastDirectionPress[team]={directions,time:gameNow()-(fast?0:500)};
       gamepadState.lastThrowButtonPress[team]=gameNow();
@@ -27,7 +27,7 @@ simulateWith(ext,41,function manual(trace){
       const s=d.throw;
       assert.equal(s.throwTimingSuccess,fast);
       assert(Math.abs(s.startTime-d.catchVisual.startTime-getAutoThrowSetSeconds(d.chosenFielder,d.outcome))<1e-6);
-      if(seed!==55433)assert.equal(d.outcome.pickupExtra,.35);
+      if(seed!==55433)assert.equal(d.outcome.pickupExtra,seed===1512529?.15:.35);
       let n=0;
       while(gamePhase==="defense" && (gameNow()-d.startTime)/1000<s.endTime && ++n<500){
         __advanceTime(tickMs);update(tickMs);
@@ -106,9 +106,12 @@ simulateWith(ext,42,function scenarios(){
     }
     return {up,home,error,contact,outs:d.completedThrowOuts.length};
   }
-  const dp=play(1512529);
+  // 先回りで従来の飛び込みがすくい捕りに変わる。飛び込み併殺も別の打球で検査。
+  const scoop=play(1512529);
+  assert.equal(scoop.contact.action,"scoopCatch");assert.equal(scoop.outs,2);
+  const dp=play(42337);
   assert.equal(dp.contact.action,"diveCatch");assert.equal(dp.outs,2);
-  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[966118,"drop"],[130,"fumble"]]){
+  for(const [seed,type] of [[7919,"misplay"],[118785,"drop"],[966118,"fumble"],[130,"fumble"]]){
     const miss=play(seed);
     assert.equal(miss.error,type);assert.equal(miss.contact,null);
   }

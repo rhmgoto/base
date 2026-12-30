@@ -213,7 +213,14 @@ function assignments() {
   const player=p.fielders.find(f=>f.role==="2B");
   startFieldingErrorRecovery(player,getDefenseFielderSimulationPosition(player),1.3,"misplay");
   updateFieldAssignments(1.32);
+  // The stationary fixture leaves the ball at home. A nearby pitcher can help.
+  assert.equal(p.coverage.primary,"P");
+  assert.ok(outfielderRoles.includes(p.coverage.secondary));
+  // For a ball beyond the shallow fringe only outfielders may take over.
+  p.errorRecovery.target={x:defenseField.bases.second.x,y:defenseField.bases.second.y-910};
+  updateFieldAssignments(1.65);
   assert.ok(outfielderRoles.includes(p.coverage.primary));
+  assert.equal(Object.values(p.coverage.jobs).filter(j=>j.kind==="primary").length,1);
   resetDefenseState();
   assert.ok(!defenseState.coverage);
   console.log("Coverage and handoff checks passed");

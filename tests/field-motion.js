@@ -115,6 +115,15 @@ async function checks() {
         poses++;
       }
     }
+    // At the edge of the catch circle the ball stays inside the leather.
+    // A foot plants and the glove reaches, without shifting the actor's origin.
+    for(const target of [{x:-130,y:285},{x:414,y:-188},{x:-257,y:330}]){
+      const m=F.cue({...basic,target},"scoopCatch",0);
+      const s=F.skeleton(m),p=F.render(g,m),u=m.height/464;
+      assert(Math.hypot(p.glove.x-m.x-target.x*u,p.glove.y-m.y-target.y*u)<.001);
+      assert(Math.hypot(s.hands[1].x-target.x,s.hands[1].y-target.y)<=45.001);
+      assert(Math.hypot(p.ball.x-p.glove.x,p.ball.y-p.glove.y)<.001);
+    }
     const m={...basic,moving:true,speed:210,action:"run"};
     const a=F.skeleton(m),b=F.skeleton({...m,stride:.5});
     assert(a.feet[0].y>a.feet[1].y && b.feet[0].y<b.feet[1].y);

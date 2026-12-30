@@ -13,6 +13,10 @@ function human(stage,job){
     for(const [key,speed,display] of [["normal",.85,.87],["slow",.60,.73],["special",1.10,1.10]])
       Object.assign(pitchTypes[key],{speedFactor:1.15*speed,baseKmhFactor:display});
     liveBallTuning.directReboundDistanceScale=1;
+    // G.1のCPU差分比較は二遊間の位置と担当判断も当時のものに統一する。
+    readInfieldPlay=()=>null;
+    for(const list of Object.values(defensiveLineups))
+      for(const f of list)if(isTemporaryInfielderRole(f.role))f.y+=infieldTuning.setback;
     // H.1の外野だけを拡張前の輪郭に戻して同じ打球座標を比較。
     const boosted=getFieldingMoveSpeed,profile=getThrowProfile;
     getFieldingMoveSpeed=x=>boosted(x)/fieldTuning.runBoost;

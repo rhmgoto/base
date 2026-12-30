@@ -56,7 +56,8 @@ function scenarios(){
   assert(drop.has("ハーフウェー")&&drop.has("進塁","着地")); // 30
   const liner=replay(41099);
   assert(liner.has("ハーフウェー","ライナー")); // 31
-  assert.equal(liner.a.filter(v=>v.action==="帰塁").length,2); // 59
+  // 警戒時の戻りと、捕球確定後の二走者の帰塁を分ける。
+  assert.equal(liner.a.filter(v=>v.action==="帰塁"&&v.reason.includes("捕球成立")).length,2); // 59
   assert(new Set([fly,drop,liner].flatMap(s=>s.a.map(r=>r.ratio).filter(Number.isFinite))).size>1);
   const two=replay(41009);
   assert(two.has("進塁","二死")&&!two.has("ハーフウェー")); // 32
@@ -64,7 +65,9 @@ function scenarios(){
   assert(replay(41174).a.some(r=>r.action==="タッチアップ"&&r.base==="third")); // 34
   assert(single.d.players.some(p=>p.run.firstToThird)); // 35
   assert(single.d.players.some(p=>p.run.secondToHome)); // 36
-  const relay=replay(41043);
+  // 以前の返球例は二塁封殺になった。同じ一・二塁からの本塁返球も引き続き検査する。
+  assert.equal(replay(41043).play.result,"fielderChoice");
+  const relay=replay(41307);
   assert(relay.throws.includes("home"));
   assert(relay.a.some(r=>r.action==="進塁"&&r.base==="second"&&r.via==="home")); // 37
   const earnedDouble=replay(41017),earnedTriple=replay(41062);

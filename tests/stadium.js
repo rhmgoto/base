@@ -153,9 +153,12 @@ function cases(){
   }
   // Keep the close play at home independent of the CPU's quick-throw rate.
   cpuAI.quickThrow=()=>false;
+  // 元のゴロは二塁手が先回りする。少し右翼線側に通した場合の本塁接戦も検査する。
   startTrial(42484);
-  // 拡張後は肩8だと0.057秒差。肩9で従来と同じ僅差（0.027秒）を検証。
-  defenseState.fielders.find(f=>f.role==="R").arm=9;
+  const intercepted=defenseState;
+  progress();assert.equal(intercepted.chosenFielder.role,"2B");assert.equal(ev.last.runs,0);
+  startTrial(42484,.05);
+  defenseState.fielders.find(f=>f.role==="R").arm=8;
   progress();assert(ev.last.close.home&&ev.last.close.tight&&ev.last.runs===1);
   cpuAI.quickThrow=quickThrow;
   for(const [seed,r] of [[41104,1],[41194,2],[41125,3],[41095,4]]){

@@ -13,11 +13,11 @@ fieldScene = (() => {
   const clock=()=>pauseMenuState.active?pauseMenuState.startedAt:gameNow();
   const track=F.tracker();
   let owner,view;
-  const facing=new Map(), gaze=new Map(), catchSteps=new Map();
+  const facing=new Map(), gaze=new Map();
   function begin(play,camera) {
     const now=clock(),time=(now-play.startTime)/1000;
     if(owner!==play || time<view.time) {
-      track.reset();facing.clear();gaze.clear();catchSteps.clear();owner=play;
+      track.reset();facing.clear();gaze.clear();owner=play;
     }
     const steal=play===stealState;
     const overview=isInfieldOverviewActive();
@@ -88,42 +88,34 @@ fieldScene = (() => {
     return pt(x,y-(view.overview?getInfieldBallDisplayHeight(height,hit):getDefenseBallVisualHeightOffset(height,hit)));
   }
   function prepare(m,p,point,age,span=1) {
-    const dive=p.action==="diveCatch",jump=p.action==="jumpCatch";
-    const top=jump?512+32*smooth(.9,1,p.h):p.action==="stretchCatch"?456:414;
-    const y=!p.air?54+Math.min(48,p.h*140):dive?88+p.h*104:
-      Math.min(top,108+Math.min(1,p.h)*310)+(jump?top-418:p.action==="stretchCatch"?38:0);
-    const range=dive?295:jump||y>360?205:258;
-    // The catch circle can put the ball in front of the player's feet.
-    // Take the last step into the catch, then gather back into the throw.
-    const reach=local(m,point);
-    const low=p.air?Math.min(y,48+285*clamp(p.h,0,1)):36;
-    const height=clamp(-reach.y,low,Math.max(low,y));
-    const target=pt(clamp(reach.x,-range,range),-height);
-    const step=smooth(-.21,0,age)*(1-smooth(0,(p.action==="diveCatch"?.47:.32)*span,age));
-    const glove=world(m,target);
-    m.x+=(point.x-glove.x)*step;
-    m.y+=(point.y-glove.y)*step;
-    m.target=target;
+    // 捕球のために走行座標をずらさず、グラブだけを実際の打球位置に合わせる。
+    m.target=local(m,point);
     m.side=Math.sign(m.target.x)||1;
     m.jumpHeight=68+39*smooth(.90,1,p.h);
     const run=p.action==="runningCatch"||p.action==="backCatch";
     const travel=direction(p.dx,p.dy,m.dir);
-    if(run) {
-      const turn=smooth(.05,.30,age/Math.max(.01,span));
+    // 走りながら拾うときは進行方向のまま踏み込み、捕球後に送球方向へ向き直る。
+    const pickup=!p.air && p.moving && p.action!=="diveCatch";
+    if(run || pickup) {
+      const turn=smooth(pickup ? .12 : .05,.30,age/Math.max(.01,span));
+      if(pickup){
+        const v=F.vector(travel);
+        m.plantSide=Math.abs(v.y)<.1?v.x:v.y;
+      }
       const homeDir=direction(home.x-m.x,home.y-m.y,travel);
       const delta=(homeDir-travel+12)%8-4;
       m.dir=(travel+Math.round(turn*delta)+8)%8;
       m.face=p.back && turn<.45?(travel+(m.side>0?2:6))%8:m.dir;
-      m.moving=turn<1;
+      m.moving=run ? turn<1 : age<0 && m.moving;
       m.speed=p.speed;
-      if(age>=0) {
+      if(run && age>=0) {
         const step=Math.min(.21,age/span);
         m.stride+=p.speed*span*step*(1-step/.42)/114;
       }
     } else if(age>-.12) {
-      m.moving=false;
+      if(age>=0 || m.speed<35)m.moving=false;
       if(p.action==="diveCatch" || p.action==="reachCatch")m.dir=direction(m.side,p.depth*.48,m.dir);
-      else look(m,home);
+      else if(!m.moving)look(m,home);
     }
     cue(m,p.action,age,span);
   }
@@ -297,32 +289,6 @@ fieldScene = (() => {
     view.relay=m;
     if(time>=r.at && time<r.release)view.held=m;
   }
-  // Only the final step toward the glove is a drawing offset. A changed
-  // prediction, dropped ball or late throw must not reset it in one frame.
-  // Follow the true running position without filtering the run itself.
-  function settleCatchStep(m,x,y) {
-    const prev=catchSteps.get(m.role);
-    let dx=m.x-x,dy=m.y-y;
-    // A camera cut projects the same ball at a different height.
-    if(prev && prev.height===m.height) {
-      const distance=Math.hypot(dx-prev.x,dy-prev.y);
-      const returning=Math.hypot(dx,dy)<Math.hypot(prev.x,prev.y);
-      const limit=(view.time-prev.time)*m.height*(returning?3:6);
-      if(distance>limit) {
-        const fraction=limit/distance;
-        dx=prev.x+(dx-prev.x)*fraction;
-        dy=prev.y+(dy-prev.y)*fraction;
-        // Keep the glove on the original flight path at contact.
-        if(m.target && (view.contact===m || m.action==="drop")) {
-          const weight=1-smooth(0,.13,m.age);
-          m.target.x+=(m.x-x-dx)*464/m.height*weight;
-          m.target.y+=(m.y-y-dy)*464/m.height*weight;
-        }
-        m.x=x+dx;m.y=y+dy;
-      }
-    }
-    catchSteps.set(m.role,{x:dx,y:dy,time:view.time,height:m.height});
-  }
   // 描画専用。走行実績と役割を併用し、反応待ちや短い切り返しでは走り込まない。
   function chaseStride(m,player,job) {
     if(view.steal || !player || !job || !m.moving)return;
@@ -354,9 +320,20 @@ fieldScene = (() => {
       }
     }
     fieldBall(m,player);
+    // 空振りのグラブは描画専用。捕球イベント・保持・送球の確定には触れない。
+    const reach=defenseState.gloveRead;
+    if(reach?.role===role && !view.secured && !defenseState.errorRecovery &&
+       !m.target && !toss && !view.steal && !defenseState.controlledRole) {
+      const age=time-reach.at,span=infieldTuning.reachTime;
+      const w=1-smooth(0,span,Math.abs(age));
+      const radius=getFielderCatchRangeRadius(player,defenseState.battedBall);
+      if(w>0 && length(m,reach.q)<radius+infieldTuning.near+12) {
+        m.gloveRead={weight:w,side:Math.sign(reach.q.x-x)||1,low:reach.height<20};
+        if(age>0)glance(m,direction(ball.x-x,ball.y-y,m.dir));
+      }
+    }
     // 捕球姿勢・踏み込みが始まれば走行リズムだけ連続させ、グラブの目標を優先。
     if(m.action!=="sprint")m.chaseStride=0;
-    settleCatchStep(m,x,y);
     if(toss?.relay?.role===role)relayAction(m,toss.relay);
     if(view.coverRole===role)coverAction(m,view.coverBase);
     if(view.exchangeRole===role) {
