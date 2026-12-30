@@ -9900,6 +9900,8 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const unifiedProfile = {
     ...profile,
     ...(contact.swingTiming ? {liftGrade} : {}),
+    // 同じ打ち損じの振れ幅を回転にも使う。打撃判定・打球方向の乱数は増やさない。
+    ...(!classicFlight && contact.swingTiming ? {driveSpin: draw / .09} : {}),
     feedbackScore: quality,
     displayOverallScore: feedbackScore * transfer,
     unifiedBattedBall: true,
@@ -10093,14 +10095,27 @@ function makeContactDrive(profile, angle, lineRoll) {
   // Degrees, km/h and metres. A drag-adjusted range with a common apex and flight time.
   const theta = degreesToRadians(angle);
   const speed = speedKmh / 3.6;
-  const carryScale = .71 - .102 * ramp(power, 8, 10) + .23 * (1 - ramp(angle, 15, 30));
-  const rangeMeters = speed ** 2 * Math.sin(2 * theta) / 9.80665 * carryScale;
+  // 回転による伸びと失速。球場や守備位置を参照せず、自由飛行の距離を先に決める。
+  const spin = profile.driveSpin;
+  const dip = spin == null ? 0 : (1 - ramp(spin, -.45, .02)) * ramp(angle, 10, 15)
+    * (1 - ramp(angle, 20, 25)) * (1 - ramp(speedKmh, 153, 163));
+  const backspin = spin == null ? 0 : ramp(speedKmh + spin * 4, 158, 163)
+    * ramp(angle, 13, 17) * (1 - ramp(angle, 23, 36));
+  const drag = spin == null ? 0 : .09 * ramp(angle, 35, 49);
+  const carryScale = .71 - .102 * ramp(power, 8, 10) + .23 * (1 - ramp(angle, 15, 30))
+    + .26 * backspin - .28 * dip - drag;
+  const range = speed ** 2 * Math.sin(2 * theta) / 9.80665 * carryScale;
+  // 滞空の長い打球ほど終盤に減速。中弾道の強打には大きな飛距離を残す。
+  const loft = ramp(angle, 31, 39);
+  const rangeMeters = spin == null ? range : range - Math.max(0, range - 119) * (.40 + .30 * loft)
+    + 5 * loft * ramp(range, 85, 120);
   const heightRatio = Math.tan(theta) / 4;
   // 低い打球のゲーム内の到達時間。守備側の速度・反応時間は共通。
   const pace = 1 + .55 * (1 - ramp(angle, 18, 32)) * (1 - .85 * slug);
   const seconds = rangeMeters / (speed * Math.cos(theta) * .83 * pace);
   const lineDrive = trajectory === "liner" && lineRoll !== false && lineRoll < (.14 + .29 * ramp(power, 3, 7) + .10 * precision) * ramp(angle, 9, 16) * ramp(speedKmh, 113, 148);
-  const driveArc = {angle, speedKmh, trajectory, rangeMeters, heightRatio, seconds};
+  const sideLoss = spin == null ? 0 : (.08 + .05 * loft) * ramp(angle, 11, 18);
+  const driveArc = {angle, speedKmh, trajectory, rangeMeters, heightRatio, seconds, dip, sideLoss};
   return {
     label: lineDrive ? hitLabels.lineLiner : trajectory === "liner" ? hitLabels.outfieldLiner : hitLabels.fly,
     kind: "hit", power: strength, direction: profile.direction,
@@ -10250,11 +10265,16 @@ function makeUnifiedFlyResult(profile, quality) {
   }
   const remainingRoll = (longBallRoll - homeRunCandidateChance) / Math.max(0.001, 1 - homeRunCandidateChance);
   if (remainingRoll < 0.42) {
-    return makeFenceEdgeFlyResultFromProfile({
+    const edge = makeFenceEdgeFlyResultFromProfile({
       ...makeUnifiedResultProfile(profile, "fly", randomBetween(1.04, 1.12)),
-      unifiedForceWallHit: true,
+      unifiedForceWallHit: profile.driveSpin == null,
       unifiedFlightTimeScale: randomBetween(0.9, 1.04)
     });
+    // 打ち損じからのゴロ等はそのまま。高い飛球は直撃に固定せず、角度・初速から計算する。
+    if (edge.fenceEdgeFly && profile.driveSpin != null) {
+      return makeContactDrive({...profile, direction:edge.direction}, 36 + 14 * remainingRoll / .42, false);
+    }
+    return edge;
   }
   return makeChaseFlyResultFromProfile({
     ...makeUnifiedResultProfile(profile, "fly", randomBetween(0.76, 1)),
@@ -11211,7 +11231,7 @@ function shouldConvertHomerCandidateToFenceLiner(profile, powerProfile = getHome
 function makeHomerCandidateFenceLinerProfile(profile) {
   return {
     ...profile,
-    unifiedForceWallHit: true,
+    unifiedForceWallHit: profile.driveSpin == null,
     unifiedFlightTimeScale: Math.min(profile.unifiedFlightTimeScale ?? 1, randomBetween(0.72, 0.9)),
     feedbackScore: Math.max(profile.feedbackScore ?? 0, profile.quality ?? 0.64),
     power: Math.max(profile.power ?? 1.1, 1.22),
@@ -12653,13 +12673,10 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     defenseState.grounderFirstBounce = getDefenseBallPoint(0, 0, battedBall.ballTime);
   }
 
-  const metricText = getBattedBallMetricText(battedBall);
   window.battingAnalyzer?.flight(battedBall);
-  const baseMessage = battedBall.fenceOver
-    ? "大きな当たり、フェンス際へ"
-    : battedBall.wallHit
-      ? "高いフェンスへ一直線"
-      : `${chosenFielder.role} が打球へ走る`;
+  const metricText = livePath?.nearFence ? `打球速度 ${battedBall.exitSpeedKmh}km/h` : getBattedBallMetricText(battedBall);
+  const baseMessage = livePath?.nearFence || battedBall.fenceOver || battedBall.wallHit
+    ? "大きな当たり、フェンス際へ" : `${chosenFielder.role} が打球へ走る`;
   message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
 }
 
@@ -15328,7 +15345,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   const contactScore = clamp(battedProfile?.feedbackScore ?? battedProfile?.quality ?? 0.5, 0, 1);
   const profileExitVelocity = clamp(battedProfile?.exitVelocity ?? power, 0.08, 1.85);
   const profileCarry = clamp(battedProfile?.carry ?? power, 0.08, 1.95);
-  const driveArc = battedProfile?.driveArc;
+  let driveArc = battedProfile?.driveArc;
   const isHardOutfieldBounceProfile = Boolean(battedProfile?.hardOutfieldBounce);
   const monsterContactBonus = contactScore >= 0.8
     ? Math.pow(clamp((contactScore - 0.8) / 0.2, 0, 1), 1.25) * (360 + clamp((profileExitVelocity - 1.05) / 0.55, 0, 1) * 360)
@@ -15516,6 +15533,12 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   }
   // Convert the free-flight range once, in the actual direction of play.
   if (driveArc) {
+    // 両翼方向では横回転の分だけ伸びが弱まる。最終方向で飛距離と時間を一緒に補正。
+    if (driveArc.sideLoss) {
+      const scale = 1 - driveArc.sideLoss * reliefSmooth(.16, .81, Math.abs(direction.x));
+      driveArc = {...driveArc, sideLoss:0, rangeMeters:driveArc.rangeMeters * scale, seconds:driveArc.seconds * scale};
+      battedProfile = {...battedProfile, driveArc};
+    }
     const metersPerUnit = getMetersPerBattedBallFieldUnit({ direction, fenceTravelDistance });
     distance = driveArc.rangeMeters * (getCurrentStadium().airCarryScale ?? 1) / metersPerUnit;
     // 打球の評価・滞空時間・高さは公称距離のまま。内野では従来の座標に戻す。
@@ -17390,6 +17413,7 @@ function updateLiveBall(t,previousTime,previousFielders){
   }
   if(h.fenceOver && t>=path.wallTime && !p.clearedFence){
     p.clearedFence=true;
+    message = `ホームラン！ / ${getBattedBallMetricText(h)}`;
     for(const r of p.baseRunners){
       if(!r.readingFly)continue;
       const route=createBaseRunnerRoute(baseIndexByName[r.startBase],4);
@@ -19097,7 +19121,8 @@ function createLiveBallPath(hit) {
   // a second impact multiplier or restart their motion at the first hop.
   const strong=ground || hit.isLiner || hit.launchAngleDegrees<21;
   const seconds=ground ? lerp(1.65,5.55,energy)
-    : strong ? lerp(1.65,liveBallTuning.maxRollTime,energy) : lerp(1.05,2.65,energy);
+    : strong ? lerp(1.65,liveBallTuning.maxRollTime,energy) * (1 - .38 * (hit.battedProfile?.driveArc?.dip ?? 0))
+    : lerp(1.05,2.65,energy);
   const distance=speed*integral*seconds*patch;
   path.start=ground?origin:target;
   path.startTime=ground?0:t;
@@ -19253,7 +19278,9 @@ function getAirBallRollAverageSpeed(hit, landing = hit?.target) {
   const high=hit.isToweringFly || hit.isPopupFly || hit.launchAngleDegrees>=49;
   const retention=low ? lerp(.80,.94,speedRatio)
     : high ? lerp(.28,.48,speedRatio) : lerp(.56,.70,speedRatio);
-  const initialSpeed = Math.min(incoming * retention, defenseRollTuning.maxAirBallRollSpeed);
+  // 手前で沈む打球ほど一度目のバウンドで水平速度を失う。
+  const dip = hit.battedProfile?.driveArc?.dip ?? 0;
+  const initialSpeed = Math.min(incoming * retention * (1 - .34 * dip), defenseRollTuning.maxAirBallRollSpeed);
   return initialSpeed * getRollingDistanceIntegral(1, getRollEndSpeedRatio(hit));
 }
 
@@ -23533,13 +23560,38 @@ function drawDefenseView() {
   drawBatterRunner();
   fieldScene?.flush();
   if (!matchEvents) duelMotion?.impact();
+  // 柵を越えた球が下降したとき、壁の手前へ戻って見えないようにする。
+  if (defenseState.clearedFence) {
+    ctx.save();
+    clipBeyondOutfieldFence();
+  }
   if (!isInfieldOverviewActive() && !fieldScene?.attached()) drawBallTrail();
   drawBall();
+  if (defenseState.clearedFence) ctx.restore();
   drawDefenseCatchEffect();
   drawDefenseLandingMissEffect();
   drawFieldingErrorEffect();
   ctx.restore();
   fieldScene?.diagnostic?.();
+}
+
+function clipBeyondOutfieldFence() {
+  const home = getFenceCenter();
+  const span = defenseField.fenceDistance * 3;
+  const points = getActiveFencePolyline();
+  ctx.beginPath();
+  ctx.moveTo(home.x - span, home.y - span);
+  if (points) {
+    ctx.lineTo(home.x - span, home.y);
+    for (const p of points) ctx.lineTo(p.x, p.y - p.fenceHeight);
+  } else {
+    ctx.lineTo(home.x - span, home.y - defenseField.fenceHeight);
+    ctx.arc(home.x, home.y - defenseField.fenceHeight, defenseField.fenceDistance, Math.PI, 2 * Math.PI);
+  }
+  ctx.lineTo(home.x + span, home.y);
+  ctx.lineTo(home.x + span, home.y - span);
+  ctx.closePath();
+  ctx.clip();
 }
 
 function drawHomeRunFireworks() {
@@ -25036,9 +25088,11 @@ function getDefenseVisualLandingTarget(battedBall) {
 }
 
 function drawDefenseTarget() {
-  if (!defenseState.active) return;
+  if (!defenseState.active || defenseState.clearedFence || defenseState.wallContactTime != null) return;
   const battedBall = defenseState.battedBall;
-  const target = getBattedBallFirstLandingPoint(battedBall) || defenseState.target;
+  // 直撃と柵越えで同じ位置を示し、スタンド内の着弾点を先に見せない。
+  const fence = battedBall?.fenceOver || battedBall?.wallHit ? defenseState.livePath?.fence : null;
+  const target = fence?.point || getBattedBallFirstLandingPoint(battedBall) || defenseState.target;
   if (battedBall && !battedBall.isGrounder && !battedBall.wallHit && !battedBall.fenceOver) {
     drawFlyLandingTarget(target, battedBall, getBattedBallFirstLandingTime(battedBall));
     return;
@@ -26197,7 +26251,7 @@ function drawDefenseBall() {
   drawWallImpactEffect(elapsedSeconds, visualHeightOffset);
   if (drawDefenseCatchBallTransition(elapsedSeconds, radius)) return;
 
-  if (heightOffset > 4) {
+  if (heightOffset > 4 && !defenseState.clearedFence) {
     const shadowAlpha = getCurrentStadium().id === "fireworks"
       ? 0.32 - highFlyAmount * 0.16
       : 0.24 - highFlyAmount * 0.14;
@@ -26210,7 +26264,7 @@ function drawDefenseBall() {
     ctx.fill();
   }
 
-  if (highFlyAmount > 0.18) {
+  if (highFlyAmount > 0.18 && !defenseState.clearedFence) {
     ctx.save();
     ctx.strokeStyle = `rgba(255, 255, 255, ${0.16 + highFlyAmount * 0.2})`;
     ctx.lineWidth = 2;
@@ -26329,7 +26383,9 @@ function getHighFlyVisualAmount(battedBall, heightOffset) {
 
 function getDefenseBallVisualHeightOffset(heightOffset, battedBall) {
   const highFlyAmount = getHighFlyVisualAmount(battedBall, heightOffset);
-  return heightOffset * (1 + highFlyAmount * 0.42);
+  // 壁の上端付近は衝突判定と同じ高さで描き、上空だけ高さを強調する。
+  const rim = defenseState.livePath?.fence?.fenceHeight ?? defenseField.fenceHeight;
+  return heightOffset * (1 + highFlyAmount * .42 * reliefSmooth(rim, rim + 180, heightOffset));
 }
 
 function drawWallImpactEffect(elapsedSeconds, heightOffset) {

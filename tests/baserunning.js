@@ -1767,7 +1767,8 @@ integrationSeeds.forEach((seed) => {
     return originalRecordBatterPlateAppearance(type, options);
   };
 
-  for (let gameIndex = 0; gameIndex < 6; gameIndex += 1) {
+  // 3回制では打席数に幅があるため、各シードで100プレー以上を検査できる試合数にする。
+  for (let gameIndex = 0; gameIndex < 8; gameIndex += 1) {
     modeSelect.value = "watch";
     awayPresetSelect.value = "tigers";
     homePresetSelect.value = "dodgers";

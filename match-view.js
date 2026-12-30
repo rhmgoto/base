@@ -234,7 +234,10 @@ matchView = (() => {
     const now=stamp(), steal=isStealOverviewActive(), d=steal?stealState:defenseState;
     const hit=d.battedBall, t=(now-d.startTime)/1000;
     const fixed=getInfieldOverviewCamera();
-    if(steal || hit?.isFoulBall || hit?.fenceOver || isHomeRunVisionField()) {
+    // 際どい打球は直撃・捕球と同じカメラで追い、実際に越えてからスタンドへ寄る。
+    const contest=hit?.fenceOver && d.livePath?.fence && hit.heightAtFence<2.5*d.livePath.fence.fenceHeight;
+    const stands=contest ? reliefSmooth(0,.5,t-d.livePath.wallTime) : 1;
+    if(steal || hit?.isFoulBall || (stands===1 && (hit?.fenceOver || isHomeRunVisionField()))) {
       const special=steal||hit?.isFoulBall?fixed:getDefenseCameraOffset();
       current={scale:1,...special,mode:steal?"盗塁":hit?.isFoulBall?"ファウル":"本塁打",reason:"専用構図"};
       current.screen=project(current,ball);cam=null;return current;
@@ -318,6 +321,12 @@ matchView = (() => {
     cam=state;cameraOwner=d;lastTick=now;
     current={mode,x:offX,y:offY,scale:state.z,center:{x:state.x,y:state.y},goal:{x,y,z},
       focus:defender?.role,reason:live?"送球先":close?"塁上の接触":"打球深度 "+Math.round(depth)};
+    if(contest && stands>0){
+      const target=getHomeRunCameraOffset();
+      current.x=lerp(current.x,target.x,stands);
+      current.y=lerp(current.y,target.y,stands);
+      current.scale=lerp(current.scale,target.scale??1,stands);
+    }
     current.screen=project(current,p);
     return current;
   }
@@ -438,9 +447,11 @@ matchView = (() => {
       text(f.result,x+w-15,636,21,yellow,"right",w-166);
       ctx.restore();return;
     }
+    const pending=live && defenseState.livePath?.nearFence && !defenseState.clearedFence
+      && !defenseState.surfaceContact && !defenseState.unifiedCircleCatchComplete;
     const metrics=[Number.isFinite(f.speed)&&Math.round(f.speed)+" km/h",
       Number.isFinite(f.angle)&&Math.round(f.angle)+"°",
-      Number.isFinite(f.carry)&&"推定 "+Math.round(f.carry)+" m"].filter(Boolean);
+      !pending&&Number.isFinite(f.carry)&&"推定 "+Math.round(f.carry)+" m"].filter(Boolean);
     const h=(detail&&!f.bunt?210:182)+(metrics.length?0:-24);
     const y=feedbackTop(f,w,h,live);
     if(y==null){ctx.restore();return;}
@@ -553,7 +564,7 @@ matchView = (() => {
       playMarks();
       const hit=defenseState.battedBall;
       if(hit&&!defenseState.pickoff&&now-defenseState.startTime<2100&&!(current?.screen.x>965&&current?.screen.y<110)){
-        const msg=matchEvents&&hit.fenceOver?("打球速度 "+hit.exitSpeedKmh+"km/h"):getBattedBallMetricText(hit);
+        const msg=hit.fenceOver&&!defenseState.clearedFence?("打球速度 "+hit.exitSpeedKmh+"km/h"):getBattedBallMetricText(hit);
         rect(1026,20,232,41,"#0c2e58ed",11,"#fff");
         text(msg,1142,41,20,yellow,"center",212);
       }
