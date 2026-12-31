@@ -135,5 +135,5 @@ function combinations(n){
 
 // With the current rosters the first missed squeeze with the runner out
 // occurs at index 2769. Keep the original seed, prefix and assertions.
-const result=simulateWith(extension,82551,combinations,3200);
+const result=simulateWith(extension+require("./recorded-dodgers"),82551,combinations,3200);
 console.log("Offensive combinations 51–55",JSON.stringify(result));

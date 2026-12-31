@@ -105,6 +105,14 @@ matchReport=(()=>{
       <div class="park">${esc(d.stadium)} <span>${d.inning}回${source==="live"?(d.half==="top"?"表":"裏")+"・暫定PP":"終了"}</span></div></div>
       <nav class="recordTabs">${tabs.map((t,k)=>`<button data-do="tab" data-id="${k}">${t}</button>`).join("")}</nav>
       <div class="recordBody"></div><div class="commands"></div><div class="recHint" hidden></div>`;
+    if(uniforms){
+      const kits=uniforms.report(d.teams);
+      box.querySelectorAll(".scoreStrip b").forEach((node,i)=>{
+        const p=i?kits.home:kits.away;
+        node.style.background="linear-gradient("+p.badge+",#101631)";
+        node.style.boxShadow="inset 0 -3px "+p.thread;
+      });
+    }
     draw();
   }
   function stateKey(){return [s.tab,s.team,s.mode,s.person,s.detail,s.pa].join("-")}
@@ -154,9 +162,9 @@ matchReport=(()=>{
     }
     if(!personal&&s.tab===0&&!s.mode){
       const img=query(".star canvas"),star=data.players[Number(query(".star")?.dataset?.id)];
-      if(img&&star)FieldMotion.ready.then(()=>{
+      if(img&&star)(uniforms?uniforms.portrait(uniforms.report(data.teams)[star.team]):FieldMotion.ready).then(sheet=>{
         if(!img.isConnected)return;
-        FieldMotion.render(img.getContext("2d"),{team:star.team,x:110,y:219,height:177,dir:7,runner:!star.pitch,
+        FieldMotion.render(img.getContext("2d"),{team:star.team,uniformSheet:uniforms?sheet:null,x:110,y:219,height:177,dir:7,runner:!star.pitch,
           action:"celebrate",seed:3,time:.42,cheer:.86,phase:0,stride:0});
       });
     }

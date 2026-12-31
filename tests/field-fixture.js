@@ -11,7 +11,14 @@ const setupDraws={
   41009:14,41043:14,41095:14,41104:14,41174:14,41180:14,41503:14,42484:14,966118:14,
   41125:15,41151:15,1869984:15,2155832:15
 };
+// Keep the same contact, players and bases. Advance the seeded stream only
+// after contact so these recovery cases still hit the reduced error chances.
+const recoveryDraws={7919:16,118785:18,130:11,41042:10,41032:85};
 module.exports=(source,level)=>source
+  .replace(/\}\s*$/, `
+    const skip=${JSON.stringify(recoveryDraws)}[seed]??0;
+    for(let n=0;n<skip;n++)Math.random();
+  }`)
   .replace("function startTrial(seed){","function startTrial(seed,offset=0){")
   .replace("power,0,direction,profile","power,0,offset?normalize({x:direction.x+offset,y:direction.y}):direction,profile")
   .replace('startGame("watch");',`cpuAI?.configure({away:${level},home:${level}});startGame("watch");`)

@@ -74,6 +74,7 @@ let gameShow = null, matchEvents = null, stadiumSound = null, matchReport = null
 let cpuAI = null;
 let gameRecords = null;
 let fieldScene = null; // 守備・走塁の表示専用。試合の判定には使わない。
+let uniforms = null;
 let duelMotion = null; // 投打の描画専用。素材が未準備なら従来の描画を使用。
 let lineupUI = null; // 選手選択画面の操作と表示は lineup.js が担当。
 let modeUI = null; // タイトルと練習・ホームラン競争の選択画面。
@@ -99,15 +100,7 @@ const homeBench1Name = byId("homeBench1Name");
 const homeBench2Name = byId("homeBench2Name");
 const homeBench3Name = byId("homeBench3Name");
 const awayPitcherName = byId("awayPitcherName");
-const awayPitcher2Name = byId("awayPitcher2Name");
-const awayPitcher3Name = byId("awayPitcher3Name");
-const awayPitcher4Name = byId("awayPitcher4Name");
-const awayPitcher5Name = byId("awayPitcher5Name");
 const homePitcherName = byId("homePitcherName");
-const homePitcher2Name = byId("homePitcher2Name");
-const homePitcher3Name = byId("homePitcher3Name");
-const homePitcher4Name = byId("homePitcher4Name");
-const homePitcher5Name = byId("homePitcher5Name");
 const awayBatterSSStats = byId("awayBatterSSStats");
 const awayBatter2BStats = byId("awayBatter2BStats");
 const awayBatterLStats = byId("awayBatterLStats");
@@ -129,15 +122,7 @@ const homeBench1Stats = byId("homeBench1Stats");
 const homeBench2Stats = byId("homeBench2Stats");
 const homeBench3Stats = byId("homeBench3Stats");
 const awayPitcherStats = byId("awayPitcherStats");
-const awayPitcher2Stats = byId("awayPitcher2Stats");
-const awayPitcher3Stats = byId("awayPitcher3Stats");
-const awayPitcher4Stats = byId("awayPitcher4Stats");
-const awayPitcher5Stats = byId("awayPitcher5Stats");
 const homePitcherStats = byId("homePitcherStats");
-const homePitcher2Stats = byId("homePitcher2Stats");
-const homePitcher3Stats = byId("homePitcher3Stats");
-const homePitcher4Stats = byId("homePitcher4Stats");
-const homePitcher5Stats = byId("homePitcher5Stats");
 const awayTeamAutoButton = byId("awayTeamAutoButton");
 const homeTeamAutoButton = byId("homeTeamAutoButton");
 const awayTeamResetButton = byId("awayTeamResetButton");
@@ -304,7 +289,7 @@ const showHbpHitBox = false;
 
 const batters = [
   { id: "otani", name: "オオタニ", bats: "L", power: 9, meet: 9, run: 9, infieldDefense: 4, outfieldDefense: 7, arm: 8, cost: 10 },
-  { id: "ichiro", name: "イチロー", bats: "L", power: 4, meet: 20, run: 10, infieldDefense: 3, outfieldDefense: 11, arm: 11, cost: 28 },
+  { id: "ichiro", name: "イチロー", bats: "L", power: 4, meet: 15, run: 10, infieldDefense: 3, outfieldDefense: 11, arm: 11, cost: 33 },
   { id: "sato", name: "サトウ", bats: "L", power: 6, meet: 5, run: 4, infieldDefense: 4, outfieldDefense: 4, arm: 6, cost: 4 },
   { id: "freeman", name: "フリーマン", bats: "L", power: 5, meet: 9, run: 6, infieldDefense: 7, outfieldDefense: 2, arm: 7, cost: 6 },
   { id: "schwarber", name: "シュワバー", bats: "L", power: 10, meet: 1, run: 3, infieldDefense: 1, outfieldDefense: 2, arm: 2, cost: 4 },
@@ -313,32 +298,32 @@ const batters = [
   { id: "suzuki", name: "スズキ", bats: "R", power: 6, meet: 5, run: 6, infieldDefense: 3, outfieldDefense: 7, arm: 7, cost: 4 },
   { id: "trout", name: "トラウト", bats: "R", power: 7, meet: 6, run: 6, infieldDefense: 3, outfieldDefense: 5, arm: 5, cost: 6 },
   { id: "judge", name: "ジャッジ", bats: "R", power: 10, meet: 10, run: 6, infieldDefense: 3, outfieldDefense: 5, arm: 5, cost: 10 },
-  { id: "ruth", name: "ルース", bats: "R", power: 20, meet: 15, run: 6, infieldDefense: 3, outfieldDefense: 3, arm: 3, cost: 30 },
+  { id: "ruth", name: "ルース", bats: "R", power: 15, meet: 13, run: 6, infieldDefense: 3, outfieldDefense: 3, arm: 3, cost: 35 },
   { id: "kimhyesong", name: "キムヘソン", bats: "L", power: 4, meet: 4, run: 5, infieldDefense: 5, outfieldDefense: 5, arm: 5, cost: 2 },
   { id: "betts", name: "ベッツ", bats: "R", power: 7, meet: 5, run: 6, infieldDefense: 9, outfieldDefense: 9, arm: 9, cost: 5 },
   { id: "okamoto", name: "オカモト", bats: "R", power: 5, meet: 5, run: 6, infieldDefense: 6, outfieldDefense: 5, arm: 7, cost: 4 },
   { id: "murakami", name: "ムラカミ", bats: "L", power: 7, meet: 4, run: 3, infieldDefense: 3, outfieldDefense: 2, arm: 3, cost: 4 },
-  { id: "nagashima", name: "ナガシマ", bats: "R", power: 15, meet: 13, run: 8, infieldDefense: 11, outfieldDefense: 2, arm: 11, cost: 25 },
+  { id: "nagashima", name: "ナガシマ", bats: "R", power: 13, meet: 12, run: 8, infieldDefense: 11, outfieldDefense: 2, arm: 11, cost: 30 },
   { id: "leejunghoo", name: "イジョンフ", bats: "L", power: 2, meet: 7, run: 5, infieldDefense: 2, outfieldDefense: 6, arm: 6, cost: 4 },
   { id: "rodgers", name: "ロジャース", bats: "R", power: 6, meet: 1, run: 3, infieldDefense: 3, outfieldDefense: 3, arm: 6, cost: 2 },
   { id: "harper", name: "ハーパー", bats: "L", power: 8, meet: 7, run: 6, infieldDefense: 6, outfieldDefense: 6, arm: 6, cost: 7 },
   { id: "arraez", name: "アラエス", bats: "L", power: 1, meet: 10, run: 5, infieldDefense: 6, outfieldDefense: 4, arm: 6, cost: 5 },
   { id: "wittjr", name: "ウィットJr．", bats: "R", power: 6, meet: 5, run: 8, infieldDefense: 8, outfieldDefense: 4, arm: 7, cost: 5 },
   { id: "goldschmidt", name: "ゴールドシュミット", bats: "R", power: 7, meet: 6, run: 6, infieldDefense: 6, outfieldDefense: 2, arm: 6, cost: 5 },
-  { id: "bonds", name: "ボンズ", bats: "L", power: 19, meet: 14, run: 8, infieldDefense: 3, outfieldDefense: 10, arm: 10, cost: 28 },
+  { id: "bonds", name: "ボンズ", bats: "L", power: 14, meet: 13, run: 10, infieldDefense: 3, outfieldDefense: 10, arm: 10, cost: 35 },
   { id: "outman", name: "アウトマン", bats: "L", power: 6, meet: 2, run: 5, infieldDefense: 3, outfieldDefense: 7, arm: 7, cost: 3 },
   { id: "jones", name: "ジョーンズ", bats: "R", power: 3, meet: 3, run: 3, infieldDefense: 1, outfieldDefense: 2, arm: 2, cost: 1 },
   { id: "greene", name: "グリーン", bats: "L", power: 5, meet: 6, run: 4, infieldDefense: 3, outfieldDefense: 7, arm: 6, cost: 4 },
-  { id: "sadaharu", name: "サダハル", bats: "L", power: 20, meet: 11, run: 5, infieldDefense: 6, outfieldDefense: 2, arm: 7, cost: 25 },
+  { id: "sadaharu", name: "サダハル", bats: "L", power: 15, meet: 11, run: 5, infieldDefense: 6, outfieldDefense: 2, arm: 7, cost: 30 },
   { id: "carpenter", name: "カーペンター", bats: "L", power: 5, meet: 5, run: 4, infieldDefense: 1, outfieldDefense: 3, arm: 4, cost: 3 },
   { id: "tucker", name: "タッカー", bats: "L", power: 6, meet: 5, run: 7, infieldDefense: 2, outfieldDefense: 6, arm: 7, cost: 5 },
   { id: "mcgonigle", name: "マクゴニグル", bats: "L", power: 4, meet: 7, run: 6, infieldDefense: 4, outfieldDefense: 2, arm: 6, cost: 4 },
   { id: "torkelson", name: "トーケルソン", bats: "R", power: 6, meet: 3, run: 4, infieldDefense: 4, outfieldDefense: 2, arm: 3, cost: 2 },
   { id: "acunajr", name: "アクーニャJr.", bats: "R", power: 6, meet: 6, run: 10, infieldDefense: 2, outfieldDefense: 3, arm: 8, cost: 6 },
   { id: "ydiaz", name: "Y.ディアス", bats: "R", power: 5, meet: 7, run: 4, infieldDefense: 1, outfieldDefense: 2, arm: 3, cost: 4 },
-  { id: "rose", name: "ローズ", bats: "S", power: 4, meet: 20, run: 6, infieldDefense: 8, outfieldDefense: 8, arm: 8, cost: 26 },
-  { id: "henderson", name: "ヘンダーソン", bats: "R", power: 4, meet: 18, run: 20, infieldDefense: 3, outfieldDefense: 8, arm: 7, cost: 24 },
-  { id: "yoshida", name: "ヨシダ", bats: "L", power: 3, meet: 7, run: 4, infieldDefense: 1, outfieldDefense: 3, arm: 4, cost: 4 },
+  { id: "rose", name: "ローズ", bats: "S", power: 4, meet: 15, run: 6, infieldDefense: 8, outfieldDefense: 8, arm: 8, cost: 30 },
+  { id: "henderson", name: "ヘンダーソン", bats: "R", power: 4, meet: 13, run: 15, infieldDefense: 3, outfieldDefense: 8, arm: 7, cost: 32 },
+  { id: "yoshida", name: "ヨシダ", bats: "L", power: 3, meet: 7, run: 4, infieldDefense: 1, outfieldDefense: 3, arm: 4, cost: 3 },
   { id: "zaiahope", name: "ザイア・ホープ", bats: "L", power: 3, meet: 3, run: 7, infieldDefense: 3, outfieldDefense: 7, arm: 6, cost: 3 },
   { id: "alvarez", name: "アルバレス", bats: "L", power: 8, meet: 9, run: 3, infieldDefense: 1, outfieldDefense: 1, arm: 2, cost: 6 },
   { id: "caminero", name: "カミネロ", bats: "R", power: 8, meet: 6, run: 4, infieldDefense: 4, outfieldDefense: 2, arm: 6, cost: 6 },
@@ -354,11 +339,11 @@ const batters = [
 const catchers = [
   { id: "calraleigh", name: "カル・ローリー", bats: "R", power: 7, meet: 2, run: 3, arm: 8, cost: 5 },
   { id: "willsmith", name: "ウィル・スミス", bats: "R", power: 5, meet: 7, run: 6, arm: 8, cost: 6 },
-  { id: "nomura", name: "ノムラ", bats: "R", power: 15, meet: 12, run: 5, arm: 13, cost: 27 },
+  { id: "nomura", name: "ノムラ", bats: "R", power: 12, meet: 11, run: 5, arm: 13, cost: 30 },
   { id: "kaicannon", name: "カイキャノン", bats: "R", power: 3, meet: 3, run: 4, arm: 10, cost: 3 },
   { id: "dingler", name: "ディングラー", bats: "R", power: 6, meet: 5, run: 3, arm: 9, cost: 6 },
   { id: "rodgers", name: "ロジャース", bats: "R", power: 6, meet: 1, run: 3, arm: 7, cost: 2 },
-  { id: "johnnybench", name: "ジョニーベンチ", bats: "R", power: 17, meet: 14, run: 5, arm: 15, cost: 29 },
+  { id: "johnnybench", name: "ジョニーベンチ", bats: "R", power: 13, meet: 12, run: 5, arm: 15, cost: 33 },
   { id: "rushing", name: "ラッシング", bats: "L", power: 5, meet: 3, run: 3, arm: 6, cost: 4 },
   { id: "wakatsuki", name: "ワカツキ", bats: "R", power: 3, meet: 3, run: 3, arm: 5, cost: 2 },
   { id: "jensen", name: "ジェンセン", bats: "L", power: 6, meet: 4, run: 3, arm: 7, cost: 5 }
@@ -373,9 +358,9 @@ const pitchers = [
   { id: "magari", name: "マガリ", throws: "R", fastKmh: 100, rightBreak: 9, leftBreak: 9, slowChange: 9, fastChange: 9, control: 9, stuff: 6, fielding: 8, stamina: 4, cost: 4 },
   { id: "imanaga", name: "イマナガ", throws: "L", fastKmh: 149, rightBreak: 3, leftBreak: 6, slowChange: 5, fastChange: 10, control: 5, stuff: 8, fielding: 5, stamina: 6, cost: 5 },
   { id: "darvish", name: "ダルビッシュ", throws: "R", fastKmh: 158, rightBreak: 9, leftBreak: 8, slowChange: 6, fastChange: 5, control: 7, stuff: 4, fielding: 5, stamina: 5, cost: 5 },
-  { id: "sawamura", name: "サワムラ", throws: "R", fastKmh: 172, rightBreak: 17, leftBreak: 16, slowChange: 24, fastChange: 17, control: 25, stuff: 32, fielding: 7, stamina: 16, cost: 30 },
-  { id: "miller", name: "ミラー", throws: "R", fastKmh: 171, rightBreak: 8, leftBreak: 6, slowChange: 8, fastChange: 3, control: 8, stuff: 14, fielding: 6, stamina: 3, cost: 4 },
-  { id: "ootake", name: "オオタケ", throws: "L", fastKmh: 143, rightBreak: 4, leftBreak: 4, slowChange: 5, fastChange: 5, control: 10, stuff: 7, fielding: 8, stamina: 6, cost: 5 },
+  { id: "sawamura", name: "サワムラ", throws: "R", fastKmh: 172, rightBreak: 12, leftBreak: 10, slowChange: 13, fastChange: 11, control: 11, stuff: 12, fielding: 7, stamina: 11, cost: 30 },
+  { id: "miller", name: "ミラー", throws: "R", fastKmh: 171, rightBreak: 8, leftBreak: 6, slowChange: 8, fastChange: 3, control: 8, stuff: 10, fielding: 6, stamina: 3, cost: 4 },
+  { id: "ootake", name: "オオタケ", throws: "L", fastKmh: 139, rightBreak: 4, leftBreak: 4, slowChange: 5, fastChange: 5, control: 10, stuff: 7, fielding: 8, stamina: 6, cost: 5 },
   { id: "misiorowski", name: "ミジオロスキー", throws: "R", fastKmh: 169, rightBreak: 9, leftBreak: 5, slowChange: 6, fastChange: 10, control: 8, stuff: 10, fielding: 5, stamina: 7, cost: 10 },
   { id: "hanifee", name: "ハニフィー", throws: "R", fastKmh: 156, rightBreak: 2, leftBreak: 10, slowChange: 2, fastChange: 2, control: 5, stuff: 2, fielding: 5, stamina: 3, cost: 1 },
   { id: "sugiyama", name: "スギヤマ", throws: "R", fastKmh: 158, rightBreak: 2, leftBreak: 1, slowChange: 9, fastChange: 7, control: 3, stuff: 9, fielding: 3, stamina: 3, cost: 2 },
@@ -386,12 +371,12 @@ const pitchers = [
   { id: "skubal", name: "スクバル", throws: "L", fastKmh: 164, rightBreak: 7, leftBreak: 10, slowChange: 9, fastChange: 8, control: 8, stuff: 9, fielding: 6, stamina: 7, cost: 10 },
   { id: "ashby", name: "アシュビー", throws: "L", fastKmh: 157, rightBreak: 4, leftBreak: 7, slowChange: 5, fastChange: 5, control: 6, stuff: 6, fielding: 5, stamina: 4, cost: 3 },
   { id: "melton", name: "メルトン", throws: "R", fastKmh: 155, rightBreak: 4, leftBreak: 3, slowChange: 8, fastChange: 3, control: 9, stuff: 5, fielding: 8, stamina: 6, cost: 5 },
-  { id: "cyyoung", name: "サイヤング", throws: "R", fastKmh: 175, rightBreak: 18, leftBreak: 17, slowChange: 27, fastChange: 17, control: 27, stuff: 33, fielding: 7, stamina: 16, cost: 32 },
-  { id: "maddux", name: "マダックス", throws: "R", fastKmh: 155, rightBreak: 22, leftBreak: 20, slowChange: 29, fastChange: 18, control: 29, stuff: 32, fielding: 7, stamina: 15, cost: 32 },
+  { id: "cyyoung", name: "サイヤング", throws: "R", fastKmh: 175, rightBreak: 13, leftBreak: 11, slowChange: 14, fastChange: 12, control: 12, stuff: 13, fielding: 7, stamina: 12, cost: 35 },
+  { id: "maddux", name: "マダックス", throws: "R", fastKmh: 155, rightBreak: 14, leftBreak: 12, slowChange: 15, fastChange: 13, control: 13, stuff: 14, fielding: 7, stamina: 13, cost: 35 },
   { id: "phillips", name: "フィリップス", throws: "R", fastKmh: 158, rightBreak: 8, leftBreak: 3, slowChange: 3, fastChange: 6, control: 7, stuff: 8, fielding: 5, stamina: 3, cost: 2 },
   { id: "yamaoka", name: "ヤマオカ", throws: "R", fastKmh: 145, rightBreak: 6, leftBreak: 4, slowChange: 9, fastChange: 7, control: 7, stuff: 7, fielding: 6, stamina: 7, cost: 5 },
-  { id: "ediaz", name: "E.ディアス", throws: "R", fastKmh: 164, rightBreak: 8, leftBreak: 1, slowChange: 4, fastChange: 9, control: 8, stuff: 15, fielding: 6, stamina: 3, cost: 4 },
-  { id: "jansen", name: "ジャンセン", throws: "R", fastKmh: 161, rightBreak: 9, leftBreak: 7, slowChange: 3, fastChange: 6, control: 9, stuff: 13, fielding: 5, stamina: 3, cost: 4 },
+  { id: "ediaz", name: "E.ディアス", throws: "R", fastKmh: 164, rightBreak: 8, leftBreak: 1, slowChange: 4, fastChange: 9, control: 8, stuff: 10, fielding: 6, stamina: 3, cost: 4 },
+  { id: "jansen", name: "ジャンセン", throws: "R", fastKmh: 161, rightBreak: 9, leftBreak: 7, slowChange: 3, fastChange: 6, control: 9, stuff: 10, fielding: 5, stamina: 3, cost: 4 },
   { id: "rojas", name: "ロハス", throws: "R", fastKmh: 77, rightBreak: 3, leftBreak: 1, slowChange: 3, fastChange: 1, control: 6, stuff: 2, fielding: 3, stamina: 3, cost: 1 },
   { id: "summers", name: "サマーズ", throws: "L", fastKmh: 152, rightBreak: 2, leftBreak: 4, slowChange: 4, fastChange: 2, control: 3, stuff: 3, fielding: 4, stamina: 3, cost: 1 },
   { id: "enriquez", name: "エンリケス", throws: "R", fastKmh: 168, rightBreak: 3, leftBreak: 2, slowChange: 3, fastChange: 5, control: 5, stuff: 7, fielding: 3, stamina: 3, cost: 2 },
@@ -399,8 +384,8 @@ const pitchers = [
   { id: "robleski", name: "ロブレスキー", throws: "L", fastKmh: 156, rightBreak: 3, leftBreak: 6, slowChange: 4, fastChange: 3, control: 7, stuff: 4, fielding: 7, stamina: 7, cost: 4 },
   { id: "wheeler", name: "ウィーラー", throws: "R", fastKmh: 159, rightBreak: 8, leftBreak: 8, slowChange: 5, fastChange: 6, control: 6, stuff: 8, fielding: 5, stamina: 7, cost: 5 },
   { id: "valdes", name: "バルデス", throws: "L", fastKmh: 158, rightBreak: 9, leftBreak: 7, slowChange: 7, fastChange: 6, control: 5, stuff: 7, fielding: 4, stamina: 7, cost: 5 },
-  { id: "clemens", name: "\u30af\u30ec\u30e1\u30f3\u30b9", throws: "R", fastKmh: 161, rightBreak: 18, leftBreak: 13, slowChange: 32, fastChange: 14, control: 30, stuff: 31, fielding: 7, stamina: 16, cost: 30 },
-  { id: "johnson", name: "\u30b8\u30e7\u30f3\u30bd\u30f3", throws: "L", fastKmh: 164, rightBreak: 10, leftBreak: 40, slowChange: 10, fastChange: 17, control: 27, stuff: 33, fielding: 7, stamina: 15, cost: 29 },
+  { id: "clemens", name: "クレメンス", throws: "R", fastKmh: 161, rightBreak: 13, leftBreak: 10, slowChange: 15, fastChange: 13, control: 13, stuff: 13, fielding: 7, stamina: 11, cost: 30 },
+  { id: "johnson", name: "ジョンソン", throws: "L", fastKmh: 164, rightBreak: 10, leftBreak: 15, slowChange: 10, fastChange: 14, control: 13, stuff: 14, fielding: 7, stamina: 11, cost: 30 },
   { id: "sabrowski", name: "\u30b5\u30d6\u30ed\u30a6\u30b9\u30ad", throws: "L", fastKmh: 151, rightBreak: 4, leftBreak: 10, slowChange: 10, fastChange: 10, control: 5, stuff: 10, fielding: 4, stamina: 1, cost: 2 },
   { id: "kelly", name: "\u30b1\u30ea\u30fc", throws: "R", fastKmh: 148, rightBreak: 5, leftBreak: 3, slowChange: 5, fastChange: 4, control: 6, stuff: 4, fielding: 5, stamina: 9, cost: 3 },
   { id: "riverryan", name: "リバーライアン", throws: "R", fastKmh: 162, rightBreak: 4, leftBreak: 3, slowChange: 6, fastChange: 6, control: 5, stuff: 8, fielding: 4, stamina: 5, cost: 3 },
@@ -410,7 +395,12 @@ const pitchers = [
   { id: "schlittler", name: "シュリトラー", throws: "R", fastKmh: 163, rightBreak: 3, leftBreak: 4, slowChange: 4, fastChange: 10, control: 8, stuff: 9, fielding: 6, stamina: 7, cost: 7 },
   { id: "skenes", name: "スキーンズ", throws: "R", fastKmh: 164, rightBreak: 8, leftBreak: 8, slowChange: 10, fastChange: 6, control: 6, stuff: 9, fielding: 6, stamina: 7, cost: 10 },
   { id: "knack", name: "ナック", throws: "R", fastKmh: 150, rightBreak: 5, leftBreak: 2, slowChange: 5, fastChange: 3, control: 7, stuff: 2, fielding: 5, stamina: 5, cost: 2 },
-  { id: "halvorsen", name: "ハルバーセン", throws: "R", fastKmh: 166, rightBreak: 4, leftBreak: 2, slowChange: 4, fastChange: 4, control: 3, stuff: 7, fielding: 3, stamina: 3, cost: 2 }
+  { id: "halvorsen", name: "ハルバーセン", throws: "R", fastKmh: 166, rightBreak: 4, leftBreak: 2, slowChange: 4, fastChange: 4, control: 3, stuff: 7, fielding: 3, stamina: 3, cost: 2 },
+  { id: "stewart", name: "スチュワート", throws: "R", fastKmh: 159, rightBreak: 5, leftBreak: 3, slowChange: 4, fastChange: 7, control: 5, stuff: 7, fielding: 5, stamina: 3, cost: 2 },
+  { id: "dreyer", name: "ドライヤー", throws: "L", fastKmh: 157, rightBreak: 1, leftBreak: 7, slowChange: 5, fastChange: 4, control: 6, stuff: 5, fielding: 4, stamina: 3, cost: 2 },
+  { id: "rivera", name: "リベラ", throws: "R", fastKmh: 162, rightBreak: 15, leftBreak: 10, slowChange: 11, fastChange: 15, control: 15, stuff: 15, fielding: 7, stamina: 3, cost: 33 },
+  { id: "hoffman", name: "ホフマン", throws: "R", fastKmh: 140, rightBreak: 15, leftBreak: 7, slowChange: 14, fastChange: 14, control: 14, stuff: 15, fielding: 7, stamina: 3, cost: 32 },
+  { id: "wagner", name: "ワグナー", throws: "L", fastKmh: 163, rightBreak: 7, leftBreak: 14, slowChange: 14, fastChange: 14, control: 14, stuff: 15, fielding: 7, stamina: 3, cost: 30 }
 ];
 
 const pitchTypes = {
@@ -718,7 +708,8 @@ const teams = {
 };
 
 const teamIds = ["away", "home"];
-const pitcherRoles = ["pitcher", "pitcher2", "pitcher3", "pitcher4", "pitcher5"];
+const reliefPitcherRoles = Array.from({ length: 7 }, (_, index) => `pitcher${index + 2}`);
+const pitcherRoles = ["pitcher", ...reliefPitcherRoles];
 const infielderRoles = ["SS", "2B"];
 const outfielderRoles = ["L", "C", "R"];
 const catcherRole = "CA";
@@ -741,11 +732,21 @@ const teamPresets = {
   },
   dodgers: {
     label: "ドジャース",
-    selection: { pitcher: "shohei", pitcher2: "yamamoto", pitcher3: "ediaz", pitcher4: "skubal", pitcher5: "enriquez", SS: "kimhyesong", "2B": "freeman", L: "betts", C: "tucker", R: "otani", CA: "willsmith", DH: "rushing", bench1: "", bench2: "", bench3: "", lineupOrder: [...homeRegularLineupOrder] }
+    selection: {
+      pitcher: "yamamoto", pitcher2: "ediaz", pitcher3: "dreyer", pitcher4: "robleski",
+      pitcher5: "knack", pitcher6: "halvorsen", pitcher7: "stewart", pitcher8: "enriquez",
+      SS: "kimhyesong", "2B": "freeman", L: "betts", C: "tucker", R: "otani", CA: "willsmith", DH: "muncy",
+      bench1: "rushing", bench2: "", bench3: "", lineupOrder: [...homeRegularLineupOrder]
+    }
   },
   dendos: {
     label: "デンドーズ",
-    selection: { pitcher: "cyyoung", pitcher2: "sawamura", pitcher3: "clemens", pitcher4: "johnson", pitcher5: "maddux", SS: "nagashima", "2B": "sadaharu", L: "ruth", C: "bonds", R: "ichiro", CA: "johnnybench", DH: "nomura", bench1: "rose", bench2: "henderson", bench3: "", lineupOrder: [...batterRoles] }
+    selection: {
+      pitcher: "cyyoung", pitcher2: "maddux", pitcher3: "johnson", pitcher4: "clemens",
+      pitcher5: "sawamura", pitcher6: "rivera", pitcher7: "hoffman", pitcher8: "wagner",
+      SS: "nagashima", "2B": "sadaharu", L: "henderson", C: "bonds", R: "ichiro", CA: "johnnybench", DH: "ruth",
+      bench1: "nomura", bench2: "rose", bench3: "", lineupOrder: [...batterRoles]
+    }
   },
   allstar: {
     label: "オールスター",
@@ -766,16 +767,8 @@ const teamPresets = {
   }
 };
 const defaultTeamPresetBySide = { away: "dodgers", home: "dodgers" };
-// デフォルトの上限はドジャースの全登録選手（控えを含む）の合計に合わせる。
-const teamPointLimit = getDefaultTeamPointLimit();
-
 function getDefaultTeamPointLimit() {
-  const selection = teamPresets.dodgers.selection;
-  return [...pitcherRoles, ...batterRoles, ...benchRoles].reduce((total, role) => {
-    const list = pitcherRoles.includes(role) ? pitchers : [...batters, ...catchers];
-    const player = list.find((entry) => entry.id === selection[role]);
-    return total + (player?.cost ?? 0);
-  }, 0);
+  return getMenuTeamCost("home", teamPresets.dodgers.selection);
 }
 
 const defaultMenuSelection = {
@@ -1173,6 +1166,7 @@ const fieldingErrorTuning = {
   maxChance: 0.1,
   pressureExponent: 0.65,
   fieldingReduction: 0.055,
+  belowTenSlope: 0.5,
   minimumFieldingScale: 0.34,
   linerScale: 1.2,
   grounderScale: 1,
@@ -1199,12 +1193,15 @@ const fielderCatchRangeDebugStyle = {
   stroke: "rgba(255, 104, 180, 0.2)"
 };
 
-// 直接捕球を狙ったライナーを弾く確率と、弾いてから拾い直すまでの硬直時間 (秒)。
-// 強い打球を捕り損ねて弾く仕組み。
-// 記録上のエラーにはせず、拾い直すまで送球できない「硬直」で表現する。
-// ライナー限定だったものを、強い打球全般に広げた。
+// 通常の捕球ミス。強襲打を弾く hardInfieldContact は別判定。
+function getCatchErrorMultiplier(fielder) {
+  const reliability = clamp((getFielderFieldingRating(fielder) - 1) / 9, 0, 1);
+  // 守備5で通常ゴロ約5%。守備10以上の倍率は従来どおり。
+  return lerp(1.68, 0.06, Math.pow(reliability, 0.8));
+}
+
 const battedBallDropTuning = {
-  // ライナー系はこの確率 (守備力が平均なら5%)
+  // 守備倍率を掛ける前のライナーの基準値
   linerChance: 0.05,
   // ライナー以外は、この強さを超えた打球だけが落球の対象になる
   minPower: 0.72,
@@ -1212,9 +1209,6 @@ const battedBallDropTuning = {
   fullPower: 1.25,
   minChance: 0.02,
   maxChance: 0.1,
-  // 守備力が低いほど大きく、高いほどほぼ落球しない倍率にする。
-  lowFieldingMultiplier: 3.4,
-  eliteFieldingMultiplier: 0.06,
   chanceFloor: 0.001,
   chanceCeiling: 0.3,
   // 弾いたあと動けない時間
@@ -1226,8 +1220,6 @@ const battedBallDropTuning = {
 const infielderGrounderErrorTuning = {
   baseChance: 0.06,
   hardHitBonus: 0.025,
-  lowFieldingMultiplier: 3.4,
-  eliteFieldingMultiplier: 0.06,
   chanceCeiling: 0.32,
   fumbleShare: 0.58,
   fumbleDelay: 0.72,
@@ -2359,16 +2351,13 @@ async function savePlayerEditorForm() {
 function cloneMenuSelection(source) {
   return Object.fromEntries(teamIds.map((team) => [
     team,
-    {
-      ...getTeamPreset(defaultTeamPresetBySide[team]).selection,
-      ...source[team],
-      [lineupOrderKey]: getSelectionLineupOrder(source[team])
-    }
+    cloneTeamSelection(source[team] ?? getTeamPreset(defaultTeamPresetBySide[team]).selection)
   ]));
 }
 
 function cloneTeamSelection(selection) {
-  return { ...selection, [lineupOrderKey]: getSelectionLineupOrder(selection) };
+  const emptyReliefSlots = Object.fromEntries(reliefPitcherRoles.map((role) => [role, ""]));
+  return { ...emptyReliefSlots, ...selection, [lineupOrderKey]: getSelectionLineupOrder(selection) };
 }
 
 function getTeamPreset(id) {
@@ -2429,7 +2418,11 @@ function createSelectedTeams(selection) {
 }
 
 function createSelectedTeam(selection) {
-  const selectedPitchers = pitcherRoles.map((role) => createMatchPitcher(findById(pitchers, selection[role])));
+  const selectedPitchers = pitcherRoles.flatMap((role) => {
+    const player = findSelectedById(pitchers, selection[role]);
+    return player ? [{ ...createMatchPitcher(player), rosterRole: role }] : [];
+  });
+  const starterId = selectedPitchers[0]?.id;
   const lineupOrder = getSelectionLineupOrder(selection);
   const selectedBench = benchRoles.map((role) => ({
     role,
@@ -2437,8 +2430,8 @@ function createSelectedTeam(selection) {
   }));
   return {
     pitchers: selectedPitchers,
-    activePitcherId: selectedPitchers[0].id,
-    usedPitcherIds: [selectedPitchers[0].id],
+    activePitcherId: starterId ?? null,
+    usedPitcherIds: starterId ? [starterId] : [],
     batters: lineupOrder.map((role) => ({
       role,
       player: findById(getPlayerListForRole(role), selection[role])
@@ -2609,6 +2602,7 @@ function readMenu() {
   const nextHomePreset = teamPresets[homePresetSelect?.value] ? homePresetSelect.value : defaultTeamPresetBySide.home;
   if (nextAwayPreset !== selectedTeamPresetBySide.away) applyTeamPresetMenuSelection("away", nextAwayPreset);
   if (nextHomePreset !== selectedTeamPresetBySide.home) applyTeamPresetMenuSelection("home", nextHomePreset);
+  if (gamePhase === "menu") uniforms?.sync();
   practicePitcherControl = practicePitcherControlSelect?.value === "manual" ? "manual" : "auto";
   practicePitcherType = ["A", "B", "C"].includes(practicePitcherTypeSelect?.value) ? practicePitcherTypeSelect.value : "A";
   pitchingPracticeBatterType = ["A", "B"].includes(pitchingPracticeBatterTypeSelect?.value) ? pitchingPracticeBatterTypeSelect.value : "A";
@@ -3049,7 +3043,7 @@ function getActivityPointRosterPlayers(team) {
   };
   (selected?.[team]?.batters || []).forEach((entry) => addPlayer(entry?.player, entry?.role, "batter"));
   (selected?.[team]?.bench || []).forEach((entry) => addPlayer(entry?.player, entry?.role, "batter"));
-  (selected?.[team]?.pitchers || []).forEach((player, index) => addPlayer(player, pitcherRoles[index] || "pitcher", "pitcher"));
+  (selected?.[team]?.pitchers || []).forEach((player) => addPlayer(player, player.rosterRole ?? "pitcher", "pitcher"));
   return roster;
 }
 
@@ -3923,7 +3917,9 @@ function hasMenuBenchSinglePlayerCostOverLimit(team, selection = menuSelection[t
 
 function isMenuTeamComplete(team) {
   const selection = menuSelection[team];
-  return pitcherRoles.every((role) => findSelectedById(pitchers, selection[role]))
+  return Boolean(findSelectedById(pitchers, selection.pitcher))
+    && reliefPitcherRoles.some((role) => findSelectedById(pitchers, selection[role]))
+    && reliefPitcherRoles.every((role) => !selection[role] || findSelectedById(pitchers, selection[role]))
     && batterRoles.every((role) => findSelectedById(getPlayerListForRole(role), selection[role]))
     && !hasMenuSamePlayerConflict(team);
 }
@@ -3958,6 +3954,7 @@ function getMenuSamePlayerCostExemption(selection = null) {
 }
 
 function updateMenuPointStatus() {
+  const teamPointLimit = getDefaultTeamPointLimit();
   const awayCost = getMenuTeamCost("away");
   const homeCost = getMenuTeamCost("home");
   const awayBenchCost = getMenuBenchTeamCost("away");
@@ -3996,10 +3993,7 @@ function getMenuRoleLabel(role) {
   if (role === "bench2") return "\u63a7\u3048\u91ce\u624b2";
   if (role === "bench3") return "\u63a7\u3048\u91ce\u624b3";
   if (role === "pitcher") return "先発投手";
-  if (role === "pitcher2") return "控え投手1";
-  if (role === "pitcher3") return "控え投手2";
-  if (role === "pitcher4") return "控え投手3";
-  if (role === "pitcher5") return "控え投手4";
+  if (reliefPitcherRoles.includes(role)) return `控え投手${reliefPitcherRoles.indexOf(role) + 1}`;
   if (role === "SS") return "ショート";
   if (role === "2B") return "セカンド";
   if (role === "L") return "レフト";
@@ -4014,11 +4008,7 @@ function getLineupCardId(team, role) {
   if (role === "bench1") return `${side}Bench1Card`;
   if (role === "bench2") return `${side}Bench2Card`;
   if (role === "bench3") return `${side}Bench3Card`;
-  if (role === "pitcher") return `${side}PitcherCard`;
-  if (role === "pitcher2") return `${side}Pitcher2Card`;
-  if (role === "pitcher3") return `${side}Pitcher3Card`;
-  if (role === "pitcher4") return `${side}Pitcher4Card`;
-  if (role === "pitcher5") return `${side}Pitcher5Card`;
+  if (pitcherRoles.includes(role)) return `${side}Pitcher${role.slice("pitcher".length)}Card`;
   return `${side}Batter${role}Card`;
 }
 
@@ -4268,11 +4258,11 @@ function renderChooserOption(player, team, role, kind) {
   `;
 }
 
-function renderEmptyBenchChooserOption(team, role, kind) {
+function renderEmptyRosterSlotOption(team, role, kind) {
   const selectedClass = menuSelection[team]?.[role] ? "" : " selected";
   return `
     <button class="chooser-option${selectedClass}" type="button" data-team="${escapeHtml(team)}" data-role="${escapeHtml(role)}" data-player-id="" data-kind="${escapeHtml(kind)}">
-      <strong class="chooser-player-title"><span>\u7a7a\u6b04</span><em>0P</em></strong>
+      <strong class="chooser-player-title"><span>未選択</span><em>0P</em></strong>
       <div class="chooser-card-stats compact-stats">\u3053\u306e\u63a7\u3048\u67a0\u306f\u4f7f\u7528\u3057\u306a\u3044</div>
     </button>
   `;
@@ -4324,7 +4314,7 @@ function renderPlayerChooserOptions(team = chooserSortState.team) {
   const list = getChooserPlayerList(kind);
   const draft = elements.options.querySelector?.(".original-player-creator");
   elements.options.innerHTML = [
-    benchRoles.includes(role) ? renderEmptyBenchChooserOption(team, role, kind) : "",
+    (benchRoles.includes(role) || reliefPitcherRoles.includes(role)) ? renderEmptyRosterSlotOption(team, role, kind) : "",
     renderOriginalBatterCreator(team, role, kind),
     ...list.map((player) => renderChooserOption(player, team, role, kind))
   ].join("");
@@ -4380,7 +4370,8 @@ function sortPlayerChooserBy(key, options = {}) {
 
 function menuPlayerRestriction(team, role, kind, playerId) {
   const selection = menuSelection[team];
-  if ((!playerId && benchRoles.includes(role)) || playerId === selection[role]) return "";
+  if (!playerId) return benchRoles.includes(role) || reliefPitcherRoles.includes(role) ? "" : "必須枠";
+  if (playerId === selection[role]) return "";
   if (!["pitcher", "batter", "catcher", "hitter"].includes(kind)) return "";
   if (!isMenuPlayerAllowedByPreset(team, playerId)) return "チーム対象外";
   if (isMenuPlayerOverPresetCost(team, kind, playerId)) return "個人上限超過";
@@ -4390,7 +4381,7 @@ function menuPlayerRestriction(team, role, kind, playerId) {
   if (benchRoles.includes(role)) {
     if (isBenchSinglePlayerCostOverLimit(team, playerId)) return "個人上限超過";
     if (getMenuBenchCostWithCandidate(team, role, playerId) > benchCostLimit) return "控え上限超過";
-  } else if (getMenuTeamCostWithCandidate(team, role, kind, playerId) > teamPointLimit) {
+  } else if (getMenuTeamCostWithCandidate(team, role, kind, playerId) > getDefaultTeamPointLimit()) {
     return "合計上限超過";
   }
   return "";
@@ -4434,10 +4425,6 @@ function selectMenuPlayer(option) {
 const menuPanelElements = {
   away: {
     pitcher: { name: awayPitcherName, stats: awayPitcherStats },
-    pitcher2: { name: awayPitcher2Name, stats: awayPitcher2Stats },
-    pitcher3: { name: awayPitcher3Name, stats: awayPitcher3Stats },
-    pitcher4: { name: awayPitcher4Name, stats: awayPitcher4Stats },
-    pitcher5: { name: awayPitcher5Name, stats: awayPitcher5Stats },
     SS: { name: awayBatterSSName, stats: awayBatterSSStats },
     "2B": { name: awayBatter2BName, stats: awayBatter2BStats },
     L: { name: awayBatterLName, stats: awayBatterLStats },
@@ -4451,10 +4438,6 @@ const menuPanelElements = {
   },
   home: {
     pitcher: { name: homePitcherName, stats: homePitcherStats },
-    pitcher2: { name: homePitcher2Name, stats: homePitcher2Stats },
-    pitcher3: { name: homePitcher3Name, stats: homePitcher3Stats },
-    pitcher4: { name: homePitcher4Name, stats: homePitcher4Stats },
-    pitcher5: { name: homePitcher5Name, stats: homePitcher5Stats },
     SS: { name: homeBatterSSName, stats: homeBatterSSStats },
     "2B": { name: homeBatter2BName, stats: homeBatter2BStats },
     L: { name: homeBatterLName, stats: homeBatterLStats },
@@ -4469,20 +4452,24 @@ const menuPanelElements = {
 };
 
 function renderMenuPlayerPanel(team, role) {
-  const panel = menuPanelElements[team][role];
   const card = getLineupCard(team, role);
+  const panel = menuPanelElements[team][role] ?? {
+    name: card.querySelector(".lineup-name"),
+    stats: card.querySelector(".lineup-meta")
+  };
   const isBatter = batterRoles.includes(role);
   const isStarter = role === "pitcher";
   const list = pitcherRoles.includes(role) ? pitchers : getPlayerListForRole(role);
   const player = findSelectedById(list, menuSelection[team][role]);
   const name = player?.name ?? "未選択";
   const cost = (player?.cost ?? 0) + "P";
+  const reliefSlot = reliefPitcherRoles.indexOf(role) + 1;
   const order = isBatter ? getLineupSlotNumber(team, role) + "番" : isStarter ? "先発" : "";
   const previous = panel.name.textContent;
   panel.name.textContent = name;
   const orderButton = isBatter
     ? `<button class="lineup-order-button" type="button" data-team="${team}" data-role="${role}" aria-label="${order}の打順を変更" aria-expanded="${activeLineupOrderPicker?.team === team && activeLineupOrderPicker?.role === role}">${order}</button>`
-    : isStarter ? "<span>先発</span>" : "";
+    : isStarter ? "<span>先発</span>" : reliefSlot ? `<span>控え${reliefSlot}</span>` : "";
   panel.stats.innerHTML = orderButton + `<span>${cost}</span>` + (isBatter ? renderLineupOrderPicker(team, role) : "");
   if (!card) return;
   card.classList.toggle("lineup-empty", !player);
@@ -4752,21 +4739,25 @@ function updateMenuModeView(mode = selectedMenuMode) {
   modeUI?.refresh();
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
+let skippedWatchWait=0;
 function startGame(modeOverride = null) {
+  skippedWatchWait=0;
   selectBattingProfile(defaultBattingTuning);
   window.battingAnalyzer?.close();
   readMenu();
   if (modeOverride) gameMode = modeOverride;
   if (!isAnyPracticeMode() && (!isMenuTeamComplete("away") || !isMenuTeamComplete("home"))) {
-    message = "全選手を選択してください";
+    message = "先発・控え投手1人以上・スタメン野手7人を重複なく選択してください";
     updateMenuPointStatus();
     return;
   }
+  const teamPointLimit = getDefaultTeamPointLimit();
   if (!isAnyPracticeMode() && ((doesMenuPointLimitApply("away") && getMenuTeamCost("away") > teamPointLimit) || (doesMenuPointLimitApply("home") && getMenuTeamCost("home") > teamPointLimit) || (doesMenuPointLimitApply("away") && getMenuBenchTeamCost("away") > benchCostLimit) || (doesMenuPointLimitApply("home") && getMenuBenchTeamCost("home") > benchCostLimit) || hasMenuBenchSinglePlayerCostOverLimit("away") || hasMenuBenchSinglePlayerCostOverLimit("home"))) {
     message = `獲得ポイントは各チーム合計${teamPointLimit}以内`;
     updateMenuPointStatus();
     return;
   }
+  uniforms?.sync();
   clearMatchInput();
   if (pauseMenuState.active) closePauseMenu();
   hitEffect.active = hbpPose.active = reliefCarEffect.active = false;
@@ -5103,7 +5094,7 @@ function getHomeRunVisionAdvice(battedBall = null) {
 
 function getSeaBreezeDirectionSeed(profile = null) {
   const raw = Math.sin(
-    (gameNow() * 0.00037)
+    ((gameNow()+skippedWatchWait) * 0.00037)
     + ((profile?.timingPull ?? 0) * 2.1)
     + ((profile?.exitVelocity ?? 1) * 1.7)
   );
@@ -7336,10 +7327,6 @@ function formatPausePlayerAbilityLine(player, role = null, kind = "batter") {
 
 function getPauseReplacementContext() {
   const team = pauseMenuState.team;
-  if (pauseMenuState.mode === "pitcher") {
-    const player = getTeamActivePitcher(team);
-    return player ? { label: "現在", player, roleLabel: "投手", ability: formatPausePlayerAbilityLine(player, null, "pitcher") } : null;
-  }
   if (pauseMenuState.mode === "pinchHitBench") {
     const lineup = selected?.[team]?.batters || [];
     const entry = lineup[battingOrderIndex[team] % Math.max(1, lineup.length)];
@@ -7359,7 +7346,7 @@ function getPauseReplacementContext() {
 
 function getPauseOptionDetail(option) {
   if (!option) return "";
-  if (option.action === "usePitcher") {
+  if (option.pitcherId) {
     const pitcherInfo = selected?.[pauseMenuState.team]?.pitchers?.find((player) => player.id === option.pitcherId);
     return formatPausePlayerAbilityLine(pitcherInfo, null, "pitcher");
   }
@@ -7390,13 +7377,16 @@ function getPauseOptions() {
   }
   if (pauseMenuState.mode === "main") return getPauseMainOptions(team);
   if (pauseMenuState.mode === "pitcher") {
-    return selected?.[team]?.pitchers
-      ?.filter((pitcherInfo) => canUsePitcher(team, pitcherInfo.id))
-      .map((pitcherInfo) => ({
-        label: `${pitcherInfo.name} / ${getPausePlayerRoleLabel(pitcherInfo, null, "pitcher")} / ${pitcherInfo.cost ?? 0}P`,
-        action: "usePitcher",
-        pitcherId: pitcherInfo.id
-      })) || [];
+    const teamState = selected[team];
+    return teamState.pitchers.map((player) => {
+      const available = canUsePitcher(team, player.id);
+      const status = available ? "登板可能" : player.id === teamState.activePitcherId ? "現在登板中" : "登板済み";
+      return {
+        label: `${player.name}　${getPausePlayerHandLabel(player, "pitcher")}　${player.cost ?? 0}P　｜　${status}`,
+        action: available ? "usePitcher" : null,
+        pitcherId: player.id
+      };
+    });
   }
   if (pauseMenuState.mode === "defenseRole") {
     return defensiveBatterRoles.map((role) => {
@@ -7442,6 +7432,10 @@ function handlePauseSelection(option) {
   if (option.action === "pitcher" || option.action === "defenseRole" || option.action === "pinchHit") {
     pauseMenuState.mode = option.action === "pinchHit" ? "pinchHitBench" : option.action;
     pauseMenuState.selectedIndex = 0;
+    if (option.action === "pitcher") {
+      const firstAvailable = getPauseOptions().findIndex((entry) => entry.action === "usePitcher");
+      pauseMenuState.selectedIndex = Math.max(0, firstAvailable);
+    }
     return;
   }
   if (option.action === "runnerBase") {
@@ -7450,8 +7444,7 @@ function handlePauseSelection(option) {
     return;
   }
   if (option.action === "usePitcher") {
-    changePitcher(team, option.pitcherId);
-    closePauseMenu();
+    if (changePitcher(team, option.pitcherId)) closePauseMenu();
     return;
   }
   if (option.action === "selectDefenseRole") {
@@ -8917,7 +8910,7 @@ function checkSwingContact(delta = tickMs) {
   }
   showBattingFeedback(contact, result);
   gameRecords?.contact(contact, bestHit);
-  const soundContact = matchEvents?.contact(contact, bestHit, result.direction, true);
+  const soundContact = matchEvents?.contact(contact, bestHit, result.direction, true, result.battedProfile?.crisp);
   finishPitch(result.label, result.kind, result.power, contact.timeDiff, result.direction, result.battedProfile ?? null);
   soundContact?.(gamePhase==="defense" ? defenseState.battedBall : null);
 }
@@ -9163,7 +9156,7 @@ function getDisplayedBattingFeedbackScore(scores) {
 
 function promoteLiftedContactResult(result) {
   const profile = result?.battedProfile;
-  if (!profile || profile.driveArc || result.kind !== "hit") return result;
+  if (!profile || profile.driveArc || profile.softContact || result.kind !== "hit") return result;
   if (["forcedWeak", "severe"].includes(getGoodContactZoneMissStage(profile.plateDistance ?? 0))) return result;
   if (result.deepDrive || result.fenceEdgeFly || result.fenceLiner || result.chaseFly || result.lineLiner) return result;
   const powerDriveScore = getPowerDriveScore();
@@ -9815,6 +9808,12 @@ function decideHitResultFromBattedProfile(contact, classicFlight = false) {
   const roll = Math.random();
 
   if (profile.isFoul) {
+    if(!classicFlight && profile.foulCause==="extension" && Math.abs(profile.timingPull)<=.82 &&
+        isFairDirection(profile.direction)){
+      const cut=assessContact(contact,profile)?.settle??0;
+      if(roll<cut)return mishit({...profile,isFoul:false,foulCause:null,unifiedBattedBall:true,
+        preserveUnifiedDirection:true},contact,roll/cut);
+    }
     return { label: hitLabels.foul, kind: "foul", power: profile.power, direction: profile.direction, battedProfile: profile };
   }
   if (profile.isBunt && (profile.pitcherBuntPopup || shouldResolveBuntProfileAsPopupFly(profile))) {
@@ -9892,6 +9891,49 @@ function contactExitGain(profile, angle) {
     * (.4 + .6 * reliefSmooth(8, 22, angle)) * (1 - reliefSmooth(36, 48, angle));
 }
 
+// 4-I.1 接触確定後の共通評価。黄色の外と芯の外では従来の減衰に引き継ぐ。
+const contactBalance=Object.freeze({
+  foulCutI: .62, lossI: .08, restraint: .46,
+  protectFrom: .35, protectTo: .76,
+  speed: .035, relief: .86, watchDelay: 1400
+});
+function assessContact(c,profile) {
+  const hit=c.impact,t=c.swingTiming;
+  if(!hit || !t || profile.isBunt || !(hit.end>hit.start) ||
+     ![t.edge,t.error,hit.t,hit.score,c.timingScore,c.zoneDistanceRate,c.barrelScore,profile.exitVelocity].every(Number.isFinite))return null;
+  const fade=reliefSmooth, z=c.zoneDistanceRate/100,ms=Math.abs(t.error);
+  const offset=Math.abs((hit.t-hit.start)/(hit.end-hit.start)-.5);
+  const core=1-fade(.30,.50,offset);
+  const onTime=1-fade(22,48,ms-8*(t.course?.f??0));
+  const precise=onTime*core;
+  const yellow=fade(.55,1,z)*(1-fade(1,1.35,z));
+  const edge=fade(-.65,.02,t.edge)*(1-fade(.02,.54,t.edge));
+  const rim=(1-core)*fade(.60,1,hit.score);
+  const risk=Math.max(yellow,.78*edge,.62*rim)*(1-contactBalance.relief*precise);
+  const energy=fade(.18,.53,c.barrelScore)*fade(.46,.78,profile.exitVelocity);
+  const crisp=profile.swingType==="strong" ? precise*(1-fade(.52,.72,z))*energy : 0;
+  const weak=1-fade(contactBalance.protectFrom,contactBalance.protectTo,c.timingScore*hit.score)*(.55+.45*energy);
+  const settle=contactBalance.foulCutI*(1-fade(.08,.76,t.edge))*(1-fade(95,160,ms))*(1-precise);
+  return {risk,crisp,settle,retain:1-contactBalance.restraint*weak};
+}
+
+// 確率ファウルのうち元からフェア方向の接触だけ。打球の進路とアウトは通常判定に任せる。
+function mishit(profile,contact,u) {
+  const soft={...profile,softContact:true,exitVelocity:Math.min(.53,profile.exitVelocity),
+    carry:Math.min(.42,profile.carry),power:.37,unifiedQuality:.33,crisp:0};
+  const jam=contact.impact.region==="root";
+  const result=u<(jam?.43:.17) ? makeUnifiedPopupResult(soft,.32)
+    : u>.86 && !profile.grounderSwing ? makeUnifiedRoutineFlyResult(soft,.32)
+    : makeUnifiedGrounderResult(soft,.33);
+  result.direction=profile.direction;
+  return result;
+}
+
+function crispGain(profile,angle,speed) {
+  const low=reliefSmooth(4,9,angle)*(1-reliefSmooth(18,24,angle));
+  return (profile?.crisp??0)*contactBalance.speed*(.48+.52*low)*(1-reliefSmooth(162,184,speed));
+}
+
 function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = Math.random(), classicFlight = false) {
   const zoneBand = contact.zoneBand ?? getContactZoneBand(contact);
   const zoneRate = getFeedbackZoneRate(contact);
@@ -9944,7 +9986,10 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   const preStrike = clamp(expected + qualityRoll + bonus, 0, 1) * transferQ;
   // 既存の加点でも不足した部分だけを緩和する。ランク・安打結果は参照しない。
   const target=k.target+(b?.push??0)*.45+(k.aggressive ? .05 : 0);
-  const quality=preStrike+Math.max(0,target-preStrike)*strikeWeight*k.recover;
+  const evaluation=classicFlight ? null : assessContact(contact,profile);
+  const retain=evaluation?.retain??1;
+  const quality=(preStrike+Math.max(0,target-preStrike)*strikeWeight*k.recover)
+    *(1-contactBalance.lossI*(evaluation?.risk??0));
   window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, draw, before, qualityRoll, bonus, quality, roll, feedbackScore, preStrike, transferQ, expected, strike:b });
   // 飛距離には打ち上げられるだけの深さも必要。ゾーン点の改善だけで
   // 浅い当たりが強打候補まで押し上げられないようにする。
@@ -9954,6 +9999,7 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   window.battingAnalyzer?.lift?.(liftTransfer, liftGrade);
   const unifiedProfile = {
     ...profile,
+    crisp:evaluation?.crisp??0, retain,
     ...(contact.swingTiming ? {liftGrade} : {}),
     // 同じ打ち損じの振れ幅を回転にも使う。打撃判定・打球方向の乱数は増やさない。
     ...(!classicFlight && contact.swingTiming ? {driveSpin: draw / .09} : {}),
@@ -9980,6 +10026,9 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
           : 0.03;
   const foulChance=outsideFoulChance*(1-Math.max(yellow?.foulCut??0,k.chanceCut*(b?.cut??0)));
   if (roll < foulChance) {
+    if(evaluation && roll<foulChance*evaluation.settle && isFairDirection(profile.direction)){
+      return mishit(unifiedProfile,contact,roll/(foulChance*evaluation.settle));
+    }
     unifiedProfile.foulCause = "chance";
     return {
       label: hitLabels.foul,
@@ -10049,12 +10098,12 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   }
   // 強打弾道から漏れた短い当たりだけを、同じフェア乱数で低い弾道へ。
   // 打ち上げた球は飛距離候補を調べてから処理し、本塁打候補を保護する。
-  const turn=k.drives&&b ? b.weight*(1-.86*reliefSmooth(.60,.75,quality))
+  const turn=k.drives&&b ? retain*b.weight*(1-.86*reliefSmooth(.60,.75,quality))
     *reliefSmooth(.29,.48,quality)*(k.aggressive?1.35:1) : 0;
   if (turn && trajectory!=="fly" && fairRoll>1-turn*(trajectory==="liner"?k.soft:k.line)) {
     return makeStrikeDrive(unifiedProfile,trajectoryRoll,trajectory);
   }
-  const driveWeight = impactTuning.drives && yellow ? yellow.weight * reliefSmooth(.40,.63,quality)
+  const driveWeight = impactTuning.drives && yellow ? retain*yellow.weight * reliefSmooth(.40,.63,quality)
     * (impactTuning.aggressive ? 1.52 : 1) : 0;
   if (trajectory === "grounder" && fairRoll > 1 - impactTuning.groundUpgrade * driveWeight) {
     return makeContactDrive(unifiedProfile, 1 + trajectoryRoll*6, false);
@@ -10064,7 +10113,13 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   }
   if (trajectory === "popup") return makeUnifiedPopupResult(unifiedProfile, quality);
   if (trajectory === "grounder") return makeUnifiedGrounderResult(unifiedProfile, quality);
-  if (trajectory === "liner") return makeUnifiedLinerResult(unifiedProfile, quality);
+  if (trajectory === "liner") {
+    // 中程度の打球への速度の底上げとライン専用角度への昇格を同時に抑える。
+    if(quality>=.5 && fairRoll < (1-retain)*(1-reliefSmooth(.63,.79,quality))){
+      return makeUnifiedLinerResult({...unifiedProfile,softContact:true},.48);
+    }
+    return makeUnifiedLinerResult(unifiedProfile, quality);
+  }
   const fly = makeUnifiedFlyResult(unifiedProfile, quality);
   if (turn && (fly.label===hitLabels.routineFly || fly.chaseFly)
       && !fly.battedProfile.unifiedHomerCandidate && fly.battedProfile.unifiedDistanceRatio<=.82
@@ -10137,7 +10192,7 @@ function makeContactDrive(profile, angle, lineRoll) {
     + 12 * (profile.liftGrade - .55) + 6 * (profile.exitVelocity - .8), 88, 184);
   const driven = impactTuning.drives ? Math.max(profile.yellow?.weight??0,
     strikeTuning.drives ? profile.strike?.weight??0 : 0) : 0;
-  const speedKmh = Math.min(184, initial * (1 + contactExitGain(profile, angle) + impactSpeedGain(profile,initial)
+  const speedKmh = Math.min(184, initial * (1 + crispGain(profile,angle,initial) + contactExitGain(profile, angle) + impactSpeedGain(profile,initial)
     + driven * (impactTuning.aggressive ? .034 : .013) * (1-ramp(angle,18,26)) * (1-ramp(initial,158,179))));
   // 強振で低く捉えた快打の一部を内野の頭上に通す。ゴロ狙いの操作は維持。
   const spin = profile.driveSpin;
@@ -10183,7 +10238,7 @@ function makeContactDrive(profile, angle, lineRoll) {
   // 低い打球のゲーム内の到達時間。守備側の速度・反応時間は共通。
   const pace = 1 + .55 * (1 - ramp(angle, 18, 32)) * (1 - .85 * slug);
   const seconds = rangeMeters / (speed * Math.cos(theta) * .83 * pace);
-  const lineDrive = trajectory === "liner" && lineRoll !== false && lineRoll < (.14 + .29 * ramp(power, 3, 7) + .10 * precision) * ramp(angle, 9, 16) * ramp(speedKmh, 113, 148);
+  const lineDrive = trajectory === "liner" && lineRoll !== false && lineRoll < (profile.retain??1) * (.14 + .29 * ramp(power, 3, 7) + .10 * precision) * ramp(angle, 9, 16) * ramp(speedKmh, 113, 148);
   const sideLoss = spin == null ? 0 : (.08 + .05 * loft) * ramp(angle, 11, 18);
   const driveArc = {angle, speedKmh, trajectory, rangeMeters, heightRatio, seconds, dip, sideLoss};
   return {
@@ -11637,8 +11692,18 @@ function finishPitch(label, kind, power = 0, timeDiff = 0, hitDirection = null, 
     if (kind === "strike" || kind === "ball") stealState.catcherCaughtAt = gameNow();
     return;
   }
+  const sameAtBat=gameMode==="watch" && !stealState.active &&
+    (kind==="strike" || kind==="ball") && count.strikes<3 && count.balls<4;
+  const pitcher=activePitcher, hitter=activeBatter;
   checkCountEnd();
+  // Schedule first so management, pitch selection and the interval jitter
+  // consume exactly the same random draws, even below the 1500 ms cutoff.
   scheduleNextComputerPitchAfterJudgment();
+  if(sameAtBat && pitcher===activePitcher && hitter===activeBatter && Number.isFinite(autoPitchTimer)){
+    const skip=computerJudgmentNextPitchDelay-contactBalance.watchDelay;
+    autoPitchTimer-=skip;
+    skippedWatchWait+=skip; // Keep the same wind phase in 潮風.
+  }
 }
 
 function getScoringHitType(outcome) {
@@ -14731,6 +14796,13 @@ function getForceTargetsForCurrentPlay() {
   return createForceTargetsForPlay(defenseState.battedBall, defenseState.outcome);
 }
 
+// 短距離の基準は肩5。10を超える分は従来の基本速度の伸び率を引き継ぐ。
+function getShortThrowScale(arm) {
+  if (arm <= 5) return lerp(.70, 1, (arm - 1) / 4);
+  if (arm <= 10) return lerp(1, 1.30, (arm - 5) / 5);
+  return 1.30 * getArmThrowSpeed(arm) / getArmThrowSpeed(10);
+}
+
 function getThrowProfile(fielder, distance, options = {}) {
   const fromBase = options.from && ["first", "second", "third", "home"].find((base) => {
     const point = getDefenseBasePointByName(base);
@@ -14748,16 +14820,21 @@ function getThrowProfile(fielder, distance, options = {}) {
   const wallDistance = wallThrow ? clamp((distance - 900) / 400, 0, 1) : 0;
   const longThrowFactor = clamp((distance - 420) / lerp(1180, 930, wallDistance), 0, 1);
   const longOutfieldHomeThrow = isLongOutfieldHomeThrow(fielder, distance, options);
-  const baseSpeed = getArmThrowSpeed(arm);
+  const steal = options.steal || (gamePhase === "defense" && defenseState.pickoff);
+  // 距離500までは肩5の軌道時間を基準にし、バウンド判定開始の900で従来式に戻す。
+  const shortWeight = steal || longOutfieldHomeThrow ? 0 : clamp((900 - distance) / 400, 0, 1);
+  const speedArm = lerp(arm, 5, shortWeight);
+  const shortScale = lerp(1, getShortThrowScale(arm), shortWeight);
+  const baseSpeed = getArmThrowSpeed(speedArm);
   const minimumTimeScale = betweenBases && fromBase === "home" ? baseSpeed / getArmThrowSpeed(5) : baseThrowSpeedScale;
   const outfieldArmSpeedScale = longOutfieldHomeThrow
     ? 1 - ((legacyArm - 1) / 9) * 0.2
     : 1;
-  const longThrowPenalty = Math.max(0.08, 0.76 - arm * 0.045 + (longOutfieldHomeThrow ? ((legacyArm - 1) / 9) * 0.14 : 0));
+  const longThrowPenalty = Math.max(0.08, 0.76 - speedArm * 0.045 + (longOutfieldHomeThrow ? ((legacyArm - 1) / 9) * 0.14 : 0));
   const speedMultiplier = clamp(1 - longThrowFactor * longThrowPenalty, longOutfieldHomeThrow ? 0.28 : 0.22, 1);
   const throwSpeed = baseSpeed * outfieldArmSpeedScale * speedMultiplier * baseThrowSpeedScale;
   const minimumTime = Math.max(0.42, 0.78
-    + longThrowFactor * (1.35 - arm * 0.055)
+    + longThrowFactor * (1.35 - speedArm * 0.055)
     + (longOutfieldHomeThrow ? longThrowFactor * 0.16 : 0));
   const needsBounce = distance >= 900 && (longOutfieldHomeThrow ? arm <= 8 : arm < 8);
   const bounceDrag = needsBounce
@@ -14782,7 +14859,7 @@ function getThrowProfile(fielder, distance, options = {}) {
       }
     : null;
   // 最低時間・遠投・バウンドの計算後に一度だけ適用する。捕球や持ち替えは含めない。
-  const boost=options.steal || (gamePhase==="defense" && defenseState.pickoff) ? fieldTuning.stealBoost : fieldTuning.throwBoost;
+  const boost = steal ? fieldTuning.stealBoost : fieldTuning.throwBoost * shortScale;
   return { throwSpeed:throwSpeed*boost, throwTime:throwTime/boost, arcHeight, longThrowFactor, bounce };
 }
 
@@ -15796,8 +15873,8 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   }));
   // Legacy flight uses a range-derived speed estimate. Change the clock
   // once at fixed range. Ground motion already consumes exitSpeedKmh.
-  if (!driveArc && !battedProfile?.groundSpeedKmh && !isBunt && !isPopupFly && (battedProfile?.yellow?.speed || (strikeTuning.drives && battedProfile?.strike?.weight))) {
-    const factor=1+impactSpeedGain(battedProfile,exitSpeedKmh);
+  if (!driveArc && !battedProfile?.groundSpeedKmh && !isBunt && !isPopupFly && (battedProfile?.crisp || battedProfile?.yellow?.speed || (strikeTuning.drives && battedProfile?.strike?.weight))) {
+    const factor=1+impactSpeedGain(battedProfile,exitSpeedKmh)+crispGain(battedProfile,launchAngleDegrees,exitSpeedKmh);
     exitSpeedKmh=Math.min(195,Math.round(exitSpeedKmh*factor));
     if (!isGrounder) ballTime/=factor;
   }
@@ -16819,9 +16896,10 @@ function resolveHardHitFieldingError(fielder, battedBall, fieldingPoint, fieldin
       ? fieldingErrorTuning.grounderScale
       : fieldingErrorTuning.flyScale;
   const fielding = getFielderFieldingRating(fielder);
-  // 守備力は掛け算で効かせる。引き算だと平凡なフライで確率が0に張り付いてしまう。
+  // 強打の事前判定も守備10を基準に、それより低い守備力による上乗せを半減。
+  const errorRating = fielding < 10 ? 10 - (10 - fielding) * fieldingErrorTuning.belowTenSlope : fielding;
   const fieldingScale = clamp(
-    1 - fielding * fieldingErrorTuning.fieldingReduction,
+    1 - errorRating * fieldingErrorTuning.fieldingReduction,
     fieldingErrorTuning.minimumFieldingScale,
     1
   );
@@ -17856,28 +17934,16 @@ function getBattedBallDropChance(battedBall, fielder) {
     ? battedBallDropTuning.linerChance
     : battedBallDropTuning.minChance
       + (battedBallDropTuning.maxChance - battedBallDropTuning.minChance) * powerScore;
-  const reliability = clamp((getFielderFieldingRating(fielder) - 1) / 9, 0, 1);
-  const fieldingMultiplier = lerp(
-    battedBallDropTuning.lowFieldingMultiplier,
-    battedBallDropTuning.eliteFieldingMultiplier,
-    Math.pow(reliability, 0.8)
-  );
-  return clamp(base * fieldingMultiplier, battedBallDropTuning.chanceFloor, battedBallDropTuning.chanceCeiling);
+  return clamp(base * getCatchErrorMultiplier(fielder), battedBallDropTuning.chanceFloor, battedBallDropTuning.chanceCeiling);
 }
 
 function getInfielderGrounderErrorChance(battedBall, fielder) {
   if (!battedBall?.isGrounder || battedBall.isBunt || !fielder) return 0;
   if (!isInfielderRole(fielder.role) && !["L", "C", "R"].includes(fielder.role)) return 0;
-  const reliability = clamp((getFielderFieldingRating(fielder) - 1) / 9, 0, 1);
-  const fieldingMultiplier = lerp(
-    infielderGrounderErrorTuning.lowFieldingMultiplier,
-    infielderGrounderErrorTuning.eliteFieldingMultiplier,
-    Math.pow(reliability, 0.8)
-  );
   const hardHitScore = clamp(((battedBall.power ?? 0) - 0.65) / 0.55, 0, 1);
   const baseChance = infielderGrounderErrorTuning.baseChance
     + infielderGrounderErrorTuning.hardHitBonus * hardHitScore;
-  return clamp(baseChance * fieldingMultiplier, 0, infielderGrounderErrorTuning.chanceCeiling);
+  return clamp(baseChance * getCatchErrorMultiplier(fielder), 0, infielderGrounderErrorTuning.chanceCeiling);
 }
 
 function getInfielderGrounderErrorType(battedBall, fielder, random = Math.random) {
@@ -21155,6 +21221,7 @@ function drawPauseMenu() {
   }
   const options = getPauseOptions();
   const replacementContext = getPauseReplacementContext();
+  const isPitcherMenu = pauseMenuState.mode === "pitcher";
   const width = 680;
   const rowHeight = 58;
   const contextHeight = replacementContext ? 50 : 0;
@@ -21173,10 +21240,12 @@ function drawPauseMenu() {
   ctx.fillStyle = "#111827";
   ctx.font = "700 26px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`${teamLabel(pauseMenuState.team)} Pause`, x + 28, y + 42);
+  ctx.fillText(`${teamLabel(pauseMenuState.team)} ${isPitcherMenu ? "投手交代" : "Pause"}`, x + 28, y + 42);
   ctx.font = "14px sans-serif";
   ctx.fillStyle = "#4b5563";
-  ctx.fillText("左スティックで選択　ボタン2 決定　ボタン1 戻る", x + 28, y + 66);
+  const noReliefAvailable = isPitcherMenu && !options.some((option) => option.action === "usePitcher");
+  ctx.fillText(noReliefAvailable ? "登板可能な投手はいません　ボタン1 戻る"
+    : "左スティックで選択　ボタン2 決定　ボタン1 戻る", x + 28, y + 66);
   let listTop = y + 92;
   if (replacementContext) {
     ctx.fillStyle = "#dbeafe";
@@ -21198,7 +21267,7 @@ function drawPauseMenu() {
   options.forEach((option, index) => {
     const rowY = listTop + index * rowHeight;
     const selectedRow = index === pauseMenuState.selectedIndex;
-    ctx.fillStyle = selectedRow ? "#2563eb" : "#e5e7eb";
+    ctx.fillStyle = selectedRow ? "#2563eb" : option.action ? "#e5e7eb" : "#cbd5e1";
     ctx.fillRect(x + 24, rowY, width - 48, rowHeight - 8);
     ctx.fillStyle = selectedRow ? "#ffffff" : "#111827";
     ctx.font = selectedRow ? "700 18px sans-serif" : "17px sans-serif";
@@ -25964,11 +26033,12 @@ function drawGoodContactZone() {
 function drawPitcher() {
   const team = fieldingTeam();
   if (duelMotion?.pitch(team)) return;
+  if (uniforms?.pending(team, "extra")) return;
   const spriteSet = pitcherSpriteSets[team];
-  if (spriteSet.image.complete && spriteSet.image.naturalWidth > 0) {
+  if (uniforms?.image(team, "extra") || spriteSet.image.complete && spriteSet.image.naturalWidth > 0) {
     drawPitcherSprite(team);
   } else {
-    drawPlayer(pitcher.x, pitcher.y, 1, "#286ed6", true);
+    drawPlayer(pitcher.x, pitcher.y, 1, uniforms?.team(team).jersey || "#286ed6", true);
     if (isReliefBoostActive(activePitcher)) {
       drawTemporaryBoostAura(pitcher.x, pitcher.y - 10, {
         radiusX: 52,
@@ -26026,7 +26096,7 @@ function drawReliefCarEntrance() {
   ctx.beginPath();
   ctx.arc(-13, -35, 10, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = reliefCarEffect.team === "away" ? "#2e73d2" : "#d94f42";
+  ctx.fillStyle = uniforms?.team(reliefCarEffect.team).jersey || (reliefCarEffect.team === "away" ? "#2e73d2" : "#d94f42");
   roundRect(-29, -25, 32, 28, 8);
   ctx.fill();
   ctx.fillStyle = "#e8f8ff";
@@ -26064,12 +26134,13 @@ function drawReliefCarEntrance() {
 
 function drawPitcherSprite(team) {
   const spriteSet = pitcherSpriteSets[team];
+  const atlas = uniforms?.image(team, "extra");
   const frames = spriteSet.frames;
   let frame = frames.set;
   let spriteImage = spriteSet.image;
-  if (!pitcherReady && !pendingPitch && !isPitching && !isAnyPracticeMode() && pitcherWaitingSprite.complete && pitcherWaitingSprite.naturalWidth > 0) {
+  if (!pitcherReady && !pendingPitch && !isPitching && !isAnyPracticeMode() && (atlas || pitcherWaitingSprite.complete && pitcherWaitingSprite.naturalWidth > 0)) {
     spriteImage = pitcherWaitingSprite;
-    const scale = spriteImage.naturalWidth / 1774;
+    const scale = atlas ? 1 : spriteImage.naturalWidth / 1774;
     frame = {sx:(team === 'away' ? 425 : 985)*scale, sy:44*scale, sw:375*scale, sh:820*scale};
   }
   if (pendingPitch) {
@@ -26087,6 +26158,11 @@ function drawPitcherSprite(team) {
     drawFireworksContactShadow(pitcher.x, footY - 3, frame === frames.release ? 37 : 28);
   }
   const drawX = frame === frames.release ? pitcher.x - drawWidth * 0.52 : pitcher.x - drawWidth * 0.5;
+  const pose = waiting ? "waiting" : frame === frames.release ? "release" : frame === frames.windup ? "windup" : "set";
+  if (atlas) {
+    spriteImage = atlas;
+    frame = uniformExtraFrame(pose);
+  }
   ctx.save();
   if (activePitcher.throws === "L") {
     ctx.translate(pitcher.x * 2, 0);
@@ -26096,21 +26172,33 @@ function drawPitcherSprite(team) {
     drawSpriteBodyAura(spriteImage, frame, drawX, footY - drawHeight, drawWidth, drawHeight);
   }
   ctx.drawImage(spriteImage, frame.sx, frame.sy, frame.sw, frame.sh, drawX, footY - drawHeight, drawWidth, drawHeight);
+  if (atlas) {
+    const crest = { waiting:[176,73,92], set:[126,62,69], windup:[235,65,60,-.12,.82], release:[309,63,62,-.1,.86] };
+    ctx.translate(drawX, footY - drawHeight);
+    ctx.scale(drawWidth / frame.sw, drawHeight / frame.sh);
+    uniforms.crest(ctx, uniforms.team(team), ...crest[pose]);
+  }
   ctx.restore();
   if (isReliefBoostActive(activePitcher)) {
     drawTemporaryBoostFloatingLabel(pitcher.x, pitcher.y - 84, getReliefPitcherBoostLabel(activePitcher));
   }
 }
 
+function uniformExtraFrame(pose) {
+  const [, , , sw, sh, sx, sy] = uniforms.extra[pose];
+  return { sx, sy, sw, sh };
+}
+
 function drawBatter() {
   if (duelMotion?.bat(battingTeam)) return;
+  if (uniforms?.pending(battingTeam, "extra")) return;
   const spriteSet = batterSpriteSets[battingTeam];
   const pose = getFallbackBatterPose();
-  const image = getBatterPoseImage(spriteSet, pose);
+  const image = uniforms?.image(battingTeam, "extra") || getBatterPoseImage(spriteSet, pose);
   if (image.complete && image.naturalWidth > 0) {
     drawBatterSprite(battingTeam);
   } else {
-    drawPlayer(batter.x, batter.y, 1.18, "#e04f42", false);
+    drawPlayer(batter.x, batter.y, 1.18, uniforms?.team(battingTeam).jersey || "#e04f42", false);
     if (isPinchHitBoostActive(activeBatter)) {
       drawTemporaryBoostAura(batter.x, batter.y - 12, {
         radiusX: 54,
@@ -26229,10 +26317,11 @@ function drawBatterSprite(team) {
     ctx.translate(batter.x * 2, 0);
     ctx.scale(-1, 1);
   }
-  const image = getBatterPoseImage(spriteSet, pose);
-  const frame = frames[pose];
+  const atlas = uniforms?.image(team, "extra");
+  const image = atlas || getBatterPoseImage(spriteSet, pose);
+  const frame = atlas ? uniformExtraFrame(pose) : frames[pose];
   const drawHeight = getBatterDrawHeight(pose);
-  const drawWidth = drawHeight * (frame.sw / frame.sh);
+  const drawWidth = drawHeight * (frames[pose].sw / frames[pose].sh);
   const drawX = getBatterDrawX(pose, drawWidth);
   const drawY = batter.y + 58 - drawHeight;
   if (isPinchHitBoostActive(activeBatter)) {
@@ -27977,6 +28066,8 @@ const gameClock = {
 };
 function gameNow() {
   if (gameClock.suspended) return gameClock.frozenAt;
+  // A 36-tick shift must leave the same elapsed times at AI decision boundaries.
+  if(gameClock.sampled!=null && gameMode==="watch")return Math.round(gameClock.sampled*1024)/1024;
   return gameClock.sampled ?? (performance.now() - gameClock.offset);
 }
 

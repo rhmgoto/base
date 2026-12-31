@@ -5,11 +5,12 @@
 const FieldMotion = (() => {
   const root = new URL("assets/field-motion/", document.currentScript.src);
   const kits = {};
-  const ready = Promise.all(["away", "home"].map(async team => {
+  const wardrobe = typeof uniforms !== "undefined" && uniforms;
+  const ready = wardrobe ? null : Promise.all(["away", "home"].map(async team => {
     const image = new Image();
     image.src = new URL(team + ".png", root);
     await image.decode();
-    kits[team] = image;
+    kits[team] = prepare(image);
   }));
   const directions = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"];
   const sizes = { field: 119, infield: 151, inset: 81 };
@@ -570,10 +571,11 @@ const FieldMotion = (() => {
     const hip=showHip(s,i);
     const knee=s.knees[i], foot=s.feet[i];
     const shade=g.createLinearGradient(knee.x-42,knee.y-12,knee.x+40,knee.y+7);
-    shade.addColorStop(0,near?"#aaa9cb":"#8c8caf");
-    shade.addColorStop(.43,near?"#fffaff":"#e0e0f3");
-    shade.addColorStop(.78,near?"#f0eeff":"#c8c7e0");
-    shade.addColorStop(1,near?"#a29fc3":"#9290af");
+    const p=img.uniform, dark=p?.id==="dendos"?p.legShade:null;
+    shade.addColorStop(0,dark?dark[0]:near?"#aaa9cb":"#8c8caf");
+    shade.addColorStop(.43,dark?dark[near?1:2]:near?"#fffaff":"#e0e0f3");
+    shade.addColorStop(.78,dark?dark[2]:near?"#f0eeff":"#c8c7e0");
+    shade.addColorStop(1,dark?dark[0]:near?"#a29fc3":"#9290af");
     const ink="#17162e";
     g.save();
     g.lineCap="round";g.lineJoin="round";
@@ -584,9 +586,17 @@ const FieldMotion = (() => {
     const calf=between(knee,foot,.62);
     for(const outline of [true,false]){
       const color=outline?ink:shade, extra=outline?9:0;
-      stroke(calf,foot,48+extra,outline?ink:"#292952");
+      stroke(calf,foot,48+extra,outline?ink:p?.socks||"#292952");
       stroke(knee,calf,59+extra,color);
       stroke(hip,knee,70+extra,color);
+    }
+    if(p?.seam||p?.stripes){
+      for(const shift of p.stripes?[-17,0,17]:[i?19:-19]){
+        const offset=a=>pt(a.x+shift,a.y);
+        const color=p.seam||"#132044b0", width=p.seam?6:2.5;
+        stroke(offset(hip),offset(knee),width,color);
+        stroke(offset(knee),offset(calf),width,color);
+      }
     }
     const dir=Math.atan2(knee.y-hip.y,knee.x-hip.x);
     piece(g,knee,dir-Math.PI/2,()=>{
@@ -674,7 +684,7 @@ const FieldMotion = (() => {
     if(s.showLegs) {
       arm(g,img,s,far);
       piece(g,s.hip,s.tilt,()=>{
-        g.fillStyle="#aaa9c6";g.strokeStyle="#17162e";g.lineWidth=4;
+        g.fillStyle=img.uniform?.legShade[0]||"#aaa9c6";g.strokeStyle="#17162e";g.lineWidth=4;
         g.beginPath();g.moveTo(-55,-5);g.lineTo(-56,22);
         g.quadraticCurveTo(0,60,56,22);g.lineTo(55,-5);g.closePath();g.fill();g.stroke();
       });
@@ -717,9 +727,9 @@ const FieldMotion = (() => {
 
   // The source pose is used intact at rest. A few pre-baked breathing
   // positions keep the sole row fixed. There is no per-frame pixel work.
-  const rest = {away:[],home:[]};
-  ready.then(()=>{
-    for (const [team,img] of Object.entries(kits)) {
+  function prepare(img,p) {
+      const rest=[];
+      img.uniform=p;
       for (let step=1;step<=4;step++) {
         const c=document.createElement("canvas");
         c.width=1024;c.height=512;
@@ -734,15 +744,17 @@ const FieldMotion = (() => {
               x+sway*step*.49,y+j,256,1);
           }
         }
-        rest[team][step]=c;
+        rest[step]=c;
       }
-    }
-  });
+      return {img,rest};
+  }
+  if(wardrobe)wardrobe.register("field",prepare);
 
   function render(g,m) {
     const {x,y,team,dir}=m;
-    const img=kits[team],u=m.height/464;
-    if(!img) return null;
+    const sheet=m.uniformSheet||(wardrobe?wardrobe.image(team,"field"):kits[team]);
+    if(!sheet) return null;
+    const {img,rest}=sheet,u=m.height/464;
     const still=m.action==="ready";
     const s=skeleton(m);
     const world=p=>pt(x+p.x*u,y+p.y*u);
@@ -751,7 +763,7 @@ const FieldMotion = (() => {
     if(still) {
       const breath=Math.cos(m.time*2.51+m.seed);
       const step=Math.round(4*smooth(-.27,1,breath));
-      const c=rest[team][step];
+      const c=rest[step];
       if(c)g.drawImage(c,(dir%4)*256,Math.floor(dir/4)*256,256,256,-256,-488,512,512);
       else cell(g,img,dir%4*512,Math.floor(dir/4)*512,512,512,-256,-488);
     } else drawRig(g,img,s);
@@ -761,5 +773,5 @@ const FieldMotion = (() => {
       top:y+(still?-464:s.hip.y-Math.cos(s.tilt)*76-254)*u,
       center:x+(s.hip.x+Math.sin(s.tilt)*88+s.headShift)*u};
   }
-  return { ready,render,tracker,skeleton,cue,sizes,motions,catches,throws,directions,direction,vector,pt,between,smooth };
+  return { get ready(){return wardrobe?wardrobe.ready:ready},render,tracker,skeleton,cue,sizes,motions,catches,throws,directions,direction,vector,pt,between,smooth };
 })();

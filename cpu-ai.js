@@ -94,6 +94,8 @@ cpuAI = (() => {
     scale>1.06||type==="fast"||type==="special"?"quick":"regular";
   function choose(){
     const s=situation(),team=fieldingTeam(),d=levels[team],scout=read(s,false);
+    const prior=history[battingTeam].at(-1);
+    s.lastBait=prior?.bait && !prior.result && prior.batter===s.batter;
     const plan=AI.pitch(s,d,scout,style(team),Math.random);
     const {type,direction}=plan;
     const course={direction,intent:plan.goal,outsideBalls:plan.outsideBalls};
@@ -176,7 +178,7 @@ cpuAI = (() => {
     const missType=ball.commandMissType??null;
     Object.assign(plan,{actual,controlError,missType,endpointError:atPlate?actual.x-plan.predicted.x:null});
     const {purpose,course,type,predicted,pace,outsideBalls}=plan;
-    completedPitch={purpose,policy:plan.duel?.policy,course,type,predicted,actual,controlError,missType,pace,outsideBalls};
+    completedPitch={purpose,policy:plan.duel?.policy,course,type,predicted,actual,controlError,missType,pace,outsideBalls,bait:plan.tempt};
   }
 
   // This game's only two infielders are SS and 2B. They guard the third and
@@ -317,7 +319,11 @@ cpuAI = (() => {
       return;
     }
     const samples=sw.samples;
-    samples.push({ms:now-sw.start,x:ball.x,y:ball.y});
+    // Watch play runs fixed ticks. Use elapsed ticks so skips in a previous
+    // celebration cannot move a sample across a reaction/read boundary.
+    const elapsed=now-sw.start;
+    const ms=gameMode==="watch" ? Math.round(elapsed/tickMs)*tickMs : elapsed;
+    samples.push({ms,x:ball.x,y:ball.y});
     if(samples.length>4)samples.shift();
     // Preserve the strategy's timing bias relative to the new ideal input.
     const baseLead=swingTimeAtProgress(.56,swingState.duration,battingProfiles.current);
@@ -368,7 +374,7 @@ cpuAI = (() => {
     const gapBalls=Number.isFinite(ball.plateCrossingX)
       ? getPitchGapBalls(ball.plateCrossingX,ball.radius)
       : null;
-    const rec={gapBalls,steal:!!stealState.active,velocity,bend:Math.sign(ball.curvePower),change:Math.abs(ball.speedScale-1)>.05?Math.sign(ball.speedScale-1):0,
+    const rec={gapBalls,bait:completedPitch?.bait,steal:!!stealState.active,velocity,bend:Math.sign(ball.curvePower),change:Math.abs(ball.speedScale-1)>.05?Math.sign(ball.speedScale-1):0,
       type:currentPitchType,batter:s.batter,pitcher:s.pitcher,balls:s.balls,strikes:s.strikes,
       side:Math.abs(x)<18?0:Math.sign(x)*s.outside,
       // Do not treat a ball put in play before the plate as a proven chase.

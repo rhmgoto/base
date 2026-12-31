@@ -6,9 +6,9 @@ const BaseballStrategy = (() => {
   const levels = [
     // 打撃反応と送球・走塁の判断時間を分離。単位はms。field,run は到達予測の誤差（秒）。
     // name, reaction, jitter, error, timing, aim, eye, mix, adapt, field, run, tactics, quickThrowRate
-    ["かんたん",330,95,32,290,46,.15,.08,0,.24,.26,.15,.30],
-    ["ふつう",240,68,16,180,26,.45,.35,.20,.14,.17,.40,.60],
-    ["つよい",185,46,9,133,15,.70,.65,.55,.09,.11,.70,.75],
+    ["かんたん",330,95,32,290,46,.15,.08,0,.24,.26,.15,.50],
+    ["ふつう",240,68,16,180,26,.45,.35,.20,.14,.17,.40,.70],
+    ["つよい",185,46,9,133,15,.70,.65,.55,.09,.11,.70,.80],
     ["かなりつよい",145,31,5,88,8,.86,.82,.80,.06,.074,.85,.90],
     ["最強",115,19,2.5,14,2.5,.97,.98,1,.033,.04,1,.98]
   ].map(([name,reaction,jitter,error,timing,aim,eye,mix,adapt,field,run,tactics,quickThrowRate],i)=>
@@ -209,6 +209,11 @@ const BaseballStrategy = (() => {
     const roll=rng();
     return roll<wide ? 2 : roll<wide+(1-wide)*one ? 1 : .5;
   }
+  const attackPlan = {
+    strength:[0,.35,.75,.95,1], paceMs:[0,4,6,8,10],
+    first:.66, ordinary:.48, behind:.76, ahead:.10, finish:.32, repeat:.48,
+    firstScale:.35, earlySlow:.28
+  };
   function pitch(s,d,h,style,rng){
     const duel=matchup(s,d,h);
     const p=s.p,b=s.b,behind=s.balls>s.strikes,two=s.strikes===2,first=!s.strikes&&!s.balls;
@@ -223,8 +228,15 @@ const BaseballStrategy = (() => {
     const pressure=attackCount[s.balls][s.strikes][d.index]/100;
     const confidence=clip(pressure+(loaded?.12:s.first?.035:0)+fatigue*.07
       -adjust*(h.chase*.34+(first?h.first*.13:0))-(danger&&!s.first?.028:0),.23,1);
-    const chase=clip((.815-confidence)*1.06+(two?.09:0)+adjust*(h.chase*.56+h.half*.08+h.protect*.16+h.offChase*.14)
+    const attack=duel.avoid?0:attackPlan.strength[d.index];
+    const cut=first?attackPlan.first:behind?attackPlan.behind:two&&s.balls===0?attackPlan.ahead:
+      two&&s.balls===1?attackPlan.finish:attackPlan.ordinary;
+    const repeatBait=!first&&s.lastBait ? attackPlan.repeat : 0;
+    const rawChase=clip((.815-confidence)*1.06+(two?.09:0)+adjust*(h.chase*.56+h.half*.08+h.protect*.16+h.offChase*.14)
       -(s.balls>=2?.13:0),.01,.76);
+    // 元々少ない初球の誘いは残し、見送る打者と追う打者を区別する。
+    const scale=first?clip(rawChase/attackPlan.firstScale):1;
+    const chase=rawChase*(1-cut*attack*scale)*(1-repeatBait*attack);
     const tempt=rng()<(duel.secure?0:duel.avoid?.73:chase);
     const change=h.pace==="quick"||h.last==="fast"||h.last==="special";
     const doublePlay=force&&!mustThrow&&rng()<clip(.18+.32*mix+(6-b.run)*.035
@@ -249,7 +261,7 @@ const BaseballStrategy = (() => {
     // absence of early swings cancel repeated misses against slow pitches.
     const early=h.early<0&&h.miss.slow>.20?0:h.early;
     const factors={fast:h.late*1.42-h.solid+h.zipMiss*.35-chaseSlow,
-      normal:h.solid*.45+(h.damage?.fast||0)*.3,slow:early*1.23+h.solid*.92+h.offMiss*.35+chaseSlow,special:h.late};
+      normal:h.solid*.45+(h.damage?.fast||0)*.3,slow:early*(1.23+attackPlan.earlySlow*attack)+h.solid*.92+h.offMiss*.35+chaseSlow,special:h.late};
     for(const t of types){
       if(!weight[t])continue;
       weight[t]=weight[t]*clip(1+adjust*(factors[t]+h.miss[t]*.69-(h.damage?.[t]||0)*.62),.46,1.84);
@@ -258,7 +270,8 @@ const BaseballStrategy = (() => {
     weight.normal*=1+need*(1+walkCost*.36)*(1+(mustThrow?2.6:1.2)*adjust);
     if(!duel.avoid && s.balls>=2)weight.normal+=need*.026*adjust;
     weight.slow/=1+need*.56;
-    if(first)weight.fast*=1.16;
+    if(first)weight.fast*=1.16+.18*attack;
+    if(behind)weight.normal*=1+.18*attack;
     if(finish)weight.normal*=.68;
     if(duel.secure){weight.special=0;weight.slow*=.8}
     const type=pick(weight,rng);
@@ -327,6 +340,7 @@ const BaseballStrategy = (() => {
       const hold=d.cornerHold*(duel.secure?.45:s.balls>=2?.7:1);
       edge+=(1-edge)*hold;
     }
+    if(side&&!tempt&&!duel.secure)edge*=1-attack*(behind?.14:two&&s.balls<2?.025:.085);
     if(duel.secure){
       speed.length=0;
       if(!side)bend.length=0;
@@ -480,7 +494,12 @@ const BaseballStrategy = (() => {
     const surprise=Math.sign(diff)*clip((Math.abs(diff)-6)/44,0,1.24)*d.surprise
       *clip(1+(m?.run-1||0)*.15-prepared-anticipation*.42-a.skill*.19,.14,1.32);
     const focus=clip(familiar*.57+anticipation*.36+(guessed?a.strength*.28:0),0,.77);
-    return {v,band,guessed,rightSide,familiar,focus,surprise,previous:m?.last,recent:m?.speeds};
+    // 見えている球速と記憶の差だけを使う。速度帯を読み違えた側へ一度だけずらす。
+    const gap=clip((Math.abs(change)-18)/27);
+    const paceError=!m||a.order!=="normal"||a.swing==="bunt"||a.method==="buster"||guessed ? 0 :
+      Math.sign(change)*attackPlan.paceMs[d.index]*gap*gap*(3-2*gap)
+      *clip(.76+.12*(m.run-1))*(1-familiar*.65)*(1-anticipation*.8);
+    return {v,band,guessed,rightSide,familiar,focus,surprise,paceError,previous:m?.last,recent:m?.speeds};
   }
   // Re-evaluate the trajectory at elapsed-time intervals. The scheduled
   // trigger runs between reads too. The random draws belong to approach().
@@ -513,7 +532,7 @@ const BaseballStrategy = (() => {
     const bias=a.m?0:(a.quick?-1:1)*(guessed?2:9)*(1+a.strength);
     const crossUp=a.m&&!guessed?clip((v-(a.quick?160:a.target==="slow"?107:135))/38,-1,1):0;
     const guess=crossUp*Math.max(0,d.guessMs-Math.abs(surprise))*(a.ready?.53:1)*(1-focus);
-    const error=a.timing*(1-focus)*(guessed?.99:1.26)+surprise+bias+guess+misread*(6+13*a.strength+adjust*23);
+    const error=a.timing*(1-focus)*(guessed?.99:1.26)+surprise+read.paceError+bias+guess+misread*(6+13*a.strength+adjust*23);
     const leadShift=a.swing==="bunt"?0:(plate.leadShift||0);
     const load=clip(pace*.249,116,174);
     // A prepared hitter can base the stride on their own swing time.
@@ -660,17 +679,21 @@ const BaseballStrategy = (() => {
       policy:preserve?"走者を残す":walkOff?"サヨナラ走者":next>.4?"次打者を重視":s.outs===2?"二死から生還優先":"通常"};
   }
   function bullpen(s,d,style,record,options) {
-    const left=Math.max(0,s.length-s.inning),reserve=left>=options.length*2;
-    const threat=s.late&&s.close&&s.lead<=0;
+    const left=Math.max(0,s.length-s.inning);
+    const extraInningRisk=s.inning>=s.length&&s.lead===0;
+    const reserve=left>=options.length*2||(extraInningRisk&&options.length===1);
+    const scoringThreat=s.second||s.third;
+    const threat=s.late&&s.close&&(s.lead<=0||scoringThreat);
     const pressure=clip((record.hitsAllowed+record.walksAllowed*1.25+record.runsAllowed*1.4-3)/8);
     const tolerance=.31+(threat?.10+.13*d.tactics:0)+(s.length<=3?.065:0)+
       (pressure*.18+(s.b.power>=8?.04:0)+style.defense*.035)*d.tactics-(reserve?.13:0);
+    const saveTopArms=Math.abs(s.lead)>=4&&left>0;
+    const lengthWeight=s.inning<=Math.ceil(s.length/2)&&left>=2 ? .25 : .045;
     const candidates=options.map(p=>{
       const quality=p.stuff*.39+p.control*.41+(p.fastKmh-120)*.045;
-      const reserveArm=s.lead<=-4&&left>0;
       const platoon=s.b.bats===p.throws?.55*d.tactics:0;
-      return {id:p.id,value:(reserveArm?-quality:quality)+platoon+Math.min(left,3)*p.stamina*.045};
-    }).sort((a,b)=>b.value-a.value);
+      return {id:p.id,value:(saveTopArms?-quality:quality)+platoon+Math.min(left,3)*p.stamina*lengthWeight};
+    }).sort((a,b)=>b.value-a.value||a.id.localeCompare(b.id));
     const replace=!!candidates.length&&s.stamina<tolerance&&(s.stamina<.26||record.pitchCount>=6)
       && (!s.balls&&!s.strikes||s.stamina<.16);
     return {pressure,tolerance,replace,candidates};

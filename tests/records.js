@@ -227,7 +227,7 @@ const trials=require("./field-fixture")(fs.readFileSync(path.join(root,"tools/ef
     finishPitch(hitLabels`);
 const scene=fs.readFileSync(path.join(root,"field-scene.js"),"utf8");
 const motions='const FieldMotion={pt:(x,y)=>({x,y}),tracker:()=>({})};';
-simulateWith([motions,scene,source,trials,require("./field-fixture").recordedPace].join("\n"),19,function defenseCases(){
+simulateWith([motions,scene,source,trials,require("./recorded-dodgers"),require("./field-fixture").recordedPace].join("\n"),19,function defenseCases(){
   function resolve(seed){
     cpuAI.configure({away:2,home:2}); // Preserve the original fielding fixtures.
     startTrial(seed);

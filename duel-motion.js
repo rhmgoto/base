@@ -54,30 +54,11 @@ duelMotion = (() => {
     return state.taken ? 1 - smooth(0, 275, now - state.taken.at) : 0;
   }
 
-  // Cache the alternate kit once. The dark outlines and low-chroma light
-  // materials (including shaded white trousers) are outside this blue range.
+  // キットごとに初回の読み込み時だけ関節パーツを切り出す。
   function surface(w, h) {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    return c;
-  }
-  function redKit(image) {
-    const c = surface(image.width, image.height);
-    const g = c.getContext("2d");
-    g.drawImage(image, 0, 0);
-    const pixels = g.getImageData(0, 0, c.width, c.height);
-    const p = pixels.data;
-    for (let i = 0; i < p.length; i += 4) {
-      const r = p[i], green = p[i + 1], b = p[i + 2];
-      const chroma = b - Math.max(r, green);
-      if (p[i + 3] < 16 || chroma < 10 || r > 147 || b < 30 || b < r * 1.29) continue;
-      const t = smooth(10, 26, chroma) * smooth(30, 47, b) * (1 - smooth(112, 147, r));
-      p[i] = mix(r, b * 1.32 + 6, t);
-      p[i + 1] = mix(green, r * .88, t);
-      p[i + 2] = mix(b, green + chroma * .13, t);
-    }
-    g.putImageData(pixels, 0, 0);
     return c;
   }
 
@@ -92,7 +73,8 @@ duelMotion = (() => {
       g.translate(x, y);
     }
     g.drawImage(sprite.image, sprite.sx + x, sprite.sy + y, w, h, 0, 0, w, h);
-    return { image: c, sx: 0, sy: 0, sw: w, sh: h, x, y };
+    return { image: c, sx: 0, sy: 0, sw: w, sh: h, x, y,
+      crest: y < 50 && w > 150 ? sprite.crest : null };
   }
   function draw(piece, x = 0, y = 0, angle = 0, ax = 0, ay = 0) {
     if (angle) {
@@ -103,10 +85,17 @@ duelMotion = (() => {
       y = -ay;
     }
     ctx.drawImage(piece.image, piece.sx, piece.sy, piece.sw, piece.sh, x + piece.x, y + piece.y, piece.sw, piece.sh);
+    if (piece.crest) {
+      const [p,cx,cy,...shape] = piece.crest;
+      uniforms.crest(ctx,p,x+cx,y+cy,...shape);
+    }
     if (angle) ctx.restore();
   }
-  function build(image, kind) {
+  const crowns = [[256,69,46],[264,70,44,-.1,.88],[271,82,44,-.07,.85],
+    [294,65,43,-.14,.81],[284,73,44,-.1,.87],[312,97,43,-.1,.87]];
+  function build(image, kind, palette) {
     const frames = Array.from({ length: 6 }, (_, i) => ({
+      crest: kind === "pitch" && palette ? [palette,...crowns[i]] : null,
       image, sx: (i % 3) * 512, sy: Math.floor(i / 3) * 512, sw: 512, sh: 512, x: 0, y: 0
     }));
     if (kind === "pitch") {
@@ -150,18 +139,22 @@ duelMotion = (() => {
     }
     return frames;
   }
-  async function load(kind, path) {
+  function framesFor(kind,team) {
+    return uniforms ? uniforms.image(team,kind) : sheets[kind][team];
+  }
+  // 単体モーションテストと従来の埋め込み先でも同じ関節処理を使う。
+  async function load(kind,path) {
+    if (uniforms) {
+      uniforms.register(kind,(img,p)=>build(img,kind,p));
+      return;
+    }
     try {
       const image = new Image();
       image.src = path;
       await image.decode();
-      if (image.naturalWidth !== 1536 || image.naturalHeight !== 1024) return;
-      sheets[kind].away = build(image, kind);
-      sheets[kind].home = build(redKit(image), kind);
-    } catch {
-      // A missing/corrupt sheet or a restricted file: canvas keeps the
-      // independently loaded original sprite for the affected side.
-    }
+      if (image.naturalWidth === 1536 && image.naturalHeight === 1024)
+        sheets[kind].away = sheets[kind].home = build(image,kind);
+    } catch { /* script.js の予備画像を使用 */ }
   }
   const ready = Promise.all([
     load("pitch", "assets/pitcher_codex/pitcher_6.png"),
@@ -174,8 +167,8 @@ duelMotion = (() => {
   const red = ["#400d21", "#aa2a41", "#63142c"];
   const white = ["#c6c1de", "#fff", "#f5f4ff"];
   const skin = ["#de7846", "#ffdbab", "#f7ae76"];
-  const kit = team => team === "home" ? red : navy;
-  function link(x, y, u, v, width, palette) {
+  const kit = team => uniforms?.team(team).armShade || (team === "home" ? red : navy);
+  function link(x, y, u, v, width, palette, shirt) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(v - y, u - x));
@@ -193,9 +186,28 @@ duelMotion = (() => {
     ctx.lineWidth = width;
     ctx.strokeStyle = paint;
     ctx.stroke();
+    // スイングの腕は肩から手まで可変長。袖口を上腕の長さに追従させる。
+    if (shirt) {
+      const length=Math.hypot(u-x,v-y);
+      const cuff=Math.min(55,length*.58);
+      const cloth=ctx.createLinearGradient(0,-width/2,0,width/2);
+      shirt.sleeveShade.forEach((c,i)=>cloth.addColorStop(i*.5,c));
+      ctx.save();
+      ctx.beginPath();ctx.rect(-width,-width,cuff+width,width*2);ctx.clip();
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.strokeStyle=cloth;ctx.stroke();
+      ctx.lineCap="butt";
+      for(const d of shirt.double?[4,11]:[5]){
+        ctx.beginPath();ctx.moveTo(cuff-d-3,-width*.48);
+        ctx.quadraticCurveTo(cuff-d+3,0,cuff-d-3,width*.48);
+        ctx.lineWidth=shirt.double?3.5:5;ctx.strokeStyle=shirt.trim;ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.restore();
   }
-  function strideLeg(x, y, kneeX, kneeY, ankleX, ankleY) {
+  function strideLeg(x, y, kneeX, kneeY, ankleX, ankleY, team) {
+    const p=uniforms?.team(team);
+    const colors=p?.legShade||white;
     ctx.save();
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -207,11 +219,11 @@ duelMotion = (() => {
     ctx.strokeStyle = "#1a1525";
     ctx.stroke();
     const shade = ctx.createLinearGradient(0, kneeY - 26, 0, ankleY + 19);
-    shade.addColorStop(0, "#fafbff");
-    shade.addColorStop(.23, "#fff");
-    shade.addColorStop(.46, "#d1cbe7");
-    shade.addColorStop(.74, "#fcfaff");
-    shade.addColorStop(1, "#b4b1dd");
+    shade.addColorStop(0, colors[2]);
+    shade.addColorStop(.23, colors[1]);
+    shade.addColorStop(.46, colors[0]);
+    shade.addColorStop(.74, colors[2]);
+    shade.addColorStop(1, colors[0]);
     ctx.strokeStyle = shade;
     ctx.lineWidth = 47;
     ctx.stroke();
@@ -222,8 +234,12 @@ duelMotion = (() => {
     ctx.lineTo(kneeX, kneeY);
     ctx.lineTo(ankleX, ankleY);
     ctx.lineWidth = 2.8;
-    ctx.strokeStyle = "#4c5172";
+    ctx.strokeStyle = p?.seam || "#4c5172";
     ctx.stroke();
+    if (p?.stripes) {
+      ctx.lineWidth=1.7;
+      ctx.translate(-15,0);ctx.stroke();ctx.translate(-14,0);ctx.stroke();
+    }
     ctx.restore();
   }
   function dust(x, y, age, scale) {
@@ -258,7 +274,7 @@ duelMotion = (() => {
     ctx.translate(offset, 0);
     draw(lift.back, -17 - offset);
     ctx.translate(0, drop);
-    link(245, 279, 250, 351 - drop, 50, white);
+    link(245, 279, 250, 351 - drop, 50, uniforms?.team(team).legShade || white);
     if (turn >= .5 && up <= .94) link(221, 224, 246, 252, 53, kit(team));
     if (turn < .5) draw(set.top, -8 * turn, -breath, -.04 * turn, 256, 272);
     else draw(lift.top, 0, -breath, .055 * (1 - turn), 258, 262);
@@ -269,7 +285,7 @@ duelMotion = (() => {
       const ky = mix(365, 252, up);
       const sx = mix(277, 198, smooth(.15, .96, up)) + drop * .45;
       const sy = mix(435, 318, up) - drop * .4;
-      strideLeg(274, 282, kx, ky, sx, sy);
+      strideLeg(274, 282, kx, ky, sx, sy, team);
       draw(lift.shoe, sx - 198, sy - 318, -.36 * (1 - turn), 198, 318);
     }
     ctx.restore();
@@ -328,7 +344,7 @@ duelMotion = (() => {
   }
 
   function pitch(team) {
-    const frames = sheets.pitch[team];
+    const frames = framesFor("pitch",team);
     if (!frames) return false;
     const cfg = pitching;
     const now = clock();
@@ -336,7 +352,7 @@ duelMotion = (() => {
     const age = pendingPitch ? now - pendingPitch.releaseTime : event ? now - event.at : Infinity;
     const inMotion = age < cfg.recover;
     if (!pitcherReady && !pendingPitch && !isPitching && !inMotion && !isAnyPracticeMode() &&
-        pitcherWaitingSprite.complete && pitcherWaitingSprite.naturalWidth) return false;
+        (uniforms?.image(team,"extra") || pitcherWaitingSprite.complete && pitcherWaitingSprite.naturalWidth)) return false;
     const p = pendingPitch ? clamp((now - pitcher.windupTime) / pitchWindupDuration, 0, 1) : inMotion ? 1 : 0;
     const flip = activePitcher.throws === "L" ? -1 : 1;
     const s = cfg.scale;
@@ -469,7 +485,7 @@ duelMotion = (() => {
         const ankleY = 411 - 65 * up * (1 - step) + 8 * step;
         const kneeX = mix(295, 359, step);
         const kneeY = mix(360 - 64 * up, 359, step);
-        strideLeg(240, 310, kneeX, kneeY, ankleX, ankleY);
+        strideLeg(240, 310, kneeX, kneeY, ankleX, ankleY, battingTeam);
         draw(lift.shoe, ankleX - 281, ankleY - 345, -.22 + .23 * up, 281, 345);
       }
     }
@@ -578,18 +594,18 @@ duelMotion = (() => {
     const elbowY = mix(255, 267, forward) - lift * 45;
     link(ix + 247, iy + 207, hx - 21, hy - 11, 35, kit(team));
     draw(contact.body, ix, iy);
-    link(shoulderX, shoulderY, elbowX, elbowY, 48, kit(team));
+    link(shoulderX, shoulderY, elbowX, elbowY, 48, kit(team), uniforms?.team(team));
     link(elbowX, elbowY, hx - 24, hy + 3, 34, kit(team));
     barrel();
     draw(contact.gloves, hx - 357, hy - 226, -.25 * lift, 357, 226);
   }
 
   function hasBat() {
-    return !!sheets.bat[battingTeam] && !hbpPose.active && !isBuntStanceActive() && swingState.type !== "bunt";
+    return !!framesFor("bat",battingTeam) && !hbpPose.active && !isBuntStanceActive() && swingState.type !== "bunt";
   }
   function bat(team) {
     if (!hasBat()) return false;
-    const frames = sheets.bat[team];
+    const frames = framesFor("bat",team);
     const now = clock();
     const cfg = batting;
     const s = cfg.scale;
@@ -635,7 +651,7 @@ duelMotion = (() => {
   // moving runner's actual coordinates, handing off to his normal run cycle.
   function runner(r) {
     const hit = state.spark;
-    if (!hit || hit.team !== battingTeam || hit.side !== activeBatterSide) return false;
+    if (!hit || hit.team !== battingTeam || hit.side !== activeBatterSide || !framesFor("bat",hit.team)) return false;
     const t = (clock() - hit.at) / 146;
     if (t < 0 || t >= 1) return false;
     const flip = hit.side === "L" ? -1 : 1;
@@ -647,7 +663,7 @@ duelMotion = (() => {
     ctx.translate(r.x - flip * (1 - t) * 14, r.y + height * 214);
     ctx.scale(flip * height, height);
     ctx.translate(-batting.anchor[0], -batting.anchor[1]);
-    turnBat(sheets.bat[hit.team], hit.team, age, p, flip);
+    turnBat(framesFor("bat",hit.team), hit.team, age, p, flip);
     ctx.restore();
     return true;
   }
@@ -670,5 +686,5 @@ duelMotion = (() => {
     }
     ctx.restore();
   }
-  return { ready, pitch, bat, reset, release, contact, captureContact, runner, impact, finish, swing, hasBat, resume };
+  return { get ready(){return uniforms?.ready||ready}, pitch, bat, reset, release, contact, captureContact, runner, impact, finish, swing, hasBat, resume };
 })();

@@ -5,7 +5,7 @@ const read=file=>fs.readFileSync(path.join(root,file+".js"),"utf8");
 const ext=[
   'const FieldMotion={pt:(x,y)=>({x,y}),tracker:()=>({})};',
   'const played=[],StadiumAudio={play:(id,o)=>played.push({id,...o}),reset(){},crowd(){}};',
-  read("field-scene"),read("match-events"),
+  read("field-scene"),read("match-events"),require("./recorded-dodgers"),
   require("./field-fixture")(fs.readFileSync(path.join(__dirname,"../tools/effects-trials.js"),"utf8"),3)
 ].join("\n");
 

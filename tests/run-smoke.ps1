@@ -34,6 +34,7 @@ $suite = @(
   (Join-Path $root "tests\pp-compat.js"),
   (Join-Path $root "tests\records.js"),
   (Join-Path $root "tests\career.js"),
+  (Join-Path $root "tests\stage4i3.js"),
   (Join-Path $root "tests\static-checks.js")
 )
 $bundledNode = Join-Path $env:USERPROFILE ".cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe"

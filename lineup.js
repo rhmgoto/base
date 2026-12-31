@@ -124,7 +124,8 @@ lineupUI = (() => {
   const toolbar = [menuBackButton, openButton, modeSelect, firstBatSelect, startButton, inningsSelect, stadiumSelect, singleLevel];
   const rolesByRow = [
     ["L", "C", "R"], ["SS", "2B"], ["pitcher"], ["CA", "DH"],
-    [...pitcherRoles.slice(1), ...benchRoles]
+    [...reliefPitcherRoles.slice(0, 4), ...benchRoles],
+    reliefPitcherRoles.slice(4)
   ];
   const playerFor = team => twoPlayers() ? team : "away";
   const paneFor = team => getChooserElements(team).pane;
@@ -187,7 +188,7 @@ lineupUI = (() => {
     // Recompute the whole lineup in case replacing a two-way player removes a discount.
     const withoutCurrent = { ...selection, [role]: "" };
     const used = (bench ? getMenuBenchTeamCost(team, withoutCurrent) : getMenuTeamCost(team, withoutCurrent)) + preview.cost;
-    const limit = bench ? benchCostLimit : teamPointLimit;
+    const limit = bench ? benchCostLimit : getDefaultTeamPointLimit();
     const individual = getMenuPresetMaxPlayerCost(team);
     let reason = "";
     if (remaining < 0) reason = "能力をあと" + (-remaining) + "下げてください";

@@ -262,7 +262,7 @@ function cases(journal) {
 
 // Nested closure isolates globals in the old script, while reusing only the stub DOM.
 const {results:previous, config:oldConfig} = simulateWith("function replay(){\n"+oldScript+"\nreturn ("+cases+")(null);\n}", 7, ()=>replay());
-const {results:current, config:newConfig} = simulateWith(newJournal+"\nconst scenarios="+cases+";\n",7,()=>scenarios(PpRecords));
+const {results:current, config:newConfig} = simulateWith(newJournal+require("./recorded-dodgers")+"\nconst scenarios="+cases+";\n",7,()=>scenarios(PpRecords));
 assert.deepEqual(newConfig,oldConfig);
 assert(current.length>=40);
 assert.equal(previous.length,current.length);

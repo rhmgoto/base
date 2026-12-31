@@ -86,6 +86,8 @@ const StadiumAudio = (() => {
     clap:["拍手","crowd","clap",1360,1.92,.46,4],
     cheer:["大歓声","crowd","swell",819,3.51,.89,8],
     firework:["花火・遠景","special","boom",94,1.25,.32,4],
+    barrel:["会心の響き","bat","metal",1390,.224,.29,9],
+    rush:["会心のどよめき","crowd","swell",645,.89,.24,4],
     oldHit:["打球音（hit2.mp3）","bat","recording",0,1.463,.75,9]
   };
   const callNames=["ストライク","ボール","アウト","セーフ","ファウル","プレイボール","チェンジ","ゲームセット"];
@@ -93,7 +95,7 @@ const StadiumAudio = (() => {
   // Keep the inactive definitions available for later tuning. Only build and
   // play this set, including when a presentation requests a legacy cue.
   const enabled = new Set([
-    "swing", "drive", "oldHit", "bunt", "arm", "ground", "toss",
+    "swing", "drive", "oldHit", "barrel", "rush", "bunt", "arm", "ground", "toss",
     "dirt", "grass", "bound", "roll", "fence", "foul"
   ]);
   let ac, limiter, output, duck, duckUntil=0, unlocked=false, silent=false;
@@ -278,7 +280,7 @@ const StadiumAudio = (() => {
       const s=ac.createBufferSource(),g=ac.createGain(),v=Math.floor(rng()*list.length);
       const original=id==="oldHit";
       s.buffer=list[v];
-      s.playbackRate.value=original ? 1 : (opts.rate??(id==="drive"?1.12:1))*(.975+.05*rng());
+      s.playbackRate.value=(opts.rate??(id==="drive"?1.12:1))*(original?1:.975+.05*rng());
       let chain=s;
       if(opts.filter){
         const f=ac.createBiquadFilter();f.frequency.value=opts.filter;chain=chain.connect(f);
@@ -288,7 +290,7 @@ const StadiumAudio = (() => {
         chain=chain.connect(p);
       }
       chain.connect(g).connect(bus[group]);
-      const volume=original ? gain : gain*(opts.vol??1)*(.95+.05*rng());
+      const volume=gain*(opts.vol??1)*(original?1:.95+.05*rng());
       const start=Math.min(opts.offset??0,s.buffer.duration*.8);
       const dur=Math.min(s.buffer.duration-start,opts.length??s.buffer.duration);
       const finish=t+dur/s.playbackRate.value;

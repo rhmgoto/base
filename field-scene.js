@@ -644,7 +644,7 @@ fieldScene = (() => {
     ctx.font="900 "+(view.overview?16:17)+"px Meiryo,sans-serif";
     const w=Math.min(148,Math.ceil(ctx.measureText(text).width)+19),h=view.overview?23:25;
     const r=place(anchor.x,anchor.y-17,w,h);
-    ctx.fillStyle=selected?(controlled?(fieldingTeam()==="away"?"#66dcff":"#ffcb54"):"#ffdb72"):"#12305afa";
+    ctx.fillStyle=selected?(controlled?(fieldingTeam()==="away"?"#66dcff":"#ffcb54"):"#ffdb72"):uniforms?.team(m.team).badge||"#12305afa";
     ctx.strokeStyle=selected?"#5f451d":"#eefaffb3";ctx.lineWidth=1.25;
     roundRect(r.x,r.y,w,h,7);ctx.fill();ctx.stroke();
     ctx.fillStyle=selected?"#21253b":"#fff";

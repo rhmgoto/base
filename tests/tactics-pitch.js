@@ -1,5 +1,6 @@
 "use strict";
-const {simulate} = require("./audit-harness");
+const {simulateWith} = require("./audit-harness");
+const simulate = (...args) => simulateWith(require("./recorded-dodgers"), ...args);
 
 // Drive the live adapter. Each comparison uses identical random streams,
 // presets and counts except for the condition being tested.

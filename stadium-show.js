@@ -8,7 +8,10 @@ gameShow=(()=>{
   document.body.append(layer);
   const screen=layer.querySelector("canvas"),g=screen.getContext("2d");
   const tau=Math.PI*2, navy="#051943",gold="#ffdf55",white="#fff";
-  const teamColor={away:"#0866d6",home:"#e01d42"}, light={away:"#51ccff",home:"#ff8e83"};
+  const teamColor={
+    get away(){return uniforms?.team("away").badge||"#0866d6"},
+    get home(){return uniforms?.team("home").badge||"#e01d42"}
+  }, light={away:"#51ccff",home:"#ff8e83"};
   const other=t=>t==="away"?"home":"away";
   const unit=x=>clamp(x,0,1), mix=(a,b,t)=>a+(b-a)*t;
   const ease=p=>1-(1-unit(p))**3;
@@ -507,7 +510,14 @@ gameShow=(()=>{
     if(strong&&age<234){
       const a=event.direction||{x:0,y:-1};
       c.save();c.rotate(Math.atan2(a.y,a.x));c.globalAlpha=unit((232-age)/228)*.79;
-      poly(c,[[0,-8],[40+age*.71,0],[0,8]],color);c.restore();
+      poly(c,[[0,-8],[40+age*.71,0],[0,8]],color);
+      if(event.crisp>=.64 && age<112){
+        c.globalAlpha=event.crisp*factor*(1-age/112);
+        const x=age*.74;
+        poly(c,[[x-12,-3],[x+52,0],[x-12,3]],white);
+        star(c,0,0,16+event.crisp*8,white);
+      }
+      c.restore();
     }
     if(age<119){
       c.globalAlpha=unit(1-age/128)*factor;

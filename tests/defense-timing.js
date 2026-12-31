@@ -1,10 +1,37 @@
 "use strict";
-const {simulate}=require("./audit-harness");
+const {simulateWith}=require("./audit-harness");
 
-simulate(42, function defenseTiming(){
+simulateWith(require("./recorded-dodgers"), 42, function defenseTiming(){
   let clock=1000;
   const near=(a,b)=>assert(Math.abs(a-b)<1e-6, a+" != "+b);
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  // The minimum flight time must not cancel the short-arm differences.
+  for(const d of [125,420,500]){
+    const normal=getThrowProfile({arm:5},d);
+    near(normal.throwTime,(.78+Math.max(0,d-420)/1180*1.075)/(1.04*1.08));
+    for(const [i,scale] of [.70,.775,.85,.925,1,1.06,1.12,1.18,1.24,1.30].entries()){
+      const p=getThrowProfile({arm:i+1},d);
+      near(p.throwSpeed/normal.throwSpeed,scale);
+      near(normal.throwTime/p.throwTime,scale);
+    }
+  }
+  for(let arm=1;arm<=15;arm++){
+    let prev=0;
+    for(let d=499;d<=901;d++){
+      const {throwTime}=getThrowProfile({arm},d);
+      assert(throwTime>=prev,"longer throw arrived sooner: "+arm+" at "+d);
+      if(arm>1)assert(throwTime<getThrowProfile({arm:arm-1},d).throwTime);
+      prev=throwTime;
+    }
+    near(getThrowProfile({arm},500,{steal:true}).throwSpeed,
+      getArmThrowSpeed(arm)*(1-80/1180*(.76-.045*arm))*1.08);
+  }
+  for(const fielding of [10,11,15]){
+    const f={role:"SS",fielding};
+    near(getInfielderGrounderErrorChance({isGrounder:true,power:.5},f),.0036);
+    near(getInfielderGrounderErrorChance({isGrounder:true,power:1.2},f),.0051);
+    near(getBattedBallDropChance({isLiner:true},f),.003);
+  }
   for(const [fielding,set,pivot] of [[1,.80,.55],[3,.70,.48],[5,.60,.40],[7,.50,.32],[9,.40,.24],[10,.35,.20],[18,.35,.20]]){
     near(getAutoThrowSetSeconds({fielding}),set);
     near(getSecondExchangeSeconds({fielding}),pivot);
@@ -21,7 +48,7 @@ simulate(42, function defenseTiming(){
   // Uniform samples on either side of every difficulty's cutoff.
   const random=Math.random;
   gameMode="single";battingTeam="away";playerTeam="away";
-  for(const [i,percent] of [30,60,75,90,98].entries()){
+  for(const [i,percent] of [50,70,80,90,98].entries()){
     cpuAI.configure({home:i+1,away:1});cpuAI.reset();
     let rolls=0,fast=0;
     Math.random=()=> (rolls++ + .5)/100;

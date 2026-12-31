@@ -616,7 +616,7 @@ const dropChances = JSON.parse(run(`
   });
 `));
 
-assert(dropChances.ライナー > 0.07 && dropChances.ライナー < 0.1, `守備力が平均のライナーは約8% (${dropChances.ライナー})`);
+assert(Math.abs(dropChances.ライナー - .04166) < .0001, `守備力5のライナーは約4.17% (${dropChances.ライナー})`);
 assert(dropChances.弱いゴロ === 0, `弱い打球では落球しない (${dropChances.弱いゴロ})`);
 assert(dropChances.バント === 0, "バントは落球の対象外");
 assert(dropChances.強いゴロ > 0 && dropChances.強いフライ > 0, "強い打球はライナー以外でも落球しうる");
@@ -1815,15 +1815,17 @@ integrationSeeds.forEach((seed) => {
 const grounderErrorChances = JSON.parse(run(`
   const ball = { isGrounder: true, power: 1.1 };
   return JSON.stringify({
+    ordinary: getInfielderGrounderErrorChance({isGrounder:true,power:.65}, {role:"SS",fielding:5}),
     low: getInfielderGrounderErrorChance(ball, { role: "SS", fielding: 1 }),
     average: getInfielderGrounderErrorChance(ball, { role: "SS", fielding: 5 }),
     elite: getInfielderGrounderErrorChance(ball, { role: "SS", fielding: 10 }),
     outfielder: getInfielderGrounderErrorChance(ball, { role: "L", fielding: 1 }),
     fumble: getInfielderGrounderErrorType(ball, { role: "SS", fielding: 1 }, () => 0.01),
-    misplay: getInfielderGrounderErrorType(ball, { role: "SS", fielding: 1 }, () => 0.18)
+    misplay: getInfielderGrounderErrorType(ball, { role: "SS", fielding: 1 }, () => 0.10)
   });
 `));
-assert(grounderErrorChances.low >= 0.2, `low fielding should cause frequent grounder errors (${grounderErrorChances.low})`);
+assert(Math.abs(grounderErrorChances.ordinary - .05) < .0001, "fielding 5 should miss about 5% of ordinary grounders");
+assert(grounderErrorChances.low > .13 && grounderErrorChances.low < .14, "fielding 1, power 1.1 grounder");
 assert(grounderErrorChances.elite < 0.01, `elite fielding should almost never cause grounder errors (${grounderErrorChances.elite})`);
 assert(grounderErrorChances.low > grounderErrorChances.average && grounderErrorChances.average > grounderErrorChances.elite, "grounder error chance should fall with fielding ability");
 assert(grounderErrorChances.outfielder > 0, "outfielders can also let grounders through");

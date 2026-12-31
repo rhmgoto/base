@@ -139,12 +139,17 @@ matchEvents = (() => {
     if(quality>=.68&&type!=="weak")return "hard";
     return "normal";
   }
-  function contact(c,best,direction,waitForFlight=false){
+  const hitTone={
+    jam:{rate:.81,filter:2100,vol:.82},tip:{rate:1.19,filter:3900,vol:.68},
+    nick:{rate:1.22,filter:3300,vol:.55},normal:{rate:1,vol:.94},
+    hard:{rate:1.07,vol:.99},perfect:{rate:1.11,vol:.87}
+  };
+  function contact(c,best,direction,waitForFlight=false,crisp){
     if(!once("contact"))return;
-    const id=classify(c,getCurrentSwingType(),best.batContact?.t);
-    // Contact quality still determines the visual effect. Only bunts use a synthetic sound.
+    const base=classify(c,getCurrentSwingType(),best.batContact?.t);
+    const id=crisp==null||base==="bunt"?base:crisp>=.64?"perfect":base==="perfect"?"hard":base;
     const soundId=id==="bunt" ? "bunt" : "oldHit";
-    const opts=id==="bunt" ? {pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)} : {};
+    const opts=id==="bunt" ? {pan:(c.x-field.plateX)/430,rate:clamp(.94+currentPitchSpeedKmh/2100,.96,1.06)} : hitTone[id];
     if(id==="bunt" && c.impact){
       const strength=clamp((c.battedProfile?.exitVelocity??c.quality)/1.4,0,1);
       const loss=1-c.impact.score, jam=c.impact.region==="root"?loss:0;
@@ -152,7 +157,11 @@ matchEvents = (() => {
       opts.vol=(.68+.32*strength)*(1-.38*loss);
       opts.filter=15500*Math.exp(-3.4*jam-.6*loss);
     }
-    impact={x:best.x,y:best.y,at:gameNow(),id,direction};
+    impact={x:best.x,y:best.y,at:gameNow(),id,direction,crisp};
+    if(id==="perfect" && crisp>=.64){
+      play("barrel",{vol:crisp});
+      play("rush",{vol:crisp});
+    }
     // 最初の数フレームに限り実際の打席を背景に残す。判定や守備入力は進める。
     if(typeof document!=="undefined"&&canvas.width&&gameShow){
       duelMotion?.captureContact?.(best);
@@ -175,7 +184,7 @@ matchEvents = (() => {
           sample="hard";
         }else if(id==="hard"||id==="perfect")sample="normal";
       }
-      if(impact)impact.id=sample;
+      if(impact && crisp==null)impact.id=sample;
       cue(soundId,opts);
     };
   }

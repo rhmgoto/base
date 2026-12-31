@@ -236,7 +236,7 @@
 }
 #startMenu.menu-mode-versus .lineup-team {
   display: grid;
-  grid-template-rows: 7.3dvh minmax(0,1fr) 15.2dvh;
+  grid-template-rows: 7.3dvh minmax(0,1fr) 22dvh;
   gap: 0;
   padding: 0 .44vw .88dvh;
   background: linear-gradient(var(--top),var(--color) 4.8%,var(--shade) 9%,var(--color) 14%,var(--top) 100%);
@@ -444,7 +444,7 @@
 }
 #startMenu.menu-mode-versus .lineup-field .lineup-empty .lineup-name { color: #687c9d; font-size: .88em; }
 
-/* 控えは投手4枠、野手3枠のままグラウンドから分離する。 */
+/* 控え投手を4枠＋3枠に分け、控え野手と並べる。 */
 #startMenu.menu-mode-versus .lineup-reserves {
   display: grid;
   grid-template-columns: minmax(0,1.57fr) minmax(0,1fr);
@@ -456,7 +456,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  grid-template-rows: 30% 1fr;
+  grid-template-rows: 4.2dvh minmax(0,1fr);
   border: var(--rim) solid white;
   border-radius: calc(1.16 * var(--unit));
   background: linear-gradient(125deg, var(--bench),var(--pale) 46%,var(--tint));
@@ -539,6 +539,29 @@
   padding-bottom: .15em;
   text-shadow: 0 .05em white;
 }
+#startMenu.menu-mode-versus .bullpen .lineup-slots {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-rows: repeat(2,minmax(0,1fr));
+  row-gap: .95dvh;
+}
+#startMenu.menu-mode-versus .bullpen .menu-player-card {
+  font-size: min(1.19vw,2.45dvh);
+  grid-template-rows: 57% 43%;
+}
+#startMenu.menu-mode-versus .bullpen .lineup-meta {
+  display: flex;
+  justify-content: space-evenly;
+  font-size: .76em;
+}
+#startMenu.menu-mode-versus .bullpen .lineup-empty {
+  background: #fff8;
+  border-style: dashed;
+  color: var(--shade);
+}
+#startMenu.menu-mode-versus .bullpen .lineup-empty > .lineup-name { display: block; }
+#startMenu.menu-mode-versus .bullpen .lineup-empty > .lineup-meta { display: flex; }
+#startMenu.menu-mode-versus .bullpen .lineup-empty::before { content: none; }
 
 /* 操作中のカード。カーソルと強調線は名前の外側に描く。 */
 #startMenu.menu-mode-versus .menu-player-card:is([data-cursor],.lineup-order-pending) {

@@ -5,7 +5,11 @@
 matchView = (() => {
   const white="#fff", ink="#0b1d38", navy="#12305a", sky="#5cb9f5", yellow="#ffd34d";
   const blue="#176fce", red="#d72642", green="#36c783";
-  const teamColor=team=>team==="away"?blue:red;
+  const teamColor=team=>uniforms?.team(team).badge||(team==="away"?blue:red);
+  function badge(team,x,y,w,h,r=7){
+    rect(x,y,w,h,teamColor(team),r);
+    if(uniforms)rect(x+5,y+h-5,w-10,3,uniforms.team(team).thread,1.5);
+  }
   const palette={first:"#47db9e",second:"#ffdb52",third:"#ff974a",home:"#fff"};
   const font='"Yu Gothic UI","Meiryo",sans-serif';
   const stamp=()=>pauseMenuState.active?pauseMenuState.startedAt:gameNow();
@@ -130,7 +134,7 @@ matchView = (() => {
     order.forEach((team,i)=>{
       const y=36+i*41,c=teamColor(team);
       rect(7,y,191,39,tint(y,39,white,"#e4efff"),7);
-      rect(7,y,33,39,c,6);
+      badge(team,7,y,33,39,6);
       text(team==="away"?"A":"B",23,y+19,22,white,"center");
       text(teamLabel(team),46,y+19,19,navy,"left",94);
       if(team===battingTeam)arrow(147,y+19,1,0,c,6);
@@ -171,7 +175,7 @@ matchView = (() => {
     const enter=prefs.motion?0:Math.max(0,1-(now-newAt)/190)**2;
     ctx.save();ctx.translate(enter*10,0);
     card(956,18,306,small?58:q?118:91,base);
-    rect(964,26,45,small?42:46,teamColor(side));
+    badge(side,964,26,45,small?42:46);
     text("P",986,48,25,white,"center");
     const relief=getReliefPitcherBoostLabel(p);
     text(p.name,1017,42,24,ink,"left",relief?99:150);
@@ -189,7 +193,7 @@ matchView = (() => {
     const y=small?782:bat?687:741;
     ctx.save();ctx.translate(-10*enter,0);
     card(18,y,337,small?58:bat?153:99,base);
-    rect(26,y+8,55,42,teamColor(battingTeam));
+    badge(battingTeam,26,y+8,55,42);
     text(isAnyPracticeMode()?"打":(battingOrderIndex[battingTeam]+1)+"番",53,y+29,20,white,"center");
     const bonus=getPinchHitBoostLabel(b,"power");
     text(b.name,90,y+28,25,ink,"left",bonus?117:184);
