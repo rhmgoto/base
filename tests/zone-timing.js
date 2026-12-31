@@ -49,7 +49,7 @@ function verify(seeds) {
       assert(early.timeDiff < -35 && late.timeDiff > 35 && Math.abs(good.timeDiff)<12);
       assert.equal(good.timingScore,1);
       for(const m of [early,late]){
-        assert.equal(m.timingScore,1/(1+(Math.max(0,Math.abs(m.timeDiff)-18)/60)**2));
+        assert.equal(m.timingScore,1/(1+(Math.max(0,Math.abs(m.timeDiff)-17)/59)**2));
       }
     }
   }
@@ -114,7 +114,7 @@ function verifyTimingByControl() {
     gameMode = mode;
     battingTeam = team;
     homeRunDerbyState.playerCount = players;
-    const [just,slight,normal,large,scale] = human ? [18,33,50,75,60] : [12,25,40,60,52];
+    const [just,slight,normal,large,scale] = human ? [17,33,50,75,59] : [11,25,40,60,51];
     for (const sign of [-1,1]) {
       const side = sign < 0 ? "早い" : "遅い";
       for (const ms of [0,just,just+1,slight,slight+1,normal,normal+1,large,large+1,40,60]) {

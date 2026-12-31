@@ -3,7 +3,7 @@ const E=require('../audit35/engine');
 const assert=require('node:assert/strict');
 function test({observe}){
  const output=[];
- const t=(ms,w=12)=>1/(1+(Math.max(0,Math.abs(ms)-w)/52)**2);
+ const t=(ms,w=11)=>1/(1+(Math.max(0,Math.abs(ms)-w)/51)**2);
  const random=Math.random;
  Math.random=()=>{throw Error('randomness in timing gate')};
  for(const side of ['L','R']){
@@ -17,12 +17,12 @@ function test({observe}){
      const a=adj(e,d);
      assert.equal(a.tq,t(e));
      assert(a.gz>=a.gb&&a.gz<=1&&a.gz<=prev+1e-12);
-     assert(a.w>=12&&a.w<=25);
+     assert(a.w>=11&&a.w<=24);
      assert(prev-a.gz<.021);
      prev=a.gz;
      assert.equal(adj(-e,d).gz,a.gb);
      if(!dx||d>=.2||u>=500||u<=120)assert.equal(a.gb,a.gz);
-     if(Math.abs(dx)>=52&&d<=0&&u===300)assert(a.gz>.38);
+     if(Math.abs(dx)>=52&&d<=0&&u===290)assert(a.gz>.38);
      assert.equal(contactZoneRelief(t(e),.88,.2,d,0,a.gz),0);
      assert.equal(contactZoneRelief(t(e),1,.2,d,1,a.gz),0);
     }

@@ -591,37 +591,20 @@ const buntTuning = {
   greatFeedback: 0.5,
   solidFeedback: 0.3,
   popupFeedback: 0.3,
-  forcePopupFeedback: 0.3,
   goodLineChance: 0.96,
   solidLineChance: 0.2,
   solidPitcherFrontChance: 0.68,
   badLineBase: 0.1,
   badLineMin: 0.08,
   badLineMax: 0.48,
-  foulBase: 0.1,
-  foulQualityScale: 0.3,
-  foulBadContactScale: 0.12,
-  foulMin: 0.075,
-  foulMax: 0.36,
-  popupBase: 0.018,
-  popupBadContactScale: 0.72,
-  popupMin: 0.018,
-  popupMax: 0.9,
-  forcePopupBadScore: 0.72,
-  popupReductionRate: 0.1,
-  solidContactPopupReduction: 0.25,
-  // 方向入力がないバントはほぼポップフライにする
-  noAimPopupChance: 0.92,
-  // 方向入力 (スティック) があっても一定確率でポップフライになるようにする追加分。
-  aimedPopupBonus: 0.3,
-  // 良いバントでもポップフライを完全には免除しない。1 で免除なし、0 で完全免除。
-  goodBuntPopupScale: 0.74,
+  popupAtMeet5: 0.20,
+  popupPerMeet: 0.91,
+  noAimFrontRate: 0.85,
   // 下入力で勢いを殺し、上入力でプッシュ気味に強く出す
   deadenPowerDrop: 0.035,
   pushPowerBonus: 0.075,
-  // 横に狙ったバントはファウルラインを切りやすいので、ファウル率の下限と上乗せを別に持つ
-  aimedFoulMin: 0.2,
-  lateralFoulBonus: 0.2,
+  foulRate: 0.02,
+  lateralFoulRate: 0.03,
   // 打球方向がファウルラインを越えないように角度を抑える割合 (1 でライン上)
   fairAngleMargin: 0.86,
   // バントの転がる距離の倍率。大きくするほど守備が追いつきやすくなる。
@@ -629,23 +612,16 @@ const buntTuning = {
   rollDistanceBoost: 4.0
 };
 
-// forcedRegardlessOfContact は方向入力なしのバント用。
-// 当たりの良し悪しに関係なくポップフライにし、ゴロへの救済も行わない。
-// 良いバントは以前ポップフライを完全に免除していたが、それだと狙ったバントが
-// 100%ゴロになってしまうので、goodBuntPopupScale をかけて確率を残す。
-function resolveBuntPopupOutcome(goodBunt, forcePopup, protectedPopupChance, forcedRegardlessOfContact = false) {
-  const popupChance = protectedPopupChance * (goodBunt ? buntTuning.goodBuntPopupScale : 1);
-  const popupCandidate = forcedRegardlessOfContact
-    || (!goodBunt && forcePopup)
-    || Math.random() < popupChance;
-  const popupConvertedToPitcherFront = popupCandidate
-    && !forcedRegardlessOfContact
-    && Math.random() < buntTuning.popupReductionRate;
-  return {
-    popupCandidate,
-    popupConvertedToPitcherFront,
-    pitcherBuntPopup: popupCandidate && !popupConvertedToPitcherFront
-  };
+// バントの当てやすさに付くミート加算は使わず、登録能力で判定する。
+function rollBuntOutcome(meet, hasAim, lateral) {
+  const pitcherBuntPopupChance = buntTuning.popupAtMeet5 * buntTuning.popupPerMeet ** (meet - 5);
+  const buntFoulChance = lateral ? buntTuning.lateralFoulRate : buntTuning.foulRate;
+  const roll = Math.random();
+  const pitcherBuntPopup = roll < pitcherBuntPopupChance;
+  const finalBuntIsFoul = !pitcherBuntPopup && roll < pitcherBuntPopupChance + buntFoulChance;
+  const pitcherFrontGrounder = !hasAim && !pitcherBuntPopup && !finalBuntIsFoul
+    && Math.random() < buntTuning.noAimFrontRate;
+  return { pitcherBuntPopupChance, buntFoulChance, pitcherBuntPopup, finalBuntIsFoul, pitcherFrontGrounder };
 }
 
 const pitchWindupDuration = 940;
@@ -8782,8 +8758,8 @@ function swingProgressAtTime(ms, duration = swingState.duration, profile = curre
 
 // 操作者ごとに打球評価と表示をそろえる。接触位置・打球方向には補正前の時差を使う。
 const battingTiming = Object.freeze({
-  cpu:    { justMs: 12, slightMs: 25, normalMs: 40, largeMs: 60, falloffMs: 52 },
-  player: { justMs: 18, slightMs: 33, normalMs: 50, largeMs: 75, falloffMs: 60 }
+  cpu:    { justMs: 11, slightMs: 25, normalMs: 40, largeMs: 60, falloffMs: 51 },
+  player: { justMs: 17, slightMs: 33, normalMs: 50, largeMs: 75, falloffMs: 59 }
 });
 
 function swingTimingScore(error, rules, bonusMs = 0) {
@@ -9891,9 +9867,9 @@ function contactExitGain(profile, angle) {
     * (.4 + .6 * reliefSmooth(8, 22, angle)) * (1 - reliefSmooth(36, 48, angle));
 }
 
-// 4-I.1 接触確定後の共通評価。黄色の外と芯の外では従来の減衰に引き継ぐ。
+// 接触確定後の共通評価。コースと芯のずれは大きい方を採用し、減点を重ねない。
 const contactBalance=Object.freeze({
-  foulCutI: .62, lossI: .08, restraint: .46,
+  foulCutI: .62, lossI: .105, restraint: .51,
   protectFrom: .35, protectTo: .76,
   speed: .035, relief: .86, watchDelay: 1400
 });
@@ -9904,17 +9880,19 @@ function assessContact(c,profile) {
   const fade=reliefSmooth, z=c.zoneDistanceRate/100,ms=Math.abs(t.error);
   const offset=Math.abs((hit.t-hit.start)/(hit.end-hit.start)-.5);
   const core=1-fade(.30,.50,offset);
-  const onTime=1-fade(22,48,ms-8*(t.course?.f??0));
+  const onTime=1-fade(21,47,ms-8*(t.course?.f??0));
   const precise=onTime*core;
   const yellow=fade(.55,1,z)*(1-fade(1,1.35,z));
-  const edge=fade(-.65,.02,t.edge)*(1-fade(.02,.54,t.edge));
-  const rim=(1-core)*fade(.60,1,hit.score);
-  const risk=Math.max(yellow,.78*edge,.62*rim)*(1-contactBalance.relief*precise);
+  // edge はボール直径単位。0 がストライクの境界、負が内側。
+  const edge=fade(-.85,0,t.edge);
+  const rim=fade(.36,.68,offset);
+  const risk=Math.max(.77*yellow*(1-contactBalance.relief*precise),edge*(1-.55*precise),.88*rim);
   const energy=fade(.18,.53,c.barrelScore)*fade(.46,.78,profile.exitVelocity);
-  const crisp=profile.swingType==="strong" ? precise*(1-fade(.52,.72,z))*energy : 0;
+  const middle=1-fade(-1.6,-.65,t.edge);
+  const crisp=profile.swingType==="strong" ? precise*(1-fade(.52,.72,z))*energy*(1-edge)*(1+.55*middle) : 0;
   const weak=1-fade(contactBalance.protectFrom,contactBalance.protectTo,c.timingScore*hit.score)*(.55+.45*energy);
   const settle=contactBalance.foulCutI*(1-fade(.08,.76,t.edge))*(1-fade(95,160,ms))*(1-precise);
-  return {risk,crisp,settle,retain:1-contactBalance.restraint*weak};
+  return {risk,crisp,settle,retain:1-contactBalance.restraint*Math.max(weak,risk)};
 }
 
 // 確率ファウルのうち元からフェア方向の接触だけ。打球の進路とアウトは通常判定に任せる。
@@ -10732,46 +10710,8 @@ function buildBattedBallProfile(contact) {
     const roll = Math.random();
     const side = aimedSide || (Math.random() < 0.5 ? -1 : 1);
     const aimAssist = aimedSide ? 0.16 + buntMeetSkill * 0.08 : 0;
-    // 横に狙ったバントはラインを切りやすいので、ファウル率を上乗せする。
-    const lateralFoulBonus = aimedSide ? buntTuning.lateralFoulBonus : 0;
-    const buntFoulChance = clamp(
-      buntTuning.foulBase
-        + (1 - buntQuality) * buntTuning.foulQualityScale
-        + badBuntScore * (buntTuning.foulBadContactScale + 0.22)
-        + lateralFoulBonus,
-      aimedSide ? buntTuning.aimedFoulMin : buntTuning.foulMin,
-      Math.min(0.82, buntTuning.foulMax + 0.12)
-    ) + (hasAim ? 0 : 0.06);
-    const buntIsFoul = Math.random() < buntFoulChance;
-    const pitcherBuntPopupChance = clamp(
-      buntTuning.popupBase + 0.08 + badBuntScore * (buntTuning.popupBadContactScale + 0.22)
-        + (hasAim ? buntTuning.aimedPopupBonus : 0.16),
-      buntTuning.popupMin,
-      Math.min(0.82, buntTuning.popupMax + 0.18)
-    );
-    const popupProtection = solidBuntContact
-      ? clamp(
-          (buntContactScore - buntTuning.solidFeedback) / 0.2,
-          0,
-          1
-        )
-      : 0;
-    const protectedPopupChance = pitcherBuntPopupChance * (1 - popupProtection * buntTuning.solidContactPopupReduction);
-    const forcePopup = buntContactScore <= buntTuning.forcePopupFeedback
-      && (buntContactScore <= 0.3 || badBuntScore >= buntTuning.forcePopupBadScore)
-      && !solidBuntContact;
-    // 方向入力なしのバントは当たりの良し悪しに関係なくポップフライにする
-    const noAimForcedPopup = !hasAim && Math.random() < buntTuning.noAimPopupChance;
-    const {
-      popupCandidate,
-      popupConvertedToPitcherFront,
-      pitcherBuntPopup
-    } = resolveBuntPopupOutcome(goodBunt, forcePopup, protectedPopupChance, noAimForcedPopup);
-    const finalBuntIsFoul = buntIsFoul
-      && !pitcherBuntPopup
-      && !popupConvertedToPitcherFront;
-    const pitcherFrontGrounder = popupConvertedToPitcherFront
-      || (!hasAim && !pitcherBuntPopup);
+    const { pitcherBuntPopupChance, buntFoulChance, pitcherBuntPopup, finalBuntIsFoul, pitcherFrontGrounder }
+      = rollBuntOutcome(activeBatter.meet, hasAim, aimedSide !== 0);
     const aimDown = hasAim && buntAimY > 0.4;
     const aimUp = hasAim && buntAimY < -0.4;
     const directionFromAim = aimDown
@@ -10809,8 +10749,6 @@ function buildBattedBallProfile(contact) {
         : clamp(0.08 + buntQuality * 0.1 + noAimPowerBoost + pushBonus - deadenBonus, 0.07, 0.36),
       launchAngle: pitcherBuntPopup
         ? randomBetween(30, 58)
-        : popupConvertedToPitcherFront
-          ? randomBetween(-6, 1)
           : pitcherFrontGrounder
             ? randomBetween(-5, 2)
             : clamp(-4 + buntContactScore * 2 + badBuntLift, -10, goodBunt ? 3 : 18),
@@ -10849,9 +10787,6 @@ function buildBattedBallProfile(contact) {
       buntFoulChance,
       badBuntScore,
       pitcherBuntPopupChance,
-      protectedPopupChance,
-      popupCandidate,
-      popupConvertedToPitcherFront,
       solidBuntContact,
       pitcherBuntPopup,
       buntPitcherFrontGrounder: pitcherFrontGrounder,

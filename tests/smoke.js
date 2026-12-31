@@ -1059,8 +1059,7 @@ const weakSwingState = JSON.parse(runInGame(
       meet: getEffectiveBatterMeet(activeBatter),
       power: getEffectiveBatterPower(activeBatter) / effectiveBatterPowerScale
     };
-    // 良いバントも goodBuntPopupScale の分だけポップフライになりうるので、
-    // 「芯で捉えたバントはゴロになる」ことを見るこの判定では乱数を固定する。
+    // ゴロの分岐を固定する。
     const buntProfileRandom = Math.random;
     Math.random = () => 0.5;
     const buntProfile = buildBattedBallProfile({
@@ -1081,7 +1080,6 @@ const weakSwingState = JSON.parse(runInGame(
     const buntBall = buildBattedBall(buntProfile.power, buntProfile.direction, hitLabels.grounder, buntProfile);
     const buntFielder = chooseBuntDefenseFielder(getDefensiveLineup("away"), buntBall);
     const buntOutcome = resolveDefenseOutcome(buntFielder, buntBall, createBatterRunner(activeBatter));
-    // 方向入力なしのバントはポップフライになる
     const noAimBuntRandom = Math.random;
     Math.random = () => 0.5;
     const buntNoAimProfile = buildBattedBallProfile({
@@ -1130,7 +1128,7 @@ const weakSwingState = JSON.parse(runInGame(
     const buntSideLateral = averageBuntLateral(1, 0);
     const buntPushLateral = averageBuntLateral(0, -1);
     const solidBuntRandom = Math.random;
-    const solidBuntRolls = [0.5, 0.5, 0.5, 0.18, 0.01, 0.5, 0.5];
+    const solidBuntRolls = [0.5];
     Math.random = () => solidBuntRolls.length ? solidBuntRolls.shift() : 0.5;
     const solidBuntProfile = buildBattedBallProfile({
       timeDiff: 52,
@@ -1143,12 +1141,11 @@ const weakSwingState = JSON.parse(runInGame(
       sweetSpotScore: 0.36,
       inGoodContactZone: true,
       yellowZoneBoost: 0,
-      // ポップフライからの保護は方向入力ありのバントに掛かる
       buntAimX: 1
     });
     Math.random = solidBuntRandom;
     const badBuntRandom = Math.random;
-    const badBuntRolls = [0.5, 0.5, 0.9, 0.02, 0.5, 0.5];
+    const badBuntRolls = Array(12).fill(0.01);
     Math.random = () => badBuntRolls.length ? badBuntRolls.shift() : 0.5;
     const badBuntProfile = buildBattedBallProfile({
       timeDiff: 180,
@@ -1345,8 +1342,7 @@ assert(weakSwingState.bunt.type === "bunt", "button-3/bunt swing should mark the
 assert(weakSwingState.bunt.meet === 15, "bunt swing should add five meet points and allow values over 10");
 assert(weakSwingState.bunt.power === 1, "bunt swing should sharply reduce power with a floor of one");
 assert(weakSwingState.buntProfile.isBunt === true && weakSwingState.buntProfile.power <= 0.34 && weakSwingState.buntProfile.launchAngle <= 3, "good bunt contact should become a weak ground-ball profile instead of an outfield drive");
-assert(weakSwingState.buntNoAimProfile.buntLineChance === 0 && weakSwingState.buntNoAimProfile.buntPitcherFrontChance === 0, "a bunt without stick input should become a popup instead of rolling");
-assert(weakSwingState.buntNoAimProfile.launchAngle >= 30, `a bunt without stick input should pop the ball up (${weakSwingState.buntNoAimProfile.launchAngle})`);
+assert(weakSwingState.buntNoAimProfile.buntPitcherFrontChance === 1 && weakSwingState.buntNoAimProfile.launchAngle <= 2, "neutral bunt rolls to pitcher");
 assert(
   weakSwingState.buntBall.isBunt === true
     && weakSwingState.buntBall.isGrounder === true
@@ -1369,10 +1365,9 @@ assert(
     || (weakSwingState.buntOutcome.kind === "force" && weakSwingState.buntOutcome.needsThrow === true && weakSwingState.buntOutcome.targetBase === "first"),
   "bunts should become either an infield single or a fielded throw play to first"
 );
-// 狙ったバントのファウル下限は aimedFoulMin (0.03)。狙わないバントより低く抑える。
-assert(weakSwingState.buntProfile.buntFoulChance >= 0.03 && weakSwingState.badBuntProfile.buntFoulChance > weakSwingState.buntProfile.buntFoulChance, "bunt foul chance should exist and rise on poor bunt contact");
-assert(weakSwingState.solidBuntProfile.solidBuntContact === true && weakSwingState.solidBuntProfile.pitcherBuntPopup === false, "solid bunt contact should be protected from becoming pitcher popup flies too often");
-assert(weakSwingState.solidBuntProfile.protectedPopupChance < weakSwingState.solidBuntProfile.pitcherBuntPopupChance, "solid bunt contact should lower the popup-fly chance");
+assert(weakSwingState.buntProfile.buntFoulChance === .03);
+assert(weakSwingState.badBuntProfile.buntFoulChance === .02);
+assert(weakSwingState.solidBuntProfile.pitcherBuntPopupChance === .20 * .91 ** 5);
 assert(weakSwingState.solidBuntProfile.buntLineChance > 0 && weakSwingState.solidBuntProfile.buntPitcherFrontChance < 1, "aimed bunts with solid contact should roll instead of being forced in front of the pitcher");
 // 下入力は勢いを殺し、上入力はプッシュ気味に強く出す
 assert(
@@ -11927,61 +11922,31 @@ assert(manualBatterRunnerTargetState.ordinaryTargets.every((target) => target ==
 assert(manualBatterRunnerTargetState.groundRuleTarget === "second", "ground-rule doubles should still award second automatically");
 assert(manualBatterRunnerTargetState.homerTarget === "home", "home runs should still send the batter-runner home automatically");
 
-const buntPopupReductionState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    const originalRandom = Math.random;
-    let seed = 246813579;
-    Math.random = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    let popupCount = 0;
-    let pitcherFrontCount = 0;
-    let candidateCount = 0;
-    for (let index = 0; index < 100000; index += 1) {
-      const outcome = resolveBuntPopupOutcome(false, true, 1);
-      candidateCount += outcome.popupCandidate ? 1 : 0;
-      popupCount += outcome.pitcherBuntPopup ? 1 : 0;
-      pitcherFrontCount += outcome.popupConvertedToPitcherFront ? 1 : 0;
+const buntRates = JSON.parse(runInGame(context, `(() => {
+  const original = Math.random;
+  let seed = 246813579;
+  Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const rates = [];
+  try {
+    for (const meet of [1,5,10,15]) for (const aim of [0,1,2]) {
+      let fly=0, foul=0, front=0;
+      for (let i=0;i<50000;i++) {
+        const b=rollBuntOutcome(meet, aim!==0, aim===2);
+        fly+=b.pitcherBuntPopup;
+        foul+=b.finalBuntIsFoul;
+        front+=b.pitcherFrontGrounder;
+      }
+      rates.push({meet,aim,fly:fly/50000,foul:foul/50000,front:front/(50000-fly-foul)});
     }
-    // 良いバントはポップフライを完全免除せず、goodBuntPopupScale の分だけ残す
-    let goodBuntCandidateCount = 0;
-    for (let index = 0; index < 100000; index += 1) {
-      goodBuntCandidateCount += resolveBuntPopupOutcome(true, false, 1).popupCandidate ? 1 : 0;
-    }
-    Math.random = originalRandom;
-    return JSON.stringify({
-      candidateCount,
-      popupCount,
-      pitcherFrontCount,
-      goodBuntCandidateCount,
-      popupReductionRate: buntTuning.popupReductionRate,
-      goodBuntPopupScale: buntTuning.goodBuntPopupScale
-    });
-  })()`
-));
-
-const expectedPitcherFrontCount = buntPopupReductionState.popupReductionRate * 100000;
-const expectedGoodBuntCandidateCount = buntPopupReductionState.goodBuntPopupScale * 100000;
-
-assert(buntPopupReductionState.candidateCount === 100000, "forced bunt popup simulation should begin with popup candidates");
-assert(
-  Math.abs(buntPopupReductionState.pitcherFrontCount - expectedPitcherFrontCount) <= 1000,
-  `popupReductionRate of bunt popup candidates should become pitcher-front grounders (${buntPopupReductionState.pitcherFrontCount} vs ${expectedPitcherFrontCount})`
-);
-assert(
-  buntPopupReductionState.popupCount + buntPopupReductionState.pitcherFrontCount
-    === buntPopupReductionState.candidateCount,
-  "every removed bunt popup should be reassigned to a pitcher-front grounder"
-);
-assert(
-  Math.abs(buntPopupReductionState.goodBuntCandidateCount - expectedGoodBuntCandidateCount) <= 1000,
-  `good bunts should keep a reduced popup chance instead of being exempt (${buntPopupReductionState.goodBuntCandidateCount} vs ${expectedGoodBuntCandidateCount})`
-);
-assert(
-  buntPopupReductionState.goodBuntCandidateCount < buntPopupReductionState.candidateCount,
-  "good bunts should still pop up less often than poor bunt contact"
+    return JSON.stringify(rates);
+  } finally { Math.random = original; }
+})()`));
+for (const b of buntRates) {
+  assert(Math.abs(b.fly-.20*.91**(b.meet-5))<.008, JSON.stringify(b));
+  assert(Math.abs(b.foul-(b.aim===2 ? .03 : .02))<.004, JSON.stringify(b));
+  assert(Math.abs(b.front-(b.aim ? 0 : .85))<.01, JSON.stringify(b));
+}
+console.log("Bunt rates", buntRates.filter(b=>b.meet===5)
 );
 
 // CPU打者の振り始めは投球ごとに1回だけ決める (フレームごとの抽選だと狙いより遅れる)
