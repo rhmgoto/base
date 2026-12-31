@@ -3,8 +3,9 @@
 const {simulate}=require("./audit-harness");
 function measure(){
   const n=6000;
-  // Fixed counts, presets and release RNG before adding the inside/late mix.
-  const baseline=[4859,3501,2064,1519,1063];
+  // Fixed counts, presets and release RNG before the multi-stage mix.
+  const baseline=[4859,3425,2018,1483,1048];
+  const nearBefore=[4240,3058,1818,1346,949];
   const zoneBefore=[5635,5411,5317,5277,5232];
   const rows=[];
   modeSelect.value="watch";firstBatSelect.value="away";
@@ -19,7 +20,7 @@ function measure(){
     setMatchup();
     const r={lv,n,center:0,near:0,change:0,hold:0,large:0,up:0,down:0,slowLate:0,quickEarly:0,quickMid:0,zone:0};
     const seen=new Set();
-    Object.assign(r,{inside:0,outside:0,lateUp:0,lateDown:0});
+    Object.assign(r,{inside:0,outside:0,lateUp:0,lateDown:0,lateBend:0,reverse:0,upDown:0,downUp:0,both:0});
     for(let i=0;i<n;i++){
       seed=941107+i*1979;
       Object.assign(count,{balls:i%4,strikes:Math.floor(i/4)%3,outs:1});
@@ -59,10 +60,20 @@ function measure(){
       const start=pendingPitch.startY;
       gameClock.sampled=clock=pendingPitch.releaseTime;
       releasePendingPitch();
+      let initialCurve=0, initialSpeed=0, reversed=false;
       for(let j=0;ball.y<field.plateY;j++){
         assert(j<400,"pitch timeout");
         const depth=(ball.y-start)/(field.plateY-start),before=ball.speedScale;
+        const curve=ball.curvePower;
         updateBall(tickMs);
+        if(!initialCurve && ball.curvePower!==curve){
+          if(depth>=.7)r.lateBend++;
+          initialCurve=Math.sign(ball.curvePower);
+        }
+        if(before!==ball.speedScale){
+          initialSpeed ||= Math.sign(ball.speedScale-before);
+          if(initialSpeed*(ball.speedScale-before)<0)reversed=true;
+        }
         if(hold&&!ball.staminaMistake){
           const direction=seg.direction;
           const rating=(direction<0?activePitcher.slowChange:activePitcher.fastChange)
@@ -71,6 +82,13 @@ function measure(){
           assert(Math.abs(ball.speedScale-expected)<1e-7,"hold interrupted "+cmd.type+" "+depth);
         }
         gameClock.sampled=clock+=tickMs;
+      }
+      const crossed=initialCurve*ball.curvePower<0;
+      if(crossed)r.reverse++;
+      if(reversed){
+        if(initialSpeed>0)r.upDown++;
+        else r.downUp++;
+        if(crossed)r.both++;
       }
       assert(Number.isFinite(ball.plateCrossingX));
       if(Math.abs(ball.speedScale-1)>=.2)r.large++;
@@ -81,8 +99,12 @@ function measure(){
       assert.equal(r.center,baseline[0]);
       assert.equal(r.zone,zoneBefore[0]);
       assert.equal(r.hold,158);
+      assert.equal(r.reverse+r.upDown+r.downUp,0);
+      assert.equal(r.near,nearBefore[0]);
     }else{
-      assert(r.center<=baseline[lv-1] && r.center>baseline[lv-1]*.90);
+      assert(r.center<baseline[lv-1]*.8 && r.center>baseline[lv-1]*.45);
+      assert(r.near<nearBefore[lv-1]*.8);
+      assert(r.lateBend>300 && r.reverse>200 && r.upDown>140 && r.downUp>140 && r.both>15);
       assert(r.zone>=zoneBefore[lv-1],"more balls at Lv"+lv);
       assert(r.inside>r.outside && r.outside>r.inside*.3,"corner mix at Lv"+lv);
       assert(r.lateUp>40 && r.lateDown>40,"both late shifts at Lv"+lv);
@@ -91,7 +113,8 @@ function measure(){
     assert(r.slowLate&&r.quickEarly&&r.quickMid);
     // 全カウント均等の試験は、長押しを避ける3ボールが実戦より多い。
     // この条件での使用率も上下両方向に検査する。
-    const expectedHold=[.03,.14,.18,.28,.37][lv-1];
+    // Only single holds are counted here. Two-stage changes are checked above.
+    const expectedHold=[.03,.12,.14,.20,.26][lv-1];
     assert(Math.abs(r.hold/n-expectedHold)<.02,"hold rate Lv"+lv);
     rows.push(r);
   }

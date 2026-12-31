@@ -48,6 +48,12 @@ function choices() {
       for(const seg of [...p.bend,...p.speed]){
         assert.ok(Math.abs(seg.direction)===1 && seg.start>=0 && seg.end<=1 && seg.end>seg.start);
       }
+      for(const pair of [p.bend,p.speed])if(pair.length>1){
+        assert.equal(pair.length,2);
+        assert(pair[0].byDistance && pair[1].byDistance && pair[0].end<=pair[1].start);
+        assert.equal(pair[0].direction,-pair[1].direction);
+        assert(!p.duel.secure && !p.outsideBalls);
+      }
       results.push(p);
     }
     tested+=n;
@@ -97,6 +103,15 @@ function choices() {
       assert.equal(p.desiredX,p.aim.x);
     }
     assert.ok(inside.every(p=>p.direction===-outside));
+    for(const lane of [-1,1]){
+      const corners=outcomes.filter(p=>!p.tempt&&p.side===lane&&p.bend.length);
+      const breakingOut=corners.filter(p=>p.bend[0].direction===outside*lane);
+      assert(breakingOut.length>15 && corners.length-breakingOut.length>15);
+      for(const p of breakingOut){
+        assert(p.edgeFraction>0 && p.edgeFraction<=1 && p.edge<=1);
+        assert(p.direction*(p.predicted.x-p.aim.x)>0);
+      }
+    }
     assert.ok(outcomes.every(p=>p.matchup.sameHand===(arm===side)));
     console.log(index++,arm+" vs "+side,"outward command",outside,"count",chase.length);
   }
@@ -144,22 +159,26 @@ function pitchLocations(){
     cpuAI.configure({home:level});
     startGame("watch");
     const pitcherBefore={...activePitcher};
-    let seed=7854,center=0,bends=0,distance=0;
+    let seed=7854,center=0,bends=0,distance=0,edgeBreaks=0;
     Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     for(let i=0;i<samples;i++){
       const cmd=cpuAI.choose(),p=cmd.decision;
       if(!p.side)center++;
       if(!p.side || p.tempt || !cmd.bendSegments.length)continue;
       assert.equal(cmd.lockTarget,false);
-      assert.equal(cmd.targetX,getPitchCourseTargetX({direction:p.direction},getPitchRadius(p.type)));
+      assert.equal(cmd.targetX,getPitchCourseTargetX({direction:p.direction,edgeFraction:p.edgeFraction},getPitchRadius(p.type)));
+      if(p.bend[0].direction===p.direction)edgeBreaks++;
       distance+=p.direction*(p.predicted.x-field.plateX);
       bends++;
     }
     assert.deepEqual(activePitcher,pitcherBefore);
+    if(level===1)assert.equal(edgeBreaks,0);
+    else assert(edgeBreaks>bends*.25 && edgeBreaks<bends*.8);
     rows.push({center:center/samples,bends,mean:distance/bends});
   }
   const [easy,normal,mid,hard,top]=rows;
-  assert(easy.center>.75 && normal.center>.44 && normal.center>mid.center+.15);
+  assert(easy.center>.75 && normal.center>.20 && normal.center<.35 && normal.center>mid.center+.10);
+  assert(mid.center>hard.center && hard.center>top.center);
   assert(hard.bends>mid.bends && top.bends>mid.bends);
   assert(hard.mean>mid.mean+2 && top.mean>hard.mean+1);
 }
@@ -340,10 +359,14 @@ function parity(){
       if(manual){
         clearPitchControlKeys();
         const t=getPitchProgress();
-        for(const seg of plan.bendSegments)if(seg.start<=t&&t<seg.end)keysDown.add(seg.direction<0?"4":"6");
         const travel=(ball.y-pitcher.y-96)/(field.plateY-pitcher.y-96);
+        for(const seg of plan.bendSegments){
+          const pos=seg.byDistance?travel:t;
+          if(seg.start<=pos&&pos<seg.end)keysDown.add(seg.direction<0?"4":"6");
+        }
         for(const seg of plan.speedChangeSegments){
-          if(seg.holdToPlate ? travel>=seg.start : seg.start<=t&&t<seg.end)keysDown.add(seg.direction<0?"1":"3");
+          const pos=seg.byDistance?travel:t;
+          if(seg.holdToPlate ? travel>=seg.start : seg.start<=pos&&pos<seg.end)keysDown.add(seg.direction<0?"1":"3");
         }
       }else computerBendPitch();
       updateBall(1000/hz);
@@ -357,7 +380,11 @@ function parity(){
   assert.equal(draws.length,10);
   // Include all three signature holds, including both kinds of hard pitch.
   cpuAI.configure({away:5,home:5});startGame("watch");
-  const holds=Array.from({length:800},()=>cpuAI.choose()).filter(p=>p.speedChangeSegments[0]?.holdToPlate);
+  const plans=Array.from({length:1600},()=>cpuAI.choose());
+  const both=plans.filter(p=>p.bendSegments.length===2 && p.speedChangeSegments.length===2);
+  assert(both.length>=10);
+  draws.push(...both.slice(0,10));
+  const holds=plans.filter(p=>p.speedChangeSegments[0]?.holdToPlate);
   for(const type of ["slow","fast","special"]){
     for(const dir of type==="slow"?[1]:[1,-1]){
       const plan=holds.find(p=>{

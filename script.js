@@ -5444,7 +5444,7 @@ function startPitch(typeKey, options = {}) {
   const baseSpread = options.targetSpread ?? sharedAim.targetSpread;
   let targetSpread = baseSpread * controlProfile.spread;
   // スティックを少し倒しただけでコーナー用の精度に飛ばないよう中央から補間する。
-  if (course.direction && course.edgeFraction < 1 && options.targetSpread == null) {
+  if (course.direction && course.edgeFraction < 1 && (options.targetSpread == null || options.humanControls)) {
     const center = getPitchControlProfile(effectiveControl, staminaFatigue, {
       pitchType: typeKey, courseDirection: 0, countPressure: options.countPressure ?? 0
     });
@@ -6345,11 +6345,12 @@ function applySharedComputerPitchAim(plan) {
   return plan;
 }
 
-// 長押しは残り時間の再計算で途切れないよう、投手からの実移動距離で開始する。
-function cpuPitchSpeedHeld(segment, progress, y) {
-  if (!segment.holdToPlate) return segment.start <= progress && progress < segment.end;
+// 二段変化は変速で残り時間が変わっても、同じ区間に戻らないよう移動距離で操作する。
+function cpuPitchInputHeld(segment, progress, y) {
   const release = pitcher.y + 96;
-  return (y - release) / (field.plateY - release) >= segment.start;
+  const phase = segment.byDistance || segment.holdToPlate
+    ? (y - release) / (field.plateY - release) : progress;
+  return phase >= segment.start && (segment.holdToPlate || phase < segment.end);
 }
 
 // Preview only a legal command, at nominal release speed and 60 Hz. No
@@ -6361,7 +6362,6 @@ function predictComputerPitch(command, player = activePitcher) {
   const speedKmh = Math.max(40, Math.round((getEffectivePitcherFastKmh(arm) - getStaminaSpeedDrop(arm)) * pitch.baseKmhFactor));
   const startY = pitcher.y + 96;
   const frames = pitchTravelFrames(pitch, startY, speedKmh);
-  const bend = command.bendSegments[0], speed = command.speedChangeSegments[0];
   const motion = { vx:(command.targetX-command.pitcherX)/frames, curvePower:0,
     pitchAbilityMultiplier:pitch.abilityMultiplier ?? 1 };
   let depth = startY, x = command.pitcherX, scale = 1, duration = frames;
@@ -6370,12 +6370,14 @@ function predictComputerPitch(command, player = activePitcher) {
   const maximum = Math.ceil(frames / (1 - pitchSpeedChangeLimit)) + 1;
   for (let i=0; i<maximum; i++) {
     const progress = clamp(i / duration, 0, 1.25);
-    if (bend && bend.start <= progress && progress < bend.end) {
+    const bend = command.bendSegments.find(s => cpuPitchInputHeld(s, progress, depth));
+    const speed = command.speedChangeSegments.find(s => cpuPitchInputHeld(s, progress, depth));
+    if (bend) {
       stepPitchBend(motion, arm, bend.direction, 1, progress);
       if (!bent) adjustPitcherStamina(arm, -cost * staminaTuning.horizontalVariationCostRate);
       bent = true;
     }
-    if (speed && cpuPitchSpeedHeld(speed, progress, depth)) {
+    if (speed) {
       const rating = (speed.direction < 0 ? arm.slowChange : arm.fastChange)
         * motion.pitchAbilityMultiplier * pitcherAbilityTuning.globalMultiplier;
       const next = nextPitchSpeedScale(arm, scale, rating, speed.direction, 1, command.type, speedKmh);
@@ -8589,9 +8591,9 @@ function updateBall(delta) {
     const manual = isPlayerPitching();
     const cpu = !manual && isPitching && !ball.crossedPlate && isComputerControlledGameMode()
       && computerPitchPlan?.humanControls ? computerPitchPlan : null;
-    const held = segment => segment.start <= progress && progress < segment.end;
+    const held = segment => cpuPitchInputHeld(segment, progress, ball.y);
     const heldBend = manual ? getHeldBendDirection() : cpu?.bendSegments.find(held)?.direction ?? 0;
-    const heldSpeedChange = manual ? getHeldSpeedChangeDirection() : cpu?.speedChangeSegments.find(s => cpuPitchSpeedHeld(s, progress, ball.y))?.direction ?? 0;
+    const heldSpeedChange = manual ? getHeldSpeedChangeDirection() : cpu?.speedChangeSegments.find(held)?.direction ?? 0;
     if (heldBend !== 0) applyPitchBend(heldBend, frameScale, progress);
     if (heldSpeedChange !== 0) applyPitchSpeedChange(heldSpeedChange, frameScale);
     ball.x += ball.curvePower * Math.max(0, progress - 0.28) * 0.31 * frameScale;

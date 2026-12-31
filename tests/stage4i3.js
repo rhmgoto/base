@@ -157,9 +157,13 @@ simulateWith(extension, 8329, function cpuGames() {
     [21, 3, "tigers", 4, "dodgers", 7],
     [31, 5, "samurai", 4, "dodgers", 7]
   ];
-  for (let seed = 1; seed <= 12; seed++) configs.push([seed, 3, "dodgers", 7, "tigers", 4]);
+  // Pitch selection changes which seeds reach extras. Always run the original
+  // twelve matchups, then keep looking for a real tie if they all ended early.
+  const requiredGames = configs.length + 12;
+  for (let seed = 1; seed <= 48; seed++) configs.push([seed, 3, "dodgers", 7, "tigers", 4]);
   let extras = 0;
-  for (const [seed, length, away, awayRelief, home, homeRelief] of configs) {
+  for (const [index, [seed, length, away, awayRelief, home, homeRelief]] of configs.entries()) {
+    if (index >= requiredGames && extras) break;
     let state = seed;
     Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
     inningsSelect.value = String(length);

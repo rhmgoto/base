@@ -99,6 +99,7 @@ cpuAI = (() => {
     const plan=AI.pitch(s,d,scout,style(team),Math.random);
     const {type,direction}=plan;
     const course={direction,intent:plan.goal,outsideBalls:plan.outsideBalls};
+    if(plan.edgeFraction!=null)course.edgeFraction=plan.edgeFraction;
     const command=applySharedComputerPitchAim({type,course,bendSegments:plan.bend,speedChangeSegments:plan.speed,
       pitcherX:clamp(field.centerX+pitcher.moveStep*plan.step,pitcher.minX,pitcher.maxX),humanControls:true});
     const bend=plan.bend[0];
@@ -112,11 +113,20 @@ cpuAI = (() => {
     // Slowing down lengthens the time in the input window. Avoid a sustained
     // brake at the speed limit, which can also magnify the lateral bend.
     const speed=plan.speed[0];
+    // 横変化を長くかける遅球は、減速で飛行時間が延びると大きく曲がりすぎる。
+    // 早い段階のブレーキは実移動距離で短く切り、変速後の時刻のずれを避ける。
+    if(bend?.byDistance && speed?.direction<0 && !speed.holdToPlate){
+      const pulse=type==="slow"?.024:.055;
+      speed.end=Math.min(speed.end,speed.start+pulse);
+      speed.byDistance=true;
+      predicted=predictComputerPitch(command);
+    }
     // 意図した長押しは短縮しない。曲げ方は変速後の軌道で調整する。
-    if(speed && !speed.holdToPlate && (predicted.speedScale<.59||predicted.speedScale>1.4)){
+    if(plan.speed.length===1 && !speed.holdToPlate && (predicted.speedScale<.59||predicted.speedScale>1.4)){
       const target=1+speed.direction*.2;
       for(const fraction of [.35,.6,.84]){
-        const candidate=[{...speed,start:.18,end:.18+(speed.end-speed.start)*fraction}];
+        const start=speed.byDistance?speed.start:.18;
+        const candidate=[{...speed,start,end:start+(speed.end-speed.start)*fraction}];
         const estimate=predictComputerPitch({...command,speedChangeSegments:candidate});
         if(Math.abs(estimate.speedScale-target)<Math.abs(predicted.speedScale-target)){
           predicted=estimate;
@@ -125,8 +135,31 @@ cpuAI = (() => {
       }
       plan.speed=command.speedChangeSegments;
     }
-    if(bend){
-      const durations=d.mix<.45?[.65]:[.48,.78,1.4,1.85];
+    if(bend?.byDistance){
+      // 曲げ始める位置を保ち、投球前の左スティックの傾きで着地点を合わせる。
+      // 大きく曲がる遅球は、入力終了を早めた候補も試す。
+      const fitAim=(segments,estimate)=>{
+        const edgeFraction=clamp(plan.edge-direction*estimate.breakX/corner,.28,1);
+        const trial=applySharedComputerPitchAim({...command,course:{...course,edgeFraction},bendSegments:segments});
+        const preview=predictComputerPitch(trial);
+        if(Math.abs(preview.x-desired)<Math.abs(predicted.x-desired)){
+          predicted=preview;
+          Object.assign(command,trial);
+        }
+      };
+      fitAim(plan.bend,predicted);
+      if(Math.abs(predicted.x-desired)>4){
+        const last=plan.bend.at(-1);
+        for(const fraction of [.72,.47,.32,.20]){
+          const candidate=[...plan.bend.slice(0,-1),{...last,end:last.start+(1-last.start)*fraction}];
+          fitAim(candidate,predictComputerPitch({...command,bendSegments:candidate}));
+          if(Math.abs(predicted.x-desired)<3)break;
+        }
+      }
+      plan.edgeFraction=command.course.edgeFraction;
+      plan.bend=command.bendSegments;
+    }else if(bend){
+      const durations=plan.edgeFraction!=null?[.24,.45,.70,1.35,1.85]:d.mix<.45?[.65]:[.48,.78,1.4,1.85];
       const tryBend=(start,length)=>{
         const candidate=[{direction:bend.direction,start,end:Math.min(.94,start+length)}];
         const estimate=predictComputerPitch({...command,bendSegments:candidate});
@@ -137,7 +170,14 @@ cpuAI = (() => {
       };
       for(const fraction of durations)tryBend(bend.start,(bend.end-bend.start)*fraction);
       // 中央に寄り過ぎる予測なら、変化を短くかける操作も比較する。
-      if(d.cornerHold && direction && !plan.tempt && direction*(predicted.x-desired)<0){
+      if(plan.edgeFraction!=null){
+        if(plan.tempt && predicted.zone)tryBend(.28,.32);
+        if(Math.abs(predicted.x-desired)>4){
+          tryBend(.41,.19);
+          tryBend(.62,.06);
+          tryBend(.72,.04);
+        }
+      }else if(d.cornerHold && direction && !plan.tempt && direction*(predicted.x-desired)<0){
         for(const fraction of [.22,.34])tryBend(bend.start,(bend.end-bend.start)*fraction);
       }
       if(Math.abs(predicted.x-desired)>9){

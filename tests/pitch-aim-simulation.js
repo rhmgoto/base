@@ -101,12 +101,12 @@ const result = JSON.parse(runInGame(context, `(() => {
     count.balls = 0;
     count.strikes = 0;
     const zonePoints = getGoodContactZonePoints();
-    const zoneCenter = getPolygonCenter(zonePoints);
+    const zoneCenter = getBattingZoneCenter(zonePoints);
     const centerMarkerRadius = getGoodContactZoneCenterMarkerRadius();
     const centerZoneRate = getGoodContactZoneDistanceRate(zoneCenter.x, zoneCenter.y, 0);
     const markerEdgeZoneRate = getGoodContactZoneDistanceRate(zoneCenter.x + centerMarkerRadius, zoneCenter.y, 0);
     const outsideMarkerZoneRate = getGoodContactZoneDistanceRate(zoneCenter.x + centerMarkerRadius + 4 * field.plateScale, zoneCenter.y, 0);
-    const zoneScoreChecks = [0, 20, 50, 80, 100, 130, 170, 190].map((rate) => ({
+    const checkZone = () => [0, 20, 50, 80, 100, 130, 170, 190].map((rate) => ({
       rate,
       score: getZoneScoreFromDistanceRate(rate),
       cap: getZoneBattingFeedbackCap(rate),
@@ -120,6 +120,10 @@ const result = JSON.parse(runInGame(context, `(() => {
         profileScore: 1
       })
     }));
+    const currentZone = checkZone();
+    selectBattingProfile("previous");
+    const zoneScoreChecks = checkZone();
+    selectBattingProfile(defaultBattingTuning);
     const grounderLabelChecks = {
       forcedWeak: makeGrounderOutResultFromProfile(
         { quality: 0.8, exitVelocity: 1, direction: { x: 0, y: -1 } },
@@ -205,7 +209,7 @@ const result = JSON.parse(runInGame(context, `(() => {
       centerZoneRate,
       markerEdgeZoneRate,
       outsideMarkerZoneRate,
-      zoneScoreChecks,
+      zoneScoreChecks, currentZone,
       grounderLabelChecks,
       byControl
     });
@@ -222,6 +226,8 @@ assert(result.lockedPlanCount === 0, "CPU should not lock targets outside the pl
 assert(result.fixedPitchTargetY === result.expectedPitchTargetY, "all pitches should use the single fixed vertical target");
 assert(result.centerZoneRate === 0 && result.markerEdgeZoneRate === 0, "the complete center marker should receive the best zone score");
 assert(result.outsideMarkerZoneRate > 0, "zone score should fall after contact leaves the center marker");
+assert(JSON.stringify(result.currentZone.map(item => item.score)) === JSON.stringify([1, 1, .9, .73, .58, .3, .1, 0]), "default zone curve");
+assert(Math.abs(result.currentZone.find(item => item.rate === 100).overall - .8656) < .0001, "default zone edge feedback");
 assert(JSON.stringify(result.zoneScoreChecks.map((item) => item.score)) === JSON.stringify([1, 0.98, 0.85, 0.65, 0.5, 0.3, 0.1, 0]), "zone scores should follow the requested distance curve");
 assert(JSON.stringify(result.zoneScoreChecks.map((item) => item.cap)) === JSON.stringify([1, 1, 1, 1, 1, 0.7, 0.5, 0.3]), "zone caps should stay open inside the zone and tighten outside it");
 assert(Math.abs(result.zoneScoreChecks.find((item) => item.rate === 100).overall - 0.84) < 0.0001, "the zone edge should use its weighted score without a zone cap");

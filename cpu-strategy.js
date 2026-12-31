@@ -18,6 +18,12 @@ const BaseballStrategy = (() => {
       cornerHold:[0,0,0,.42,.68][i],
       // ストライク勝負での内角寄せと、打者手前での変速の追加枠。
       insideBias:[0,.12,.145,.16,.17][i],
+      // 内外角の変化球を、ベース内から端へ曲げる比率。
+      breakToEdge:[0,.43,.49,.54,.58][i],
+      centerScale:[1,.55,.50,.44,.38][i],
+      lateBend:[0,.29,.33,.36,.38][i],
+      reverseBend:[0,.18,.22,.26,.30][i],
+      reverseSpeed:[0,.18,.23,.28,.33][i],
       lateShift:[0,.12,.16,.19,.22][i],
       // 従来の長押し枠。打者手前での追加分は lateShift で別途調整する。
       holdRate:[.04,.11,.13,.24,.35][i],
@@ -287,17 +293,25 @@ const BaseballStrategy = (() => {
     const outside=clip(.52-insideBias+adjust*((h.awayMiss-h.insideMiss)*.25+(h.away-h.inside)*.26+(h.insideSolid-h.awaySolid)*.31)
       +counter+mix*((sameHand?.052:-.038)+advantage*.12)+(danger?.08:0)-(doublePlay?.16:0),.18,.84);
     const commandCenter=type==="normal" ? Math.min(.4,need*.11) : 0;
-    // ふつうまで中央狙いを増やす。つよい以上では従来の3割減を維持。
+    // ボール先行時は四球回避のため、中央を減らす度合いを緩める。
     const middle=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
-    const center=middle*(d.index<2?1:.70)*(1-(duel.secure||behind?0:d.insideBias*.65));
+    const centerScale=d.centerScale+(1-d.centerScale)*(duel.secure?.56:behind?.22:0);
+    const challenge=d.index && !duel.secure && !behind && (danger || (first&&h.first>.1));
+    const center=middle*(d.index<2?1:.70)*(1-(duel.secure||behind?0:d.insideBias*.65))
+      *centerScale*(challenge?1-.65*adjust:1);
     const outsideBalls=tempt?straightBait(s,d,h,duel,type,rng):0;
     // 内角の見せ球は半個分の速球だけ。制球難・疲労時や押し出しの危険がある時は避ける。
     const showInside=outsideBalls===.5&&type==="fast"&&!duel.avoid&&!loaded&&s.balls<2
       &&duel.control>=.5&&rng()<clip(.09+adjust*(.07+.2*(h.away-h.inside)+.14*h.insideMiss),.04,.32);
     const side=tempt?(showInside?-1:1):rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
-    const purposeful=tempt||rng()<(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
+    const bendRate=(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
       *(type==="normal"?.68:1)*(d.index===0?.65:1);
+    const bendRoll=tempt?0:rng();
+    const purposeful=tempt||bendRoll<bendRate;
+    // 同じ抽選の中で曲げ方を選ぶ。外す直球と四球を避ける配球はそのまま。
+    const edgeBreak=d.breakToEdge>0 && side!==0 && !duel.secure && !outsideBalls &&
+      (tempt || bendRoll<bendRate*d.breakToEdge*(behind?.65:two?1.15:1));
     const offSpeed=soft||(!outsideBalls&&!zip&&(doublePlay||change&&rng()<.53+mix*.24||tempt&&h.offChase>h.zipChase));
     const goal=showInside?"内角を見せる":tempt?"外へ誘う":mustThrow||behind?"ストライク確保":
       doublePlay?"併殺を狙う":danger&&side?"長打警戒":two&&side&&!zip?"見逃し三振を狙う":
@@ -305,9 +319,10 @@ const BaseballStrategy = (() => {
       side>0&&purposeful?"芯を外す":first?"先行":"次球への布石";
     const bend=[],speed=[];
     if(purposeful&&!outsideBalls){
-      const dir=tempt?s.outside:side?-direction:(p.rightBreak>p.leftBreak?1:-1);
+      const dir=edgeBreak?direction:tempt?s.outside:side?-direction:(p.rightBreak>p.leftBreak?1:-1);
       const skill=breakRating(dir);
-      const start=clip((tempt?.28:.45)+sign(rng)*(.13-.07*mix),.21,.68);
+      const onset=tempt?(edgeBreak?.34:.28):edgeBreak?.52:.45;
+      const start=clip(onset+sign(rng)*(edgeBreak?.14:.13-.07*mix),.21,.68);
       const length=(soft?.068:zip?.187:.121)*(tempt?1.47:1)*clip(1+(skill-6)*.025,.8,1.21);
       bend.push({direction:dir,start,end:Math.min(.94,start+length)});
     }
@@ -358,8 +373,18 @@ const BaseballStrategy = (() => {
       edge+=(1-edge)*hold;
     }
     if(side&&!tempt&&!duel.secure)edge*=1-attack*(behind?.14:two&&s.balls<2?.025:.085);
+    // edgeFraction は投球開始時のスティックの狙い、edge は変化後の目標。
+    // ゾーン外へ抜くのは既に誘い球を選んだ場合だけ。内角は死球を避けて浅めに。
+    let edgeFraction;
+    if(edgeBreak){
+      edgeFraction=tempt?.73:soft?.42:.51;
+      const margin=(behind?.09:0)+fatigue*.08+(1-duel.control)*.07;
+      const corner=[0,.88,.91,.96,1][d.index];
+      edge=tempt?(two&&s.balls<2?1.59:1.45)
+        :corner-(side<0?.085:0)-margin;
+    }
     // 外角から真ん中へ戻す球でも、ベースの外半分に残す。
-    if(d.index && side>0 && !tempt && !duel.secure && bend.length){
+    if(d.index && !edgeBreak && side>0 && !tempt && !duel.secure && bend.length){
       edge=Math.max(edge,.58+.20*mix-(behind?.07:0));
     }
     // 内角は球数がかさんだときにストライク側へ余裕を残す。
@@ -369,7 +394,49 @@ const BaseballStrategy = (() => {
       if(!side)bend.length=0;
       else if(!bend.length)bend.push({direction:-direction,start:.38,end:.59});
     }
+    let step=Math.round(sign(rng)*(1+mix)-direction+arm*.65);
     const reasons=[goal,duel.policy,`${s.balls}ボール${s.strikes}ストライク`];
+    // 変化中に再判断せず、リリース前に左右・緩急の操作区間をすべて決める。
+    if(d.index && !duel.secure && !outsideBalls && !mustThrow){
+      const variety=(1-fatigue*.4)*(behind?.74:two?1.10:1);
+      if(rng()<d.reverseSpeed*variety){
+        const firstDir=rng()<(doublePlay?.84:soft?.64:zip?.40:.5)?1:-1;
+        const start=.08+rng()*.29;
+        const length=(soft?.055:.09)*(.78+rng()*.55);
+        speed.splice(0,speed.length,
+          {direction:firstDir,start,end:start+length,byDistance:true},
+          {direction:-firstDir,start:.54+rng()*.21,end:1,byDistance:true,holdToPlate:true});
+        reasons.push(firstDir>0?"加速から減速":"減速から加速");
+      }
+      if(side && !tempt){
+        const draw=rng()/variety;
+        if(draw<d.reverseBend+d.lateBend){
+          const reverse=draw<d.reverseBend;
+          bend.length=0;
+          if(reverse){
+            // 目標側から一度逆へ振り、反対方向に長く入力して切り返す。
+            step=direction*(rng()<.7?2:3);
+            const start=.10+rng()*.16;
+            bend.push({direction:-direction,start,end:start+.09+rng()*.055,byDistance:true});
+            reasons.push("横変化を切り返す");
+          }else{
+            reasons.push("打者手前で鋭く曲げる");
+          }
+          const start=reverse?.42+rng()*.16:.66+rng()*.12;
+          bend.push({direction,start,end:1,byDistance:true});
+          edgeFraction=.62;
+          edge=[0,.74,.79,.84,.86][d.index]+(side>0?.04:0)-(behind?.08:0)-(s.balls>=2?.08:0);
+        }else if(bend.length && rng()<.26){
+          const start=.12+rng()*.18;
+          bend[0]={...bend[0],start,end:start+(bend[0].end-bend[0].start)*.56};
+        }
+      }
+    }
+    // 中央狙いを減らした分、曲げない球を端ぴったりから少しだけ戻して四球を抑える。
+    if(d.index && side && !tempt && !bend.length){
+      edgeFraction=edge=s.balls>=2?.73:.88;
+    }
+    if(edgeBreak && !bend[0]?.byDistance)reasons.push(tempt?"ゾーンから外へ誘う":side<0?"内角へ食い込ませる":"外角の端へ逃がす");
     if(speed[0]?.holdToPlate && speed[0].start>=.70)reasons.push(speed[0].direction>0?"打者手前で加速":"打者手前で減速");
     if(outsideBalls)reasons.push(`${outsideBalls}個分外す・変化なし`);
     if(mustThrow)reasons.push(loaded?"押し出しを避ける":onDeck>0?"次打者の打力を警戒":"四球を避ける");
@@ -382,8 +449,8 @@ const BaseballStrategy = (() => {
     if(tempt&&offSpeed&&h.offChase>.1)reasons.push("緩球のボール球を振る傾向");
     if(!tempt&&h.chase<-.1)reasons.push("ボール球を見送る傾向");
     if(fatigue>.76)reasons.push("体力を考慮し決め球を除外");
-    return {type,direction,side,goal,purpose:goal,bend,speed,weight,confidence,chase,direct:center,duel,
-      step:Math.round(sign(rng)*(1+mix)-direction+arm*.65),adjust:factors,edge,tempt,outside,outsideBalls,
+    return {type,direction,side,goal,purpose:goal,bend,speed,weight,confidence,chase,direct:center,duel,edgeFraction,
+      step,adjust:factors,edge,tempt,outside,outsideBalls,
       walkCost,doublePlay,reasons,matchup:{pitcher:p.throws,batter:s.outside===1?"R":"L",sameHand},
       estimated:{samples:h.n,late:h.late,early:h.early,chase:h.chase,offChase:h.offChase,
         zipChase:h.zipChase,wideChase:h.wideChase,full:h.full,first:h.first,bunt:h.bunt,away:h.away,inside:h.inside,miss:h.miss}};

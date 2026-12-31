@@ -1,12 +1,12 @@
 "use strict";
-// node tests/pitch-distribution.js [games per level, multiple of 8]
+// node tests/pitch-distribution.js [games per level, multiple of 8] [output subfolder]
 // Only the away team's pitches are counted. Home bats at Lv3 throughout.
 const fs = require("node:fs");
 const path = require("node:path");
 const { Worker, workerData, isMainThread } = require("node:worker_threads");
 const { simulate, root } = require("./audit-harness");
 
-function survey(level, games) {
+function survey(level, games, battingLevel = 3, response = false) {
   const clubs = ["dodgers", "tigers", "samurai", "allstar"];
   const pitches = [];
   let seed, game, club, pending, checked = 0, maxError = 0, thrown = 0, runs = 0;
@@ -15,6 +15,22 @@ function survey(level, games) {
   const middle = field.plateX;
   const half = getHomePlateEdgeXAtY(field.plateY, 1) - middle;
   assert.equal(gameRecords, null);
+  // Link the official scorer to the last pitch, including delayed fielding
+  // outcomes. A "hit" at the instant of contact need not become a base hit.
+  let last, gameStart;
+  if (response) {
+    const score = recordBatterPlateAppearance;
+    recordBatterPlateAppearance = function(result, options) {
+      // Intentional walks may be awarded without a pitch.
+      if (battingTeam === "home" && result !== "walk") {
+        assert(last && !last.pa && last.batter === activeBatter.id && !pending);
+        last.pa = result;
+        last.ab = +!["walk","hbp","sacrificeFly","sacrificeBunt"].includes(result);
+        last.hit = +scoringHitTypes.has(result);
+      }
+      return score(result, options);
+    };
+  }
   // Replay the same release (including real scatter, not the nominal CPU plan)
   // with no bat or body in the way. updateBall uses no RNG in a watch match.
   function uninterrupted() {
@@ -23,15 +39,38 @@ function survey(level, games) {
     try {
       activePitcher = { ...player };
       ball = { ...original, trail: [] };
-      // Advance the raw clock in both runs. gameNow rounds sampled watch time.
-      gameClock.sampled = clock;
+      const startY = ball.y;
+      let bendStart = null, speedStart = null;
+      let firstBend = 0, firstSpeed = 0, bendSwitch = null, speedSwitch = null;
+      let reversedCurve = false, left = false, right = false;
       for (let i = 0; i < 500 && !hasBallPassedHomePlate(); ++i) {
+        const travel = (ball.y - startY) / (field.plateY - startY);
+        const speed = ball.speedScale, curve = ball.curvePower;
+        const x = ball.x;
         updateBall(tickMs);
+        if (travel < 1) {
+          left ||= ball.x < x;
+          right ||= ball.x > x;
+          if (curve !== ball.curvePower) {
+            bendStart ??= travel;
+            firstBend ||= Math.sign(ball.curvePower - curve);
+            if ((ball.curvePower - curve) * firstBend < 0) bendSwitch ??= travel;
+            reversedCurve ||= ball.curvePower * firstBend < 0;
+          }
+          if (speed !== ball.speedScale) {
+            speedStart ??= travel;
+            firstSpeed ||= Math.sign(ball.speedScale - speed);
+            if ((ball.speedScale - speed) * firstSpeed < 0) speedSwitch ??= travel;
+          }
+        }
+        // Advance the raw clock in both runs. gameNow rounds sampled watch time.
         gameClock.sampled += tickMs;
       }
       assert.equal(seed, randomState);
       assert.ok(Number.isFinite(ball.plateCrossingX) && hasBallPassedHomePlate());
-      return { x: ball.plateCrossingX, zone: +ball.touchedPlate, speed: ball.speedScale };
+      return { x: ball.plateCrossingX, zone: +ball.touchedPlate, speed: ball.speedScale,
+        bendStart, speedStart, curve: Math.sign(ball.curvePower),
+        firstBend, firstSpeed, bendSwitch, speedSwitch, reversedCurve, turns: left && right };
     } finally {
       activePitcher = player;
       ball = original;
@@ -50,6 +89,10 @@ function survey(level, games) {
     const shift = computerPitchPlan.speedChangeSegments[0];
     const sign = -getPullSide();
     pending = { balls: count.balls, strikes: count.strikes, speed: flight.speed,
+      motion: [flight.bendStart, flight.speedStart, flight.curve * sign,
+        (ball.targetX - middle) * sign, decision.edgeFraction, +!!shift?.holdToPlate,
+        flight.firstBend * sign, flight.firstSpeed, flight.bendSwitch, flight.speedSwitch,
+        +flight.reversedCurve, +flight.turns, activePitcher.name, activeBatter.name, decision.goal],
       late: shift?.holdToPlate && shift.start >= .70 ? shift.direction : 0,
       type: currentPitchType, aim: decision.course, gap: decision.outsideBalls || 0,
       side: activeBatterSide, radius: ball.radius, sign, x: flight.x, zone: flight.zone };
@@ -65,12 +108,25 @@ function survey(level, games) {
       maxError = Math.max(maxError, Math.abs(record.actual.x - p.x));
     }
     const x = ((reached ? record.actual.x : p.x) - middle) * p.sign;
-    pitches.push([level,game,club,p.balls,p.strikes,p.type,p.aim,p.gap,p.side,p.radius,
-      kind,+reached,x,p.zone,+(Math.abs(ball.curvePower) > .01),ball.speedScale,p.speed,p.late]);
+    if (response) {
+      const swing = cpuAI.inspect().history.home.at(-1);
+      assert(swing.kind === kind && swing.batter === activeBatter.id);
+      const [bend, speed,,,,, dir, shift, bendSwitch, speedSwitch,, turns] = p.motion;
+      last = {level,battingLevel,game,club,batter:swing.batter,pitcher:swing.pitcher,
+        b:p.balls,s:p.strikes,type:p.type,x,zone:p.zone,bend,speed,dir,shift,bendSwitch,speedSwitch,turns,
+        kind,swing:+swing.swing,miss:+swing.miss,bunt:+swing.bunt,pa:null,ab:0,hit:0};
+      pitches.push(last);
+    } else {
+      pitches.push([level,game,club,p.balls,p.strikes,p.type,p.aim,p.gap,p.side,p.radius,
+        kind,+reached,x,p.zone,+(Math.abs(ball.curvePower) > .01),ball.speedScale,p.speed,p.late,...p.motion]);
+    }
     pending = null;
   };
   for (game = 0; game < games; ++game) {
+    last = null;
+    gameStart = pitches.length;
     seed = 471000 + game * 137;
+    if (response) seed += level * 1000000 + battingLevel * 10000000;
     club = clubs[Math.floor(game / 2) % clubs.length];
     modeSelect.value = "watch";
     inningsSelect.value = "3";
@@ -79,7 +135,7 @@ function survey(level, games) {
     awayPresetSelect.value = homePresetSelect.value = club;
     assert(teamPresets[club]);
     for (const team of teamIds) applyTeamPresetMenuSelection(team, club);
-    cpuAI.configure({away:level,home:3});
+    cpuAI.configure({away:level,home:battingLevel});
     gameClock.sampled = 10000;
     startGame("watch");
     assert.equal(gamePhase, "playing");
@@ -87,6 +143,7 @@ function survey(level, games) {
     assert.equal(currentStadiumId, "fireworks");
     assert.equal(maxInnings, 3);
     assert.equal(cpuAI.inspect().levels.away.index, level - 1);
+    assert.equal(cpuAI.inspect().levels.home.index, battingLevel - 1);
     let ticks = 0;
     while (gamePhase !== "gameover") {
       assert(++ticks < 200000);
@@ -94,6 +151,13 @@ function survey(level, games) {
       update(tickMs);
     }
     assert(!pending);
+    if (response) {
+      const records = Object.values(batterGameRecords.home);
+      const rows = pitches.slice(gameStart);
+      for (const [fieldName, key] of [["hits","hit"],["atBats","ab"]]) {
+        assert.equal(rows.filter(r => r[key]).length, records.reduce((n,r) => n+r[fieldName],0));
+      }
+    }
     runs += scores.home;
   }
   assert.equal(pitches.length, thrown);
@@ -102,7 +166,9 @@ function survey(level, games) {
 }
 
 const dir = path.join(root, "backups", "pitch-distribution", process.argv[3] || "");
-if (isMainThread) {
+if (require.main !== module) {
+  module.exports = {survey};
+} else if (isMainThread) {
   const games = Number(process.argv[2] ?? 200);
   if (!Number.isInteger(games) || games < 8 || games % 8) throw new Error("Use a positive multiple of 8.");
   fs.mkdirSync(dir, {recursive:true});
@@ -114,7 +180,9 @@ if (isMainThread) {
   const {level,games} = workerData;
   const {pitches,...info} = simulate(321, survey, level, games);
   console.log(JSON.stringify(info));
-  const header = "level,game,club,balls,strikes,type,aim,gap,side,radius,result,reached,xOut,touchesPlate,bend,speedScale,plateSpeedScale,lateShift";
+  const header = "level,game,club,balls,strikes,type,aim,gap,side,radius,result,reached,xOut,touchesPlate,bend,speedScale,plateSpeedScale,lateShift"
+    + ",bendStart,speedStart,bendOut,straightXOut,edgeFraction,holdToPlate"
+    + ",firstBendOut,firstSpeed,bendSwitch,speedSwitch,reversedCurve,turns,pitcher,batter,goal";
   fs.writeFileSync(path.join(workerData.dir, "lv" + level + "-" + games + ".csv"),
     [header,...pitches.map(row => row.join(","))].join("\n") + "\n");
 }
