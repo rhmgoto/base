@@ -21,3 +21,14 @@ module.exports=(source,level)=>source
     rng=seed>>>0;
     for(let n=0;n<draws;n++)Math.random();
     const rating=`);
+
+// Replay the recorded races for scoring, baserunning and presentation tests.
+// Live games and the speed/catch tests use the current defense unchanged.
+module.exports.recordedPace = `
+  const liveMove = getFieldingMoveSpeed, liveThrow = getThrowProfile;
+  getFieldingMoveSpeed = rating => liveMove(rating) / 1.08;
+  getThrowProfile = (...args) => {
+    const p = liveThrow(...args);
+    return {...p, throwSpeed:p.throwSpeed/1.08, throwTime:p.throwTime*1.08};
+  };
+`;

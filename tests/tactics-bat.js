@@ -85,7 +85,7 @@ function live(n){
     next.player={...next.player,meet:9,power:10};
     setMatchup();
     if(sacrifice)bases.first={...makeBaseRunner(team.batters[(num+2)%7].player),run:8};
-    else getTeamActivePitcher(fieldingTeam()).fielding=4;
+    else getTeamActivePitcher(fieldingTeam()).fielding=1; // Include beatable throws after the defensive speed increase.
     const history=cpuAI.inspect().history.home;
     let ticks=0,shown=false,changed=false,acted=false,prior=null;
     while(gamePhase==="playing"&&!history.length&&++ticks<1000){

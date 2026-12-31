@@ -1280,7 +1280,8 @@ const infieldTuning = Object.freeze({
 const fieldTuning = Object.freeze({
   centerExpansion: 1.08, poleExpansion: 1.02, // 塁間で縦横比を直し、倍角の余弦で補間
   followFence: 0.5, // 外野手は新旧フェンスの差の半分だけ後退
-  runBoost: 1.08, throwBoost: 1.04, // 守備の最高速と送球飛行速度
+  runBoost: 1.08 * 1.08, throwBoost: 1.04 * 1.08, // 従来の守備速度・送球速度から各8%増
+  stealBoost: 1.08, // 盗塁・牽制は従来の通常守備補正を使わない
   sprintStart: .85, sprintStop: .70, // 自分の最高速に対する開始・解除の比率
   sprintDistance: 48, sprintRemaining: 85, sprintDelay: .20, // 継続距離、残り距離、秒
   sprintStride: 88, // 一周期で進む距離。足の位相は実際の移動量から求める
@@ -8277,7 +8278,7 @@ function handleStealDefenseThrow(targetBase, now = gameNow(), options = {}) {
         (stealTuning.catcherThrowBaseSpeed + arm * 22) * catcherStealThrowTiming.badSpeedScale,
         catcherStealThrowTiming.strongThrowBaseSpeed + arm * catcherStealThrowTiming.strongThrowArmSpeed)
     : stealTuning.catcherThrowBaseSpeed + arm * 22;
-  const throwSpeed = baseThrowSpeed * throwSpeedScale;
+  const throwSpeed = baseThrowSpeed * throwSpeedScale * fieldTuning.stealBoost;
   const rawThrowTime = stealTuning.catcherExchangeSeconds + distance / throwSpeed;
   // 好送球は到達を早め、タイミングを外した送球は到達が遅れる
   const timingAdjust = targetBase !== "second"
@@ -13815,7 +13816,7 @@ function updateRundown(elapsed, previousBatterPoint = null) {
   if (chase.moving) {
     const target = getDefenseBasePointByName(chase.targetBase);
     const distance = Math.hypot(target.x - chase.x, target.y - chase.y);
-    const speed=getFielderSpeed(chase.fielder)/(defenseState.pickoff ? fieldTuning.runBoost : 1);
+    const speed=getFielderSpeed(chase.fielder)/(defenseState.pickoff ? fieldTuning.runBoost/fieldTuning.stealBoost : 1);
     const step = Math.min(1, speed * 3 * dt / Math.max(0.001, distance));
     chase.x = lerp(chase.x, target.x, step);
     chase.y = lerp(chase.y, target.y, step);
@@ -14781,7 +14782,7 @@ function getThrowProfile(fielder, distance, options = {}) {
       }
     : null;
   // 最低時間・遠投・バウンドの計算後に一度だけ適用する。捕球や持ち替えは含めない。
-  const boost=options.steal || (gamePhase==="defense" && defenseState.pickoff) ? 1 : fieldTuning.throwBoost;
+  const boost=options.steal || (gamePhase==="defense" && defenseState.pickoff) ? fieldTuning.stealBoost : fieldTuning.throwBoost;
   return { throwSpeed:throwSpeed*boost, throwTime:throwTime/boost, arcHeight, longThrowFactor, bounce };
 }
 

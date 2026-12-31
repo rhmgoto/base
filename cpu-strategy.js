@@ -523,8 +523,11 @@ const BaseballStrategy = (() => {
     const aim=dx*reach+a.aim*(1-focus*.72)+expected*(2+misread*(25+17*a.strength+adjust*19)*(1-.52*focus))
       -s.outside*13*(1-d.tracking);
     const edge=Math.abs(dx)-plate.half;
-    const limit=(two?(a.elite?2:5):-5-s.balls*1.5)+(1-d.eye)*14+(two?2:15)*clip((.45-d.eye)/.3);
-    const confidence=clip(.5+(limit-edge)/(13+(1-d.eye)*33));
+    // 見送り判断だけを甘くし、球の追跡・始動タイミングは従来どおり。
+    const regular=a.order==="normal" && a.swing!=="bunt";
+    const eye=regular ? d.eye*.90 : d.eye;
+    const limit=(two?(a.elite?2:5):-5-s.balls*1.5)+(1-eye)*14+(two?2:15)*clip((.45-eye)/.3);
+    const confidence=clip(.5+(limit-edge)/(13+(1-eye)*33));
     const temptation=clip(1-(Math.abs(raw)-plate.half-9)/31);
     const center=Math.abs(dx)<24;
     let swingChance=clip((.01+(1-d.eye)*.12+confidence*((two?1:.85)+(guessed?.045:-.04)
@@ -536,6 +539,8 @@ const BaseballStrategy = (() => {
       else if(center&&(!s.balls||s.balls<3||s.first&&s.second&&s.third))swingChance=Math.max(.983,swingChance);
     }
     swingChance*=temptation;
+    if(regular)
+      swingChance=clip(swingChance*(1+.10*(1-d.eye)*clip((Math.abs(raw)-plate.half+5)/6)));
     if(a.order==="hitRun")swingChance=Math.max(swingChance,clip((37-edge)/26,0,.994));
     if(a.swing==="bunt")swingChance=a.order==="squeeze"?1:
       a.order==="safetySqueeze"?clip((-3-edge)/17,0,.98):clip(confidence*1.17,.01,.99);

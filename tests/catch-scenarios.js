@@ -19,7 +19,8 @@ simulateWith(ext,41,function manual(trace){
       gameMode="versus";defenseControlMode[team]="manual";
       for(let tick=1;tick<=500&&!d.catchVisual;tick++){__advanceTime(tickMs);update(tickMs)}
       assert(d.catchVisual&&canManualDefenseThrow("first"));
-      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":seed===1512529?"scoopCatch":"diveCatch");
+      const scoop=seed===1512529 || seed===42337;
+      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":scoop?"scoopCatch":"diveCatch");
       const directions=new Set(["right"]);
       gamepadState.lastDirectionPress[team]={directions,time:gameNow()-(fast?0:500)};
       gamepadState.lastThrowButtonPress[team]=gameNow();
@@ -27,7 +28,7 @@ simulateWith(ext,41,function manual(trace){
       const s=d.throw;
       assert.equal(s.throwTimingSuccess,fast);
       assert(Math.abs(s.startTime-d.catchVisual.startTime-getAutoThrowSetSeconds(d.chosenFielder,d.outcome))<1e-6);
-      if(seed!==55433)assert.equal(d.outcome.pickupExtra,seed===1512529?.15:.35);
+      if(seed!==55433)assert.equal(d.outcome.pickupExtra,scoop?.15:.35);
       let n=0;
       while(gamePhase==="defense" && (gameNow()-d.startTime)/1000<s.endTime && ++n<500){
         __advanceTime(tickMs);update(tickMs);

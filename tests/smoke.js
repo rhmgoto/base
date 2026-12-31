@@ -4535,8 +4535,8 @@ assert(Math.abs(defenseTuningState.fenceHeight - 138) < 0.001, "fence height sho
 assert(Math.abs(defenseTuningState.grassRadius - 2014.8 * 121 / 118) < 0.001, "outfield grass should match the expanded Ohanabi field");
 assert(defenseTuningState.hardBattedBallSpeedScale === 0.8, "hard-hit batted balls should be about twenty percent slower");
 assert(defenseTuningState.fielderMoveSpeedScale === 0.880308, "defensive fielder movement should be another ten percent faster");
-assert(Math.abs(defenseTuningState.fielderSpeed1 - defenseTuningState.oldFielderSpeed36 * 1.2 * 1.08) < 0.001, "fielding speed 1 must gain 8% after redistribution");
-assert(Math.abs(defenseTuningState.fielderSpeed10 - defenseTuningState.oldFielderSpeed10 * 0.85 * 1.08) < 0.001, "fielding speed 10 must gain 8% after the existing top-end reduction");
+assert(Math.abs(defenseTuningState.fielderSpeed1 - defenseTuningState.oldFielderSpeed36 * 1.2 * 1.08 * 1.08) < 0.001, "fielding speed 1 must gain another 8% after redistribution");
+assert(Math.abs(defenseTuningState.fielderSpeed10 - defenseTuningState.oldFielderSpeed10 * 0.85 * 1.08 * 1.08) < 0.001, "fielding speed 10 must gain another 8% after the existing top-end reduction");
 assert(defenseTuningState.fielderSpeed > defenseTuningState.fielderSpeed1 && defenseTuningState.fielderSpeed < defenseTuningState.fielderSpeed10, "fielding movement should be redistributed across ten steps");
 assert(Math.abs(defenseTuningState.throwSpeed1 - 860) < 0.001, "arm 1 throw speed should be 860");
 assert(Math.abs(defenseTuningState.throwSpeed10 - 1040) < 0.001, "arm 10 throw speed should be 1040");
@@ -5691,9 +5691,9 @@ assert(throwProfileState.normalLongTime > throwProfileState.normalShortTime, "lo
 assert(throwProfileState.normalLongArc > throwProfileState.normalShortArc, "long throws should have a higher arc");
 assert(throwProfileState.strongLongTime < throwProfileState.weakLongTime, "strong-arm fielders should throw long balls faster");
 assert(throwProfileState.strongLongArc < throwProfileState.weakLongArc, "strong-arm fielders should throw long balls on a lower arc");
-assert(Math.abs(throwProfileState.normalShortSpeed - 940 * 1.04) < 0.001, "arm 5 must gain 4% on the linear curve");
-assert(Math.abs(throwProfileState.strongShortSpeed - 1040 * 1.04) < 0.001, "arm 10 must gain 4% over 1040");
-assert(Math.abs(throwProfileState.weakShortSpeed - 860 * 1.04) < 0.001, "arm 1 must gain 4% over 860");
+assert(Math.abs(throwProfileState.normalShortSpeed - 940 * 1.04 * 1.08) < 0.001, "arm 5 must gain 4% then 8% on the linear curve");
+assert(Math.abs(throwProfileState.strongShortSpeed - 1040 * 1.04 * 1.08) < 0.001, "arm 10 must gain 4% then 8% over 1040");
+assert(Math.abs(throwProfileState.weakShortSpeed - 860 * 1.04 * 1.08) < 0.001, "arm 1 must gain 4% then 8% over 860");
 assert(throwProfileState.weakLongBounce === true, "weak arms should bounce deep outfield throws");
 assert(throwProfileState.normalLongBounce === true, "average arms should bounce deep outfield throws");
 assert(throwProfileState.strongLongBounce === false, "strong arms should be able to reach deep throws without a bounce");

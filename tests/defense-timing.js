@@ -167,10 +167,10 @@ simulate(42, function defenseTiming(){
   cpuAI.quickThrow=()=>true;
   const quick=centerDrive(5,false);
   assert(quick.second && !quick.out && quick.arrival<regular.arrival);
-  // A deeper wall lets this runner beat arms 5 and 6. Arm 7 still deters and retires him.
+  // With the faster defense the runner beats arm 5, but arm 6 now gets him.
   const close=centerDrive(5,true);
   assert(close.second && !close.out);
-  assert(centerDrive(6,true).second);
+  assert(centerDrive(6,false).first && centerDrive(6,true).out);
   assert(centerDrive(7,false).first && centerDrive(7,true).out);
   cpuAI.quickThrow=quickThrow;
   console.log("Center wall returns and automatic/manual running passed");

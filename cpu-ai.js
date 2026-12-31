@@ -225,7 +225,7 @@ cpuAI = (() => {
     const b=defenseField.bases,windup=pitchWindupDuration/1000;
     const runTime=from?dist(b[from],b[target])/getStealRunnerSpeed(man):0;
     const tagTime=windup+predicted+stealTuning.catcherReleaseDelaySeconds+stealTuning.catcherExchangeSeconds+.12+
-      (target?dist(b.home,b[target])/((stealTuning.catcherThrowBaseSpeed+arm*22)*stealTuning.manualQuickThrowSpeedScale):0);
+      (target?dist(b.home,b[target])/((stealTuning.catcherThrowBaseSpeed+arm*22)*stealTuning.manualQuickThrowSpeedScale*fieldTuning.stealBoost):0);
     const o={from,target,run,windup,arm,runTime,tagTime,historySlow,firstRun:bases.first?.run,thirdRun:bases.third?.run,
       recent:seenPitches[battingTeam]-(lastSteal[battingTeam]??-50)<4,lateExchange:lateExchange[fieldingTeam()],
       baseChance:man?getComputerStealChance(man,target):0};

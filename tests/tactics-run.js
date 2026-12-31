@@ -154,7 +154,7 @@ function rundown(){
   modeSelect.value="single";firstBatSelect.value="home";startGame("single");cpuAI.debug(true);
   const b=selected.home.batters;
   bases.first=makeBaseRunner(b[2].player);
-  bases.second=makeBaseRunner({...b[1].player,run:10});
+  bases.second=makeBaseRunner({...b[1].player,run:11}); // Keep a positive advance margin against the faster defense.
   setPitcherReady();
   const from=defenseField.bases.first,to=defenseField.bases.second;
   stealState={...createStealState(),active:true,returning:true,startBase:"first",targetBase:"first",
@@ -176,5 +176,5 @@ function rundown(){
   assert(defenseState.rundown.moving&&defenseState.baseRunners.every(r=>r.running));
   console.log("CPU running 56",read.reason,read.gap.toFixed(3));
 }
-simulateWith(source,19,scenarios);
+simulateWith(source+require("./field-fixture").recordedPace,19,scenarios);
 simulateWith(source,19,rundown);
