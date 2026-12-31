@@ -28,6 +28,11 @@ function series(cfg,baseline) {
   }
   function verify(g) {
     assert(g.final&&g.mode==="watch");
+    assert(g.inning>=g.maxInnings,"game ended before regulation");
+    assert.notEqual(g.scores.away,g.scores.home);
+    assert.equal(g.winner,g.scores.away>g.scores.home?"away":"home");
+    assert.deepEqual(g.players.filter(p=>p.pitch?.win).map(p=>p.team),[g.winner],"winning pitcher");
+    assert.deepEqual(g.players.filter(p=>p.pitch?.loss).map(p=>p.team),[g.winner==="away"?"home":"away"],"losing pitcher");
     assert.deepEqual(g.scores,scores);
     assert.equal(g.mvp?.id,gameMvpResult?.playerId);
     assert.equal(g.mvp?.team,gameMvpResult?.team);
@@ -134,7 +139,7 @@ function series(cfg,baseline) {
   const presets=["tigers","dodgers","dendos","allstar","samurai"];
   for(let i=cfg.index;i<(baseline?cfg.paired:cfg.games);i+=cfg.workers){
     const seed=cfg.seed+i;
-    const n=[1,2,1,3,1,5,1,2,1,3,1,1,9,1,2,1,3,1,1,1][i%20];
+    const n=[1,2,1,3,1,5,1,2,7,3,1,1,9,1,2,1,3,1,1,1][i%20];
     const a=1+i%5, b=1+Math.floor(i/5)%5;
     const teamA=presets[(i+Math.floor(i/5))%5], teamB=presets[(i+Math.floor(i/3))%5];
     try{

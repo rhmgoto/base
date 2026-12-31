@@ -52,7 +52,7 @@ const simulationCode = `
     games: 0, wins: 0, losses: 0, runs: 0, runsAllowed: 0, hits: 0, homeRuns: 0,
     strikeouts: 0, walks: 0, hbp: 0, sacrificeBunts: 0, sacrificeFlies: 0,
     errorsReached: 0, shutouts: 0, scorelessGames: 0, oneRunGames: 0,
-    extraInningGames: 0, mercyGames: 0, noHitters: 0, perfectGames: 0
+    extraInningGames: 0, noHitters: 0, perfectGames: 0
   }]));
   const noContact = { strikeout: 0, walk: 0, hbp: 0 };
   const physicalResults = { wallHit: 0, fenceOver: 0, overFielderFly: 0, deepNonHomer: 0 };
@@ -275,7 +275,6 @@ const simulationCode = `
       summary.scorelessGames += Number(ownRuns === 0);
       summary.oneRunGames += Number(Math.abs(ownRuns - opponentRuns) === 1);
       summary.extraInningGames += Number(inning > ${requestedInnings});
-      summary.mercyGames += Number(message.includes("コールドゲーム"));
       const achievement = getPitchingAchievement(side, true);
       summary.noHitters += Number(achievement?.label === "ノーヒットノーラン");
       summary.perfectGames += Number(achievement?.label === "完全試合");

@@ -303,7 +303,7 @@ const pitchControlTuning = {
 const showHbpHitBox = false;
 
 const batters = [
-  { id: "otani", name: "オオタニ", bats: "L", power: 9, meet: 9, run: 9, infieldDefense: 4, outfieldDefense: 8, arm: 8, cost: 10 },
+  { id: "otani", name: "オオタニ", bats: "L", power: 9, meet: 9, run: 9, infieldDefense: 4, outfieldDefense: 7, arm: 8, cost: 10 },
   { id: "ichiro", name: "イチロー", bats: "L", power: 4, meet: 20, run: 10, infieldDefense: 3, outfieldDefense: 11, arm: 11, cost: 28 },
   { id: "sato", name: "サトウ", bats: "L", power: 6, meet: 5, run: 4, infieldDefense: 4, outfieldDefense: 4, arm: 6, cost: 4 },
   { id: "freeman", name: "フリーマン", bats: "L", power: 5, meet: 9, run: 6, infieldDefense: 7, outfieldDefense: 2, arm: 7, cost: 6 },
@@ -312,22 +312,22 @@ const batters = [
   { id: "shinjo", name: "シンジョウ", bats: "R", power: 4, meet: 3, run: 6, infieldDefense: 3, outfieldDefense: 10, arm: 10, cost: 4 },
   { id: "suzuki", name: "スズキ", bats: "R", power: 6, meet: 5, run: 6, infieldDefense: 3, outfieldDefense: 7, arm: 7, cost: 4 },
   { id: "trout", name: "トラウト", bats: "R", power: 7, meet: 6, run: 6, infieldDefense: 3, outfieldDefense: 5, arm: 5, cost: 6 },
-  { id: "judge", name: "ジャッジ", bats: "R", power: 10, meet: 10, run: 6, infieldDefense: 3, outfieldDefense: 6, arm: 6, cost: 10 },
+  { id: "judge", name: "ジャッジ", bats: "R", power: 10, meet: 10, run: 6, infieldDefense: 3, outfieldDefense: 5, arm: 5, cost: 10 },
   { id: "ruth", name: "ルース", bats: "R", power: 20, meet: 15, run: 6, infieldDefense: 3, outfieldDefense: 3, arm: 3, cost: 30 },
   { id: "kimhyesong", name: "キムヘソン", bats: "L", power: 4, meet: 4, run: 5, infieldDefense: 5, outfieldDefense: 5, arm: 5, cost: 2 },
   { id: "betts", name: "ベッツ", bats: "R", power: 7, meet: 5, run: 6, infieldDefense: 9, outfieldDefense: 9, arm: 9, cost: 5 },
   { id: "okamoto", name: "オカモト", bats: "R", power: 5, meet: 5, run: 6, infieldDefense: 6, outfieldDefense: 5, arm: 7, cost: 4 },
   { id: "murakami", name: "ムラカミ", bats: "L", power: 7, meet: 4, run: 3, infieldDefense: 3, outfieldDefense: 2, arm: 3, cost: 4 },
   { id: "nagashima", name: "ナガシマ", bats: "R", power: 15, meet: 13, run: 8, infieldDefense: 11, outfieldDefense: 2, arm: 11, cost: 25 },
-  { id: "leejunghoo", name: "イジョンフ", bats: "L", power: 4, meet: 7, run: 5, infieldDefense: 2, outfieldDefense: 6, arm: 6, cost: 4 },
+  { id: "leejunghoo", name: "イジョンフ", bats: "L", power: 2, meet: 7, run: 5, infieldDefense: 2, outfieldDefense: 6, arm: 6, cost: 4 },
   { id: "rodgers", name: "ロジャース", bats: "R", power: 6, meet: 1, run: 3, infieldDefense: 3, outfieldDefense: 3, arm: 6, cost: 2 },
-  { id: "harper", name: "ハーパー", bats: "L", power: 9, meet: 8, run: 7, infieldDefense: 6, outfieldDefense: 6, arm: 7, cost: 9 },
-  { id: "arraez", name: "アラエス", bats: "L", power: 1, meet: 10, run: 5, infieldDefense: 6, outfieldDefense: 2, arm: 7, cost: 5 },
-  { id: "wittjr", name: "ウィットJr．", bats: "R", power: 6, meet: 5, run: 9, infieldDefense: 8, outfieldDefense: 4, arm: 7, cost: 6 },
+  { id: "harper", name: "ハーパー", bats: "L", power: 8, meet: 7, run: 6, infieldDefense: 6, outfieldDefense: 6, arm: 6, cost: 7 },
+  { id: "arraez", name: "アラエス", bats: "L", power: 1, meet: 10, run: 5, infieldDefense: 6, outfieldDefense: 4, arm: 6, cost: 5 },
+  { id: "wittjr", name: "ウィットJr．", bats: "R", power: 6, meet: 5, run: 8, infieldDefense: 8, outfieldDefense: 4, arm: 7, cost: 5 },
   { id: "goldschmidt", name: "ゴールドシュミット", bats: "R", power: 7, meet: 6, run: 6, infieldDefense: 6, outfieldDefense: 2, arm: 6, cost: 5 },
   { id: "bonds", name: "ボンズ", bats: "L", power: 19, meet: 14, run: 8, infieldDefense: 3, outfieldDefense: 10, arm: 10, cost: 28 },
   { id: "outman", name: "アウトマン", bats: "L", power: 6, meet: 2, run: 5, infieldDefense: 3, outfieldDefense: 7, arm: 7, cost: 3 },
-  { id: "jones", name: "ジョーンズ", bats: "R", power: 6, meet: 2, run: 3, infieldDefense: 1, outfieldDefense: 2, arm: 2, cost: 1 },
+  { id: "jones", name: "ジョーンズ", bats: "R", power: 3, meet: 3, run: 3, infieldDefense: 1, outfieldDefense: 2, arm: 2, cost: 1 },
   { id: "greene", name: "グリーン", bats: "L", power: 5, meet: 6, run: 4, infieldDefense: 3, outfieldDefense: 7, arm: 6, cost: 4 },
   { id: "sadaharu", name: "サダハル", bats: "L", power: 20, meet: 11, run: 5, infieldDefense: 6, outfieldDefense: 2, arm: 7, cost: 25 },
   { id: "carpenter", name: "カーペンター", bats: "L", power: 5, meet: 5, run: 4, infieldDefense: 1, outfieldDefense: 3, arm: 4, cost: 3 },
@@ -347,7 +347,8 @@ const batters = [
   { id: "delacruz", name: "デラクルーズ", bats: "S", power: 6, meet: 6, run: 9, infieldDefense: 8, outfieldDefense: 3, arm: 8, cost: 6 },
   { id: "muncy", name: "マンシー", bats: "L", power: 7, meet: 3, run: 3, infieldDefense: 6, outfieldDefense: 2, arm: 4, cost: 4 },
   { id: "carroll", name: "キャロル", bats: "L", power: 5, meet: 4, run: 8, infieldDefense: 3, outfieldDefense: 8, arm: 4, cost: 4 },
-  { id: "alonso", name: "アロンソ", bats: "R", power: 8, meet: 5, run: 4, infieldDefense: 5, outfieldDefense: 2, arm: 5, cost: 6 }
+  { id: "alonso", name: "アロンソ", bats: "R", power: 8, meet: 5, run: 4, infieldDefense: 5, outfieldDefense: 2, arm: 5, cost: 6 },
+  { id: "barrosa", name: "バロッサ", bats: "S", power: 2, meet: 1, run: 6, infieldDefense: 3, outfieldDefense: 6, arm: 4, cost: 1 }
 ];
 
 const catchers = [
@@ -393,7 +394,7 @@ const pitchers = [
   { id: "jansen", name: "ジャンセン", throws: "R", fastKmh: 161, rightBreak: 9, leftBreak: 7, slowChange: 3, fastChange: 6, control: 9, stuff: 13, fielding: 5, stamina: 3, cost: 4 },
   { id: "rojas", name: "ロハス", throws: "R", fastKmh: 77, rightBreak: 3, leftBreak: 1, slowChange: 3, fastChange: 1, control: 6, stuff: 2, fielding: 3, stamina: 3, cost: 1 },
   { id: "summers", name: "サマーズ", throws: "L", fastKmh: 152, rightBreak: 2, leftBreak: 4, slowChange: 4, fastChange: 2, control: 3, stuff: 3, fielding: 4, stamina: 3, cost: 1 },
-  { id: "enriquez", name: "エンリケス", throws: "R", fastKmh: 166, rightBreak: 3, leftBreak: 2, slowChange: 2, fastChange: 4, control: 5, stuff: 6, fielding: 3, stamina: 3, cost: 1 },
+  { id: "enriquez", name: "エンリケス", throws: "R", fastKmh: 168, rightBreak: 3, leftBreak: 2, slowChange: 3, fastChange: 5, control: 5, stuff: 7, fielding: 3, stamina: 3, cost: 2 },
   { id: "glasnow", name: "グラスノー", throws: "R", fastKmh: 158, rightBreak: 8, leftBreak: 3, slowChange: 8, fastChange: 4, control: 5, stuff: 7, fielding: 7, stamina: 6, cost: 5 },
   { id: "robleski", name: "ロブレスキー", throws: "L", fastKmh: 156, rightBreak: 3, leftBreak: 6, slowChange: 4, fastChange: 3, control: 7, stuff: 4, fielding: 7, stamina: 7, cost: 4 },
   { id: "wheeler", name: "ウィーラー", throws: "R", fastKmh: 159, rightBreak: 8, leftBreak: 8, slowChange: 5, fastChange: 6, control: 6, stuff: 8, fielding: 5, stamina: 7, cost: 5 },
@@ -407,7 +408,9 @@ const pitchers = [
   { id: "tscott", name: "T.スコット", throws: "L", fastKmh: 160, rightBreak: 3, leftBreak: 9, slowChange: 3, fastChange: 9, control: 7, stuff: 9, fielding: 7, stamina: 4, cost: 3 },
   { id: "bsmith", name: "B.スミス", throws: "R", fastKmh: 158, rightBreak: 3, leftBreak: 1, slowChange: 8, fastChange: 5, control: 5, stuff: 6, fielding: 4, stamina: 5, cost: 2 },
   { id: "schlittler", name: "シュリトラー", throws: "R", fastKmh: 163, rightBreak: 3, leftBreak: 4, slowChange: 4, fastChange: 10, control: 8, stuff: 9, fielding: 6, stamina: 7, cost: 7 },
-  { id: "skenes", name: "スキーンズ", throws: "R", fastKmh: 164, rightBreak: 8, leftBreak: 8, slowChange: 10, fastChange: 6, control: 6, stuff: 9, fielding: 6, stamina: 7, cost: 10 }
+  { id: "skenes", name: "スキーンズ", throws: "R", fastKmh: 164, rightBreak: 8, leftBreak: 8, slowChange: 10, fastChange: 6, control: 6, stuff: 9, fielding: 6, stamina: 7, cost: 10 },
+  { id: "knack", name: "ナック", throws: "R", fastKmh: 150, rightBreak: 5, leftBreak: 2, slowChange: 5, fastChange: 3, control: 7, stuff: 2, fielding: 5, stamina: 5, cost: 2 },
+  { id: "halvorsen", name: "ハルバーセン", throws: "R", fastKmh: 166, rightBreak: 4, leftBreak: 2, slowChange: 4, fastChange: 4, control: 3, stuff: 7, fielding: 3, stamina: 3, cost: 2 }
 ];
 
 const pitchTypes = {
@@ -749,7 +752,12 @@ const teamPresets = {
     // 選手は自由に入れ替えられる。合計ポイントの上限はないが、
     // 1人あたり maxPlayerCost まで (デンドーズ級の選手は選べない)。
     maxPlayerCost: 10,
-    selection: { pitcher: "shohei", pitcher2: "yamamoto", pitcher3: "misiorowski", pitcher4: "skubal", pitcher5: "wheeler", SS: "wittjr", "2B": "harper", L: "acunajr", C: "judge", R: "otani", CA: "calraleigh", DH: "freeman", bench1: "trout", bench2: "goldschmidt", bench3: "schwarber", lineupOrder: ["R", "C", "2B", "SS", "L", "DH", "CA"] }
+    selection: {
+      pitcher: "misiorowski", pitcher2: "yamamoto", pitcher3: "skubal", pitcher4: "shohei", pitcher5: "skenes",
+      R: "otani", C: "judge", "2B": "harper", SS: "delacruz", L: "pca", DH: "alvarez", CA: "willsmith",
+      bench1: "freeman", bench2: "caminero", bench3: "acunajr",
+      lineupOrder: ["R", "C", "2B", "SS", "L", "DH", "CA"]
+    }
   },
   samurai: {
     label: "侍ジャパン",
@@ -11814,50 +11822,10 @@ function isFinalBottomSecondBatTeamLeading() {
     && scores[secondHalfTeam] > scores[firstHalfTeam];
 }
 
-function getMercyRuleThreshold() {
-  if (inning >= 7) return 7;
-  if (inning >= 5) return 10;
-  return null;
-}
-
-function getMercyRuleWinner() {
-  const threshold = getMercyRuleThreshold();
-  if (!threshold || isAnyPracticeMode() || scores.away === scores.home) return null;
-  const winner = scores.away > scores.home ? "away" : "home";
-  return scores[winner] - scores[fieldingOpponentTeam(winner)] >= threshold ? winner : null;
-}
-
-function fieldingOpponentTeam(team) {
-  return team === "away" ? "home" : "away";
-}
-
-function shouldEndByMercyRuleAfterScore() {
-  const winner = getMercyRuleWinner();
-  return Boolean(
-    winner
-    && half === "bottom"
-    && battingTeam === getSecondBatTeam()
-    && winner === battingTeam
-  );
-}
-
-function shouldEndByMercyRuleAfterCompletedHalf() {
-  const winner = getMercyRuleWinner();
-  if (!winner) return false;
-  if (half === "bottom" && battingTeam === getSecondBatTeam()) return true;
-  if (half === "top" && battingTeam === firstBatTeam && winner === getSecondBatTeam()) return true;
-  return false;
-}
-
 function shouldEndGameAfterCompletedHalfNow() {
-  if (isAnyPracticeMode() || count.outs < 3) return false;
-  const firstHalfTeam = firstBatTeam;
-  const secondHalfTeam = getSecondBatTeam();
-  if (shouldEndByMercyRuleAfterCompletedHalf()) return true;
-  if (battingTeam === firstHalfTeam) {
-    return inning >= maxInnings && scores[secondHalfTeam] > scores[firstHalfTeam];
-  }
-  return inning >= maxInnings && scores.away !== scores.home;
+  if (isAnyPracticeMode() || count.outs < 3 || inning < maxInnings) return false;
+  if (battingTeam === firstBatTeam) return scores[getSecondBatTeam()] > scores[firstBatTeam];
+  return scores.away !== scores.home;
 }
 
 function maybeDelayGameEndAfterFinalOut(reasonLabel = "") {
@@ -11875,19 +11843,13 @@ function addRunsToBattingTeam(runs, responsiblePitcherIds = [], options = {}) {
     recordPitcherDecisionEvent(battingTeam, runs, beforeScores, afterScores, responsiblePitcherIds);
     const penaltyPerRun = options.homer ? staminaTuning.homerRunPenalty : staminaTuning.runPenalty;
     recordResponsiblePitcherRunsAllowed(fieldingTeam(), runs, responsiblePitcherIds, penaltyPerRun, options.earnedRunFlags || []);
-    endGameIfMercyRuleReached() || endGameIfFinalBottomSecondBatTeamLeads();
+    endGameIfFinalBottomSecondBatTeamLeads();
   }
 }
 
 function endGameIfFinalBottomSecondBatTeamLeads() {
   if (!isFinalBottomSecondBatTeamLeading()) return false;
   endGame();
-  return true;
-}
-
-function endGameIfMercyRuleReached() {
-  if (!shouldEndByMercyRuleAfterScore()) return false;
-  endGame("コールドゲーム");
   return true;
 }
 
@@ -20120,10 +20082,6 @@ function changeSide() {
   resetSwing();
   const firstHalfTeam = firstBatTeam;
   const secondHalfTeam = firstBatTeam === "away" ? "home" : "away";
-  if (shouldEndByMercyRuleAfterCompletedHalf()) {
-    endGame("コールドゲーム");
-    return;
-  }
   if (battingTeam === firstHalfTeam) {
     battingTeam = secondHalfTeam;
     half = "bottom";

@@ -1605,7 +1605,7 @@ assert(teamResetState.autoPitcher === "shohei", "auto fill should restore the de
 assert(teamResetState.autoShortstop === "kimhyesong", "auto fill should restore the default fielder selections");
 assert(teamResetState.autoLineup === "R,L,2B,CA,C,SS,DH", "auto fill should restore the default batting order");
 assert(teamResetState.autoComplete === true, "auto fill should make the team complete");
-assert(teamResetState.autoCost > 0 && teamResetState.autoCost <= 73, "auto fill should restore a valid point total");
+assert(teamResetState.autoCost > 0 && teamResetState.autoCost <= 74, "auto fill should restore a valid point total");
 
 const rosterAndPointState = JSON.parse(runInGame(
   context,
@@ -2418,6 +2418,11 @@ const rosterAndPointState = JSON.parse(runInGame(
 const latestSpreadsheetRosterState = JSON.parse(runInGame(
   context,
   `JSON.stringify({
+    barrosa: findById(batters, "barrosa"),
+    knack: findById(pitchers, "knack"),
+    halvorsen: findById(pitchers, "halvorsen"),
+    judge: findById(batters, "judge"),
+    jones: findById(batters, "jones"),
     sato: findById(batters, "sato"),
     harper: findById(batters, "harper"),
     arraez: findById(batters, "arraez"),
@@ -2441,8 +2446,13 @@ const latestSpreadsheetRosterState = JSON.parse(runInGame(
   })`
 ));
 
+assert(latestSpreadsheetRosterState.barrosa.bats === "S" && latestSpreadsheetRosterState.barrosa.cost === 1, "Barrosa should be a switch hitter");
+assert(latestSpreadsheetRosterState.knack.fastKmh === 150 && latestSpreadsheetRosterState.knack.cost === 2, "Knack should be available");
+assert(latestSpreadsheetRosterState.halvorsen.fastKmh === 166 && latestSpreadsheetRosterState.halvorsen.cost === 2, "Halvorsen should be available");
+assert(latestSpreadsheetRosterState.judge.outfieldDefense === 5 && latestSpreadsheetRosterState.judge.arm === 5, "Judge defense");
+assert(latestSpreadsheetRosterState.jones.power === 3 && latestSpreadsheetRosterState.jones.meet === 3, "Jones hitting");
 assert(latestSpreadsheetRosterState.sato.arm === 6, "Sato arm should match the latest spreadsheet");
-assert(latestSpreadsheetRosterState.harper.outfieldDefense === 6 && latestSpreadsheetRosterState.harper.arm === 7, "Harper should match the latest spreadsheet");
+assert(latestSpreadsheetRosterState.harper.outfieldDefense === 6 && latestSpreadsheetRosterState.harper.arm === 6, "Harper should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.arraez.power === 1 && latestSpreadsheetRosterState.arraez.meet === 10, "Arraez should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.carpenter.arm === 4, "Carpenter arm should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.zaiahope.bats === "L" && latestSpreadsheetRosterState.zaiahope.power === 3 && latestSpreadsheetRosterState.zaiahope.meet === 3 && latestSpreadsheetRosterState.zaiahope.run === 7 && latestSpreadsheetRosterState.zaiahope.infieldDefense === 3 && latestSpreadsheetRosterState.zaiahope.outfieldDefense === 7 && latestSpreadsheetRosterState.zaiahope.arm === 6 && latestSpreadsheetRosterState.zaiahope.cost === 3, "Zaia Hope should match the latest spreadsheet");
@@ -2478,7 +2488,7 @@ assert(latestSpreadsheetRosterState.wheeler.throws === "R" && latestSpreadsheetR
 assert(latestSpreadsheetRosterState.valdes.throws === "L" && latestSpreadsheetRosterState.valdes.fastKmh === 158 && latestSpreadsheetRosterState.valdes.cost === 5, "Valdes should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.rojas.throws === "R" && latestSpreadsheetRosterState.rojas.fastKmh === 77 && latestSpreadsheetRosterState.rojas.cost === 1, "Rojas should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.summers.throws === "L" && latestSpreadsheetRosterState.summers.fastKmh === 152 && latestSpreadsheetRosterState.summers.cost === 1, "Summers should be available as a new pitcher");
-assert(latestSpreadsheetRosterState.enriquez.throws === "R" && latestSpreadsheetRosterState.enriquez.fastKmh === 166 && latestSpreadsheetRosterState.enriquez.cost === 1, "Enriquez should be available as a new pitcher");
+assert(latestSpreadsheetRosterState.enriquez.throws === "R" && latestSpreadsheetRosterState.enriquez.fastKmh === 168 && latestSpreadsheetRosterState.enriquez.cost === 2, "Enriquez should be available as a new pitcher");
 assert(latestSpreadsheetRosterState.kelly.stamina === 9 && latestSpreadsheetRosterState.kelly.cost === 3, "Kelly should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.riverryan.throws === "R" && latestSpreadsheetRosterState.riverryan.fastKmh === 162 && latestSpreadsheetRosterState.riverryan.rightBreak === 4 && latestSpreadsheetRosterState.riverryan.leftBreak === 3 && latestSpreadsheetRosterState.riverryan.slowChange === 6 && latestSpreadsheetRosterState.riverryan.fastChange === 6 && latestSpreadsheetRosterState.riverryan.control === 5 && latestSpreadsheetRosterState.riverryan.stuff === 8 && latestSpreadsheetRosterState.riverryan.fielding === 4 && latestSpreadsheetRosterState.riverryan.stamina === 5 && latestSpreadsheetRosterState.riverryan.cost === 3, "River Ryan should match the latest spreadsheet");
 assert(latestSpreadsheetRosterState.bsmith.throws === "R" && latestSpreadsheetRosterState.bsmith.fastKmh === 158 && latestSpreadsheetRosterState.bsmith.rightBreak === 3 && latestSpreadsheetRosterState.bsmith.leftBreak === 1 && latestSpreadsheetRosterState.bsmith.slowChange === 8 && latestSpreadsheetRosterState.bsmith.fastChange === 5 && latestSpreadsheetRosterState.bsmith.control === 5 && latestSpreadsheetRosterState.bsmith.stuff === 6 && latestSpreadsheetRosterState.bsmith.fielding === 4 && latestSpreadsheetRosterState.bsmith.stamina === 5 && latestSpreadsheetRosterState.bsmith.cost === 2, "B. Smith should match the latest spreadsheet");
@@ -2488,7 +2498,7 @@ assert(rosterAndPointState.otani.power === 9, "Ohtani power should match the ros
 assert(rosterAndPointState.otani.meet === 9, "Ohtani meet should match the roster table");
 assert(rosterAndPointState.otani.run === 9, "Ohtani run should match the roster table");
 assert(rosterAndPointState.otani.infieldDefense === 4, "Ohtani infield defense should match the roster table");
-assert(rosterAndPointState.otani.outfieldDefense === 8, "Ohtani outfield defense should match the roster table");
+assert(rosterAndPointState.otani.outfieldDefense === 7, "Ohtani outfield defense should match the roster table");
 assert(rosterAndPointState.otani.arm === 8, "Ohtani arm should match the roster table");
 assert(rosterAndPointState.otani.cost === 10, "Ohtani cost should match the roster table");
 assert(rosterAndPointState.shuto.bats === "L", "Shuto should be a left-handed batter");
@@ -2532,7 +2542,7 @@ assert(rosterAndPointState.freeman.outfieldDefense === 2, "Freeman outfield defe
 assert(rosterAndPointState.freeman.arm === 7, "Freeman arm should match the roster table");
 assert(rosterAndPointState.freeman.cost === 6, "Freeman cost should match the roster table");
 assert(rosterAndPointState.leejunghoo.bats === "L", "Lee Jung-hoo should be a left-handed batter");
-assert(rosterAndPointState.leejunghoo.power === 4, "Lee Jung-hoo power should match the roster table");
+assert(rosterAndPointState.leejunghoo.power === 2, "Lee Jung-hoo power should match the roster table");
 assert(rosterAndPointState.leejunghoo.meet === 7, "Lee Jung-hoo meet should match the roster table");
 assert(rosterAndPointState.leejunghoo.run === 5, "Lee Jung-hoo run should match the roster table");
 assert(rosterAndPointState.leejunghoo.infieldDefense === 2, "Lee Jung-hoo infield defense should match the roster table");
@@ -2563,12 +2573,12 @@ assert(rosterAndPointState.rodgersBatter.outfieldDefense === 3, "Rodgers fielder
 assert(rosterAndPointState.rodgersBatter.arm === 6, "Rodgers fielder arm should match the roster table");
 assert(rosterAndPointState.rodgersBatter.cost === 2, "Rodgers fielder cost should match the roster table");
 assert(rosterAndPointState.harper.bats === "L", "Harper should be a left-handed batter");
-assert(rosterAndPointState.harper.power === 9, "Harper power should match the roster table");
+assert(rosterAndPointState.harper.power === 8, "Harper power should match the roster table");
 assert(rosterAndPointState.harper.infieldDefense === 6, "Harper infield defense should match the roster table");
 assert(rosterAndPointState.harper.outfieldDefense === 6, "Harper outfield defense should match the roster table");
-assert(rosterAndPointState.harper.run === 7, "Harper run should match the roster table");
-assert(rosterAndPointState.harper.arm === 7, "Harper arm should match the roster table");
-assert(rosterAndPointState.harper.cost === 9, "Harper cost should match the roster table");
+assert(rosterAndPointState.harper.run === 6, "Harper run should match the roster table");
+assert(rosterAndPointState.harper.arm === 6, "Harper arm should match the roster table");
+assert(rosterAndPointState.harper.cost === 7, "Harper cost should match the roster table");
 assert(rosterAndPointState.tucker.bats === "L", "Tucker should be a left-handed batter");
 assert(rosterAndPointState.tucker.power === 6, "Tucker power should match the roster table");
 assert(rosterAndPointState.tucker.meet === 5, "Tucker meet should match the roster table");
@@ -2582,17 +2592,17 @@ assert(rosterAndPointState.arraez.power === 1, "Arraez power should match the ro
 assert(rosterAndPointState.arraez.meet === 10, "Arraez meet should match the roster table");
 assert(rosterAndPointState.arraez.run === 5, "Arraez run should match the roster table");
 assert(rosterAndPointState.arraez.infieldDefense === 6, "Arraez infield defense should match the roster table");
-assert(rosterAndPointState.arraez.outfieldDefense === 2, "Arraez outfield defense should match the roster table");
-assert(rosterAndPointState.arraez.arm === 7, "Arraez arm should match the roster table");
+assert(rosterAndPointState.arraez.outfieldDefense === 4, "Arraez outfield defense should match the roster table");
+assert(rosterAndPointState.arraez.arm === 6, "Arraez arm should match the roster table");
 assert(rosterAndPointState.arraez.cost === 5, "Arraez cost should match the roster table");
 assert(rosterAndPointState.wittjr.bats === "R", "Witt Jr. should be a right-handed batter");
 assert(rosterAndPointState.wittjr.power === 6, "Witt Jr. power should match the roster table");
 assert(rosterAndPointState.wittjr.meet === 5, "Witt Jr. meet should match the roster table");
-assert(rosterAndPointState.wittjr.run === 9, "Witt Jr. run should match the roster table");
+assert(rosterAndPointState.wittjr.run === 8, "Witt Jr. run should match the roster table");
 assert(rosterAndPointState.wittjr.infieldDefense === 8, "Witt Jr. infield defense should match the roster table");
 assert(rosterAndPointState.wittjr.outfieldDefense === 4, "Witt Jr. outfield defense should match the roster table");
 assert(rosterAndPointState.wittjr.arm === 7, "Witt Jr. arm should match the roster table");
-assert(rosterAndPointState.wittjr.cost === 6, "Witt Jr. cost should match the roster table");
+assert(rosterAndPointState.wittjr.cost === 5, "Witt Jr. cost should match the roster table");
 assert(rosterAndPointState.goldschmidt.bats === "R", "Goldschmidt should be a right-handed batter");
 assert(rosterAndPointState.goldschmidt.power === 7, "Goldschmidt power should match the roster table");
 assert(rosterAndPointState.goldschmidt.meet === 6, "Goldschmidt meet should match the roster table");
@@ -2833,16 +2843,16 @@ assert(rosterAndPointState.phillips.fielding === 5, "Phillips fielding should ma
 assert(rosterAndPointState.phillips.stamina === 3, "Phillips stamina should match the pitcher roster table");
 assert(rosterAndPointState.phillips.cost === 2, "Phillips pitcher cost should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.throws === "R", "Enriquez should be a right-handed pitcher");
-assert(rosterAndPointState.enriquez.fastKmh === 166, "Enriquez fastball should match the pitcher roster table");
+assert(rosterAndPointState.enriquez.fastKmh === 168, "Enriquez fastball should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.rightBreak === 3, "Enriquez right break should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.leftBreak === 2, "Enriquez left break should match the pitcher roster table");
-assert(rosterAndPointState.enriquez.slowChange === 2, "Enriquez slow change should match the pitcher roster table");
-assert(rosterAndPointState.enriquez.fastChange === 4, "Enriquez fast change should match the pitcher roster table");
+assert(rosterAndPointState.enriquez.slowChange === 3, "Enriquez slow change should match the pitcher roster table");
+assert(rosterAndPointState.enriquez.fastChange === 5, "Enriquez fast change should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.control === 5, "Enriquez control should match the pitcher roster table");
-assert(rosterAndPointState.enriquez.stuff === 6, "Enriquez stuff should match the pitcher roster table");
+assert(rosterAndPointState.enriquez.stuff === 7, "Enriquez stuff should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.fielding === 3, "Enriquez fielding should match the pitcher roster table");
 assert(rosterAndPointState.enriquez.stamina === 3, "Enriquez stamina should match the pitcher roster table");
-assert(rosterAndPointState.enriquez.cost === 1, "Enriquez pitcher cost should match the pitcher roster table");
+assert(rosterAndPointState.enriquez.cost === 2, "Enriquez pitcher cost should match the pitcher roster table");
 assert(rosterAndPointState.glasnow.throws === "R", "Glasnow should be a right-handed pitcher");
 assert(rosterAndPointState.glasnow.fastKmh === 158, "Glasnow fastball should match the pitcher roster table");
 assert(rosterAndPointState.glasnow.rightBreak === 8, "Glasnow right break should match the pitcher roster table");
@@ -2880,13 +2890,13 @@ assert(dodgersDefaultCostState.baseline === dodgersDefaultCostState.teamPointLim
   "default point limit should equal the Dodgers full roster cost");
 assert(dodgersDefaultCostState.increased === dodgersDefaultCostState.baseline + 2,
   "default limit calculation should follow changes to Dodgers player costs");
-assert(rosterAndPointState.teamPointLimit === 73, "current Dodgers default roster should total 73 points");
-assert(rosterAndPointState.defaultAwayPitcherCost === 35, "default away pitcher cost should remain visible in the point breakdown");
-assert(rosterAndPointState.defaultHomePitcherCost === 35, "default home pitcher cost should remain visible in the point breakdown");
-assert(rosterAndPointState.overLimitDisabled === true, "teams over 73 combined points should not be startable");
-assert(rosterAndPointState.overLimitText.includes("/73"), "menu should show the 73-point combined limit");
-assert(rosterAndPointState.pitcherOverLimitDisabled === true, "pitcher-heavy teams over 73 combined points should not be startable");
-assert(rosterAndPointState.pitcherOverLimitText.includes("/73"), "menu should show the combined pitcher point total");
+assert(rosterAndPointState.teamPointLimit === 74, "current Dodgers default roster should total 74 points");
+assert(rosterAndPointState.defaultAwayPitcherCost === 36, "default away pitcher cost should remain visible in the point breakdown");
+assert(rosterAndPointState.defaultHomePitcherCost === 36, "default home pitcher cost should remain visible in the point breakdown");
+assert(rosterAndPointState.overLimitDisabled === true, "teams over 74 combined points should not be startable");
+assert(rosterAndPointState.overLimitText.includes("/74"), "menu should show the 74-point combined limit");
+assert(rosterAndPointState.pitcherOverLimitDisabled === true, "pitcher-heavy teams over 74 combined points should not be startable");
+assert(rosterAndPointState.pitcherOverLimitText.includes("/74"), "menu should show the combined pitcher point total");
 assert(/^\d+\/15 P$/.test(rosterAndPointState.awayFielderPointText), "bench total should show its separate 15-point limit");
 assert(rosterAndPointState.overLimitBatterDisabled === true, "chooser should disable players that would exceed the team point limit");
 assert(rosterAndPointState.overLimitPickBlocked === true, "selecting an over-limit player should be ignored");
@@ -3004,7 +3014,7 @@ const singlePlayerOpponentState = JSON.parse(runInGame(
 ));
 
 assert(singlePlayerOpponentState.preStartHomeCost > 59, "Dendos should be allowed to exceed the normal point limit as a CPU opponent");
-assert(singlePlayerOpponentState.preStartAwayCost <= 73, "single-player Dendos mode should keep the player roster under the normal point limit");
+assert(singlePlayerOpponentState.preStartAwayCost <= 74, "single-player Dendos mode should keep the player roster under the normal point limit");
 assert(singlePlayerOpponentState.preStartDisabled === false, "single-player mode should remain startable with Dendos as the over-limit CPU opponent");
 assert(singlePlayerOpponentState.preStartHomeLabel === "デンドーズ", "single-player mode should label the home team as Dendos when selected");
 assert(singlePlayerOpponentState.preStartPitchers.join(",") === "cyyoung,sawamura,clemens,johnson,maddux", "Dendos should use the requested elite pitching staff");
@@ -3154,14 +3164,56 @@ assert(teamPresetSelectionState.awayLabel === "デンドーズ", "Team A label s
 assert(teamPresetSelectionState.homeLabel === "タイガース", "Team B label should follow the selected preset");
 assert(teamPresetSelectionState.awayCost > 59, "Dendos should exceed the normal point limit");
 assert(teamPresetSelectionState.awayPointText.includes("制限なし"), "Dendos point status should show no limit");
-assert(!teamPresetSelectionState.awayPointText.includes("/73"), "Dendos point status should not show the normal limit");
-assert(teamPresetSelectionState.homePointText.includes("/73"), "non-Dendos teams should keep the normal limit");
+assert(!teamPresetSelectionState.awayPointText.includes("/74"), "Dendos point status should not show the normal limit");
+assert(teamPresetSelectionState.homePointText.includes("/74"), "non-Dendos teams should keep the normal limit");
 assert(teamPresetSelectionState.startDisabled === false, "Dendos as Team A should remain startable despite exceeding the limit");
 assert(teamPresetSelectionState.awayPitchers.join(",") === "cyyoung,sawamura,clemens,johnson,maddux", "Dendos preset should apply the elite pitching staff to Team A");
 assert(teamPresetSelectionState.homePitchers.join(",") === "melton,valdes,jansen,summers,hanifee", "Tigers preset should apply to Team B");
 assert(teamPresetSelectionState.homeBatters.R === "zaiahope" && teamPresetSelectionState.homeBatters.DH === "carpenter", "Tigers preset should use Zaia Hope in the outfield and Carpenter at DH");
 assert(teamPresetSelectionState.awayOtaniAllowed === true, "Dendos teams should still allow player swaps without point-limit blocking");
 assert(!rosterAndPointState.escapedChooserHtml.includes("<img src=x"), "player chooser should not render saved player names as HTML");
+
+const allstarGame = JSON.parse(runInGame(
+  context,
+  `(() => {
+    modeSelect.value = "versus";
+    awayPresetSelect.value = homePresetSelect.value = "allstar";
+    readMenu();
+    updateMenuPointStatus();
+    const enabled = !startButton.disabled;
+    startGame();
+    const teams = teamIds.map(team => ({
+      starter: selected[team].activePitcherId,
+      pitchers: selected[team].pitchers.map(p => p.id),
+      order: selected[team].batters.map(b => b.role + ":" + b.player.id),
+      bench: getAvailableBenchEntries(team).map(b => b.player.id),
+      cost: getMenuBenchTeamCost(team),
+      unlimited: !doesMenuPointLimitApply(team),
+      cap: getMenuPresetMaxPlayerCost(team)
+    }));
+    const offense = battingTeam, defense = fieldingTeam();
+    const [ph, , pr] = getAvailableBenchEntries(offense);
+    const [, sub] = getAvailableBenchEntries(defense);
+    const changes = [
+      changePitcher(defense, "shohei") && activePitcher.id === "shohei",
+      substituteDefender(defense, "SS", sub.player) && findLineupEntryByPlayerId(defense, "caminero")?.role === "SS",
+      substituteCurrentBatter(offense, ph.player) && activeBatter.id === "freeman"
+    ];
+    bases.first = makeBaseRunner(activeBatter);
+    changes.push(substituteRunner(offense, "first", pr.player) && bases.first.id === "acunajr");
+    const playing = gamePhase === "playing";
+    showMenu();
+    return JSON.stringify({enabled, teams, changes, playing});
+  })()`
+));
+assert(allstarGame.enabled && allstarGame.playing, "All-Star vs All-Star should start with both full benches");
+for (const team of allstarGame.teams) {
+  assert(team.starter === "misiorowski" && team.pitchers.join(",") === "misiorowski,yamamoto,skubal,shohei,skenes", "All-Star pitching staff");
+  assert(team.order.join(",") === "R:otani,C:judge,2B:harper,SS:delacruz,L:pca,DH:alvarez,CA:willsmith", "All-Star positions and order");
+  assert(team.bench.join(",") === "freeman,caminero,acunajr" && team.cost === 18, "All-Star bench");
+  assert(team.unlimited && team.cap === 10, "All-Star limits");
+}
+assert(allstarGame.changes.every(Boolean), "All-Star pitching, defense, pinch hitting and pinch running substitutions");
 
 const allstarPresetState = JSON.parse(runInGame(
   context,
@@ -3171,7 +3223,6 @@ const allstarPresetState = JSON.parse(runInGame(
     homePresetSelect.value = "dodgers";
     readMenu();
     updateMenuPointStatus();
-    const beforeSelection = { ...menuSelection.away, lineupOrder: [...menuSelection.away.lineupOrder] };
     const beforeOrder = getMenuLineupOrder("away").join(",");
     openPlayerChooser({ dataset: { team: "away", role: "R", kind: "batter" } });
     const chooserOpened = !playerChooser.classList.contains("hidden") && chooserOptions.innerHTML !== "";
@@ -3204,7 +3255,6 @@ const allstarPresetState = JSON.parse(runInGame(
       chooserOpened,
       ruthUnavailable,
       shutoUnavailable,
-      beforeSelection,
       beforeOrder,
       afterSelectRight,
       afterSelectAffordable,
@@ -3225,12 +3275,6 @@ assert(allstarPresetState.shutoUnavailable === false, "All-Star should allow any
 assert(allstarPresetState.afterSelectAffordable === "shuto", "All-Star right fielder should change when the player is within the cap");
 assert(allstarPresetState.moved === true && allstarPresetState.swapped === true, "All-Star lineup order should be editable");
 assert(allstarPresetState.beforeOrder === "R,C,2B,SS,L,DH,CA", "All-Star batting order should match the requested order");
-assert(allstarPresetState.beforeSelection.pitcher === "shohei" && allstarPresetState.beforeSelection.pitcher2 === "yamamoto", "All-Star pitchers should stay fixed after reset");
-assert(allstarPresetState.beforeSelection.pitcher3 === "misiorowski" && allstarPresetState.beforeSelection.pitcher4 === "skubal" && allstarPresetState.beforeSelection.pitcher5 === "wheeler", "All-Star reserve pitchers should stay fixed");
-assert(allstarPresetState.beforeSelection.R === "otani" && allstarPresetState.beforeSelection.C === "judge" && allstarPresetState.beforeSelection.L === "acunajr", "All-Star outfield should match the requested members");
-assert(allstarPresetState.beforeSelection.CA === "calraleigh" && allstarPresetState.beforeSelection.SS === "wittjr" && allstarPresetState.beforeSelection["2B"] === "harper" && allstarPresetState.beforeSelection.DH === "freeman", "All-Star infield, catcher, and DH should match the requested members");
-assert(allstarPresetState.beforeSelection.bench1 === "trout" && allstarPresetState.beforeSelection.bench2 === "goldschmidt" && allstarPresetState.beforeSelection.bench3 === "schwarber", "All-Star bench fielders should match the requested members");
-assert(allstarPresetState.beforeSelection.lineupOrder.join(",") === "R,C,2B,SS,L,DH,CA", "All-Star preset should use the requested batting order");
 // 選手を入れ替えられるようになったので、リセットは他チームと同じく全消去になる
 assert(allstarPresetState.afterReset.pitcher === "" && allstarPresetState.afterReset.R === "", "All-Star reset should clear the roster like any editable team");
 
@@ -11081,7 +11125,7 @@ assert(lowControlPitchState.lowTotalMiss > lowControlPitchState.averageTotalMiss
 assert(lowControlPitchState.lowSpread > lowControlPitchState.averageSpread && lowControlPitchState.averageSpread > lowControlPitchState.highSpread, "lower control should create much wider ordinary pitch scatter");
 assert(lowControlPitchState.edgeFastTotalMiss > lowControlPitchState.lowTotalMiss, "poor-control edge fastballs should be even harder to command");
 
-const finalBottomMercyState = JSON.parse(runInGame(
+const finalBottomLeadState = JSON.parse(runInGame(
   context,
   `(() => {
     startGame();
@@ -11127,90 +11171,59 @@ const finalBottomMercyState = JSON.parse(runInGame(
   })()`
 ));
 
-assert(finalBottomMercyState.alreadyLeadingAtBottom.gamePhase === "gameover", "final bottom should end immediately when the second batting team already leads");
-assert(finalBottomMercyState.alreadyLeadingAtBottom.message.includes("チームB勝利"), "final bottom early finish should award the win to the second batting team");
-assert(finalBottomMercyState.takesLeadDuringBottom.gamePhase === "gameover", "final bottom should end as soon as the second batting team takes the lead");
-assert(finalBottomMercyState.takesLeadDuringBottom.message.includes("3-4"), "final bottom early finish should keep the final score");
-assert(finalBottomMercyState.notFinalBottom.gamePhase === "playing", "non-final bottom lead should not trigger the early finish");
+assert(finalBottomLeadState.alreadyLeadingAtBottom.gamePhase === "gameover", "final bottom should end immediately when the second batting team already leads");
+assert(finalBottomLeadState.alreadyLeadingAtBottom.message.includes("チームB勝利"), "final bottom early finish should award the win to the second batting team");
+assert(finalBottomLeadState.takesLeadDuringBottom.gamePhase === "gameover", "final bottom should end as soon as the second batting team takes the lead");
+assert(finalBottomLeadState.takesLeadDuringBottom.message.includes("3-4"), "final bottom early finish should keep the final score");
+assert(finalBottomLeadState.notFinalBottom.gamePhase === "playing", "non-final bottom lead should not trigger the early finish");
 
-const mercyRuleState = JSON.parse(runInGame(
+const regulationState = JSON.parse(runInGame(
   context,
   `(() => {
-    startGame();
-    firstBatTeam = "away";
-    battingTeam = "home";
-    inning = 5;
-    half = "bottom";
-    scores = { away: 2, home: 11 };
-    gamePhase = "playing";
-    addRunsToBattingTeam(1);
-    __advanceTime(gameEndResultDelayMs + 100);
-    updatePendingGameEnd();
-    const bottomFifthTenRunLead = { gamePhase, message, scores: { ...scores } };
-
-    startGame();
-    firstBatTeam = "away";
-    battingTeam = "home";
-    inning = 7;
-    half = "bottom";
-    scores = { away: 4, home: 10 };
-    gamePhase = "playing";
-    addRunsToBattingTeam(1);
-    __advanceTime(gameEndResultDelayMs + 100);
-    updatePendingGameEnd();
-    const bottomSeventhSevenRunLead = { gamePhase, message, scores: { ...scores } };
-
-    startGame();
-    firstBatTeam = "away";
-    battingTeam = "away";
-    inning = 5;
-    half = "top";
-    scores = { away: 12, home: 2 };
-    gamePhase = "playing";
-    changeSide();
-    __advanceTime(gameEndResultDelayMs + 100);
-    updatePendingGameEnd();
-    const awayLeadAfterTopFifth = { gamePhase, inning, half, battingTeam };
-
-    startGame();
-    firstBatTeam = "away";
-    battingTeam = "home";
-    inning = 5;
-    half = "bottom";
-    scores = { away: 12, home: 2 };
-    gamePhase = "playing";
-    changeSide();
-    __advanceTime(gameEndResultDelayMs + 100);
-    updatePendingGameEnd();
-    const awayLeadAfterBottomFifth = { gamePhase, message };
-
-    startGame();
-    firstBatTeam = "away";
-    battingTeam = "away";
-    inning = 7;
-    half = "top";
-    scores = { away: 3, home: 10 };
-    gamePhase = "playing";
-    changeSide();
-    __advanceTime(gameEndResultDelayMs + 100);
-    updatePendingGameEnd();
-    const homeLeadAfterTopSeventh = { gamePhase, message };
-
-    return JSON.stringify({
-      bottomFifthTenRunLead,
-      bottomSeventhSevenRunLead,
-      awayLeadAfterTopFifth,
-      awayLeadAfterBottomFifth,
-      homeLeadAfterTopSeventh
-    });
+    const results = [];
+    const savedInnings = inningsSelect.value, savedFirst = firstBatSelect.value;
+    for (const length of [1, 2, 3, 5, 7, 9]) {
+      for (const first of teamIds) {
+        const second = first === "away" ? "home" : "away";
+        for (const leader of [first, second]) {
+          inningsSelect.value = String(length);
+          firstBatSelect.value = first;
+          startGame();
+          const turns = [];
+          while (turns.length < 2 * length && gamePhase !== "gameover") {
+            // 9回制では旧基準の10点差・7点差にちょうど達する場合も再現する。
+            if (battingTeam === leader) {
+              if (length === 9) {
+                if (leader === first && inning === 5) addRunsToBattingTeam(10);
+                if (leader === second && inning === 7) addRunsToBattingTeam(7);
+              } else {
+                addRunsToBattingTeam(length === 1 ? 1 : inning === 1 ? 12 : 1);
+              }
+            }
+            turns.push([inning, half, battingTeam]);
+            if (!pendingGameEnd) {
+              count.outs = 3;
+              if (!maybeDelayGameEndAfterFinalOut()) changeSide();
+            }
+            __advanceTime(gameEndResultDelayMs + 100);
+            updatePendingGameEnd();
+          }
+          results.push({length, first, second, leader, turns, gamePhase, message});
+        }
+      }
+    }
+    inningsSelect.value = savedInnings;
+    firstBatSelect.value = savedFirst;
+    return JSON.stringify(results);
   })()`
 ));
-
-assert(mercyRuleState.bottomFifthTenRunLead.gamePhase === "gameover" && mercyRuleState.bottomFifthTenRunLead.message.includes("コールドゲーム"), "a ten-run lead from the fifth inning onward should end the game when the second batting team leads");
-assert(mercyRuleState.bottomSeventhSevenRunLead.gamePhase === "gameover" && mercyRuleState.bottomSeventhSevenRunLead.message.includes("コールドゲーム"), "a seven-run lead from the seventh inning onward should end the game when the second batting team leads");
-assert(mercyRuleState.awayLeadAfterTopFifth.gamePhase === "playing" && mercyRuleState.awayLeadAfterTopFifth.half === "bottom", "the first batting team should not win by mercy rule until the second batting team gets its bottom-half chance");
-assert(mercyRuleState.awayLeadAfterBottomFifth.gamePhase === "gameover" && mercyRuleState.awayLeadAfterBottomFifth.message.includes("コールドゲーム"), "a ten-run lead should end after the fifth inning is complete");
-assert(mercyRuleState.homeLeadAfterTopSeventh.gamePhase === "gameover" && mercyRuleState.homeLeadAfterTopSeventh.message.includes("コールドゲーム"), "the second batting team should not need to bat when already leading by seven after the top of the seventh");
+for (const {length, first, second, leader, turns, gamePhase, message} of regulationState) {
+  const expected = length * 2 - Number(length > 1 && leader === second);
+  assert(turns.length === expected && gamePhase === "gameover", "large leads must respect regulation length: " + JSON.stringify(turns));
+  assert(turns.every(([n, side, team], i) => n === 1 + Math.floor(i / 2) &&
+    side === (i % 2 ? "bottom" : "top") && team === (i % 2 ? second : first)), "every scheduled half must be played");
+  assert(!message.includes("コールド"), "score margin must never appear as the finish reason");
+}
 
 const extraInningTiebreakState = JSON.parse(runInGame(
   context,
