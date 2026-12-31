@@ -48,6 +48,29 @@ simulate(read("fireworks-stands.js"),function(){
     const atFence=contact.pointAt(start);
     assert(Math.abs(atFence.x-fence.point.x)<.01);
     assert(Math.abs(atFence.y-(fence.point.y-getDefenseBallVisualHeightOffset(height,hit)))<.01);
+    if(contact.kind==="outside"){
+      // 位置だけでなく、柵をまたぐ前後の画面投影速度も連続する。
+      const dt=.001;
+      const before=liveBallPoint(hit,path,start-dt);
+      const y=before.y-getDefenseBallVisualHeightOffset(liveBallHeight(hit,path,start-dt),hit);
+      const after=contact.pointAt(start+dt);
+      assert(Math.hypot(after.x+before.x-2*atFence.x,after.y+y-2*atFence.y)/dt<12);
+      // 左右どちらへの場外弾でも、カメラが球を追い越さないこと。
+      const previous=defenseState, clock=gameClock.sampled;
+      gameClock.sampled=10000;
+      defenseState={...previous,active:true,battedBall:hit,standLanding:contact,clearedFence:true};
+      let lastX;
+      for(let i=0;i<=60;i++){
+        const t=lerp(start,time,i/60);
+        defenseState.startTime=gameNow()-t*1000;
+        const camera=getHomeRunCameraOffset();
+        const x=contact.pointAt(t).x*camera.scale+camera.x;
+        if(i) assert((x-lastX)*direction.x>=-1e-6);
+        lastX=x;
+      }
+      defenseState=previous;
+      gameClock.sampled=clock;
+    }
     let last=atFence;
     for(let i=1;i<=120;i++){
       const p=contact.pointAt(lerp(start,time,i/120));
@@ -64,6 +87,7 @@ simulate(read("fireworks-stands.js"),function(){
   }
   check(0,225,"rail");
   check(0,480,"board");
+  check(0,1600,"outside");
   for(const side of [-1,1]){
     check(side*.47,400,"lower");
     check(side*.47,530,"aisle");

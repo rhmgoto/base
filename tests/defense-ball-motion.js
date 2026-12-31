@@ -221,6 +221,18 @@ const result = vm.runInContext(`(() => {
         });
     });
   }
+  // 同じ打者・初速でも、回転によって内野を越えて沈む球と伸びる球が生まれる。
+  activeBatter = { ...activeBatter, meet: 7, power: 6 };
+  const drive = (angle, driveSpin) => makeContactDrive({
+    swingType: 'strong', unifiedQuality: .67, exitVelocity: .9, liftGrade: .7,
+    direction: {x: 0, y: -1}, driveSpin
+  }, angle, false).battedProfile.driveArc;
+  const low = drive(8, 0), sink = drive(16, 0), carry = drive(16, .8);
+  checks.lowDriveClearsInfield = low.trajectory === 'liner' && low.angle > 10
+    && low.rangeMeters > 45 && low.rangeMeters < 75;
+  checks.linerDropsShort = sink.speedKmh === carry.speedKmh && sink.rangeMeters > 45
+    && sink.rangeMeters < 75 && carry.rangeMeters > 75 && sink.seconds < carry.seconds;
+  checks.flyUnaffected = drive(25, 0).rangeMeters === drive(25, .8).rangeMeters;
   return checks;
 })()`, context);
 for (const [name, passed] of Object.entries(result)) assert(passed, name);

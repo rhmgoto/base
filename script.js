@@ -10124,13 +10124,20 @@ function makeContactDrive(profile, angle, lineRoll) {
   const slug = ramp(power, 4, 10);
   const precision = ramp(activeBatter.meet, 5, 10) * (1 - slug);
   const q = profile.unifiedQuality;
-  const trajectory = angle < 8 ? "grounder" : angle < 22 ? "liner" : "fly";
   const initial = clamp(137 - 7 * (1 - ramp(power, 3, 5)) * (1 - precision) + (q - .65) * 88 + 3.55 * (power - 5)
     + 12 * (profile.liftGrade - .55) + 6 * (profile.exitVelocity - .8), 88, 184);
   const driven = impactTuning.drives ? Math.max(profile.yellow?.weight??0,
     strikeTuning.drives ? profile.strike?.weight??0 : 0) : 0;
   const speedKmh = Math.min(184, initial * (1 + contactExitGain(profile, angle) + impactSpeedGain(profile,initial)
     + driven * (impactTuning.aggressive ? .034 : .013) * (1-ramp(angle,18,26)) * (1-ramp(initial,158,179))));
+  // 強振で低く捉えた快打の一部を内野の頭上に通す。ゴロ狙いの操作は維持。
+  const spin = profile.driveSpin;
+  if (spin != null && profile.swingType==="strong" && angle<15) {
+    const lift = ramp(angle,3.5,8)*(1-ramp(angle,9,15))*(1-ramp(spin,.10,.64))
+      * ramp(speedKmh,122,139)*(1-ramp(speedKmh,151,160));
+    angle += 6.4*lift;
+  }
+  const trajectory = angle < 8 ? "grounder" : angle < 22 ? "liner" : "fly";
   const strength = clamp(speedKmh / 127, .65, 1.4);
   if (trajectory === "grounder") {
     return makeGrounderOutResultFromProfile({
@@ -10142,15 +10149,23 @@ function makeContactDrive(profile, angle, lineRoll) {
   const theta = degreesToRadians(angle);
   const speed = speedKmh / 3.6;
   // 回転による伸びと失速。球場や守備位置を参照せず、自由飛行の距離を先に決める。
-  const spin = profile.driveSpin;
-  const dip = spin == null ? 0 : (1 - ramp(spin, -.45, .02)) * ramp(angle, 10, 15)
+  const baseDip = spin == null ? 0 : (1 - ramp(spin, -.45, .02)) * ramp(angle, 10, 15)
     * (1 - ramp(angle, 20, 25)) * (1 - ramp(speedKmh, 153, 163));
   const backspin = spin == null ? 0 : ramp(speedKmh + spin * 4, 158, 163)
     * ramp(angle, 13, 17) * (1 - ramp(angle, 23, 36));
   const drag = spin == null ? 0 : .09 * ramp(angle, 35, 49);
   const carryScale = .71 - .102 * ramp(power, 8, 10) + .23 * (1 - ramp(angle, 15, 30))
-    + .26 * backspin - .28 * dip - drag;
-  const range = speed ** 2 * Math.sin(2 * theta) / 9.80665 * carryScale;
+    + .26 * backspin - .28 * baseDip - drag;
+  const freeRange = speed ** 2 * Math.sin(2 * theta) / 9.80665;
+  const initialRange = freeRange * carryScale;
+  // 低い快打のうち、順回転～弱い逆回転の球は外野で沈みやすい。
+  // 既に短い球と長打域は除き、守備位置や安打判定は参照しない。
+  const sink = spin == null || trajectory !== "liner" ? 0 :
+    ramp(angle,9,13) * (1-ramp(angle,20,22)) * ramp(speedKmh,122,137)
+    * (1-ramp(speedKmh,156,165)) * (1-ramp(spin,.12,.76))
+    * ramp(initialRange,54,76) * (1-ramp(initialRange,85,100));
+  const dip = lerp(baseDip,1,sink);
+  const range = initialRange - freeRange * .28 * (dip-baseDip);
   // 滞空の長い打球ほど終盤に減速。中弾道の強打には大きな飛距離を残す。
   const loft = ramp(angle, 31, 39);
   const rangeMeters = spin == null ? range : range - Math.max(0, range - 119) * (.40 + .30 * loft)
@@ -23271,10 +23286,20 @@ function getFireworksLanding(hit, path) {
   const fan=fireworksOutfield?.terraces?.findFan(contact,home);
   if(fan) fan.radius=fireworksBallRadius(hit,contact.depth)/fan.size;
   const start = path.wallTime;
-  const time = start + Math.min(hit.ballTime-start, Math.max(fan ? .23 : .16, hi-start));
+  const outside = contact.kind==="outside";
+  const time = outside ? hi : start + Math.min(hit.ballTime-start, Math.max(fan ? .23 : .16, hi-start));
   const atWall = sample(start);
   atWall.y = path.fence.point.y-getDefenseBallVisualHeightOffset(atWall.height+rim,hit);
   const from=flightFraction(start/hit.ballTime), to=flightFraction(hi/hit.ballTime);
+  // 場外弾は柵直前の描画上の傾きを引き継ぐ。飛行距離をパラメータにした
+  // 放物線で樹冠までつなぐと、横速度と縦速度の両方が柵の前後で連続になる。
+  let bend=0;
+  if(outside && from>0){
+    const step=Math.min(.0001,from);
+    const liftAt=u=>getDefenseBallVisualHeightOffset(getBattedBallFlightHeight(u,hit),hit);
+    const slope=hit.target.y-hit.origin.y-(liftAt(from)-liftAt(from-step))/step;
+    bend=(contact.y-atWall.y)-slope*(to-from);
+  }
   return {...contact, fan, start, time, pointAt(t) {
     if (t<=start) return atWall;
     if (t>=time) return contact;
@@ -23283,7 +23308,8 @@ function getFireworksLanding(hit, path) {
     const elapsed=lerp(start,hi,(t-start)/(time-start));
     const p=sample(elapsed);
     const u=clamp((flightFraction(elapsed/hit.ballTime)-from)/Math.max(1e-9,to-from),0,1);
-    p.y=lerp(atWall.y,contact.y,u)-(p.height-lerp(atWall.height,contact.height,u));
+    const curve=outside ? bend*u*(1-u) : p.height-lerp(atWall.height,contact.height,u);
+    p.y=lerp(atWall.y,contact.y,u)-curve;
     return p;
   }};
 }
@@ -25232,10 +25258,24 @@ function getHomeRunCameraOffset() {
     const reaction=landing.fan && defenseState.clearedFence && !matchView?.prefs.motion && !matchView?.prefs.camera
       ? reliefSmooth(landing.start,landing.time+.35,elapsedSeconds)*(.31/landing.fan.size) : 0;
     const scale=(lerp(fixed.scale,fieldTuning.wallZoom,follow)+.15*settle+reaction)*(matchView?.prefs.camera===2?.90:1);
-    const x=lerp(fixed.x,canvas.width*.5-lerp(ball.x,landing.x,settle)*scale,follow);
     const y=lerp(fixed.y,canvas.height*.54-lerp(ball.y-lift*.76,landing.y,settle)*scale,follow);
     // 球を画面外に出さず、着弾直前は客席を固定して落下を見せる。
     const p=elapsedSeconds>=landing.start ? landing.pointAt(elapsedSeconds) : {x:ball.x,y:ball.y-lift};
+    if(landing.kind==="outside"){
+      // 着弾点を先回りすると画面上で球が逆走する。残りの横距離に応じて
+      // 追従速度を球速からゼロまで落とし、球を進行方向に抜けさせる。
+      const span=landing.x-landing.pointAt(landing.start).x;
+      const lead=clamp(span*.65,-280,280);
+      const remaining=Math.abs(landing.x-p.x);
+      const offset=lead ? lead*Math.max(0,1-remaining/(2*Math.abs(lead)))**2 : 0;
+      const pan=lerp(fixed.x,canvas.width*.5-(p.x-offset)*scale,follow);
+      // 上下の画面端でも追従速度を連続させる。
+      const band=180, lo=140-p.y*scale, hi=canvas.height-65-p.y*scale;
+      const ease=d=>Math.max(0,d+band)**2/(4*band);
+      const tilt=y<lo+band ? lo+ease(y-lo) : y>hi-band ? hi-ease(hi-y) : y;
+      return {x:pan,y:tilt,scale};
+    }
+    const x=lerp(fixed.x,canvas.width*.5-lerp(ball.x,landing.x,settle)*scale,follow);
     return {x:clamp(x,90-p.x*scale,canvas.width-90-p.x*scale),
       y:clamp(y,140-p.y*scale,canvas.height-65-p.y*scale),scale};
   }
