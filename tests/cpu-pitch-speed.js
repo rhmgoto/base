@@ -3,8 +3,9 @@
 const {simulate}=require("./audit-harness");
 function measure(){
   const n=6000;
-  // Same 12 counts and release RNG on the previous strategy (ed0ea6d).
-  const baseline=[4424,3520,2903,2135,1485];
+  // Fixed counts, presets and release RNG before adding the inside/late mix.
+  const baseline=[4859,3501,2064,1519,1063];
+  const zoneBefore=[5635,5411,5317,5277,5232];
   const rows=[];
   modeSelect.value="watch";firstBatSelect.value="away";
   let clock=10000,seed;
@@ -18,6 +19,7 @@ function measure(){
     setMatchup();
     const r={lv,n,center:0,near:0,change:0,hold:0,large:0,up:0,down:0,slowLate:0,quickEarly:0,quickMid:0,zone:0};
     const seen=new Set();
+    Object.assign(r,{inside:0,outside:0,lateUp:0,lateDown:0});
     for(let i=0;i<n;i++){
       seed=941107+i*1979;
       Object.assign(count,{balls:i%4,strikes:Math.floor(i/4)%3,outs:1});
@@ -28,6 +30,14 @@ function measure(){
       const cmd=computerPitchPlan=cpuAI.choose(),seg=cmd.speedChangeSegments[0];
       const hold=seg?.holdToPlate;
       if(cmd.decision.side===0)r.center++;
+      if(!cmd.decision.tempt && cmd.decision.side) {
+        if(cmd.decision.side<0)r.inside++;
+        else r.outside++;
+        if(hold && seg.start>=.70){
+          if(seg.direction>0)r.lateUp++;
+          else r.lateDown++;
+        }
+      }
       if(seg)r.change++;
       if(hold){
         r.hold++;
@@ -67,13 +77,21 @@ function measure(){
       if(Math.abs(ball.plateCrossingX-field.plateX)<=12)r.near++;
       if(ball.touchedPlate)r.zone++;
     }
-    if(lv===1)assert.equal(r.center,baseline[0]);
-    else assert(Math.abs(r.center/baseline[lv-1]-.70)<.03);
+    if(lv===1){
+      assert.equal(r.center,baseline[0]);
+      assert.equal(r.zone,zoneBefore[0]);
+      assert.equal(r.hold,158);
+    }else{
+      assert(r.center<=baseline[lv-1] && r.center>baseline[lv-1]*.90);
+      assert(r.zone>=zoneBefore[lv-1],"more balls at Lv"+lv);
+      assert(r.inside>r.outside && r.outside>r.inside*.3,"corner mix at Lv"+lv);
+      assert(r.lateUp>40 && r.lateDown>40,"both late shifts at Lv"+lv);
+    }
     assert.equal(seen.size,6);
     assert(r.slowLate&&r.quickEarly&&r.quickMid);
     // 全カウント均等の試験は、長押しを避ける3ボールが実戦より多い。
     // この条件での使用率も上下両方向に検査する。
-    const expectedHold=[.03,.07,.09,.17,.25][lv-1];
+    const expectedHold=[.03,.14,.18,.28,.37][lv-1];
     assert(Math.abs(r.hold/n-expectedHold)<.02,"hold rate Lv"+lv);
     rows.push(r);
   }
