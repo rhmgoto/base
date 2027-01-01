@@ -3,7 +3,7 @@ const E=require('../audit35/engine');
 const assert=require('node:assert/strict');
 function test({observe}){
  const output=[];
- const t=(ms,w=11)=>1/(1+(Math.max(0,Math.abs(ms)-w)/51)**2);
+ const t=ms=>swingTimingScore(ms,battingTiming.cpu);
  const random=Math.random;
  Math.random=()=>{throw Error('randomness in timing gate')};
  for(const side of ['L','R']){
@@ -17,7 +17,7 @@ function test({observe}){
      const a=adj(e,d);
      assert.equal(a.tq,t(e));
      assert(a.gz>=a.gb&&a.gz<=1&&a.gz<=prev+1e-12);
-     assert(a.w>=11&&a.w<=24);
+     assert(a.w>=battingTiming.cpu.justMs&&a.w<=battingTiming.cpu.justMs+courseTimingTuning.maxBonusMs);
      assert(prev-a.gz<.021);
      prev=a.gz;
      assert.equal(adj(-e,d).gz,a.gb);

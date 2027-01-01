@@ -96,6 +96,10 @@ cpuAI = (() => {
     const s=situation(),team=fieldingTeam(),d=levels[team],scout=read(s,false);
     const prior=history[battingTeam].at(-1);
     s.lastBait=prior?.bait && !prior.result && prior.batter===s.batter;
+    if(prior?.pitcher===s.pitcher){
+      s.lastDownUp=prior.downUp;
+      s.lastInOut=prior.inOut;
+    }
     const plan=AI.pitch(s,d,scout,style(team),Math.random);
     const {type,direction}=plan;
     const course={direction,intent:plan.goal,outsideBalls:plan.outsideBalls};
@@ -291,6 +295,8 @@ cpuAI = (() => {
     s.defense=visibleField(fielders);
     const scout=read(s,true);
     const a=AI.approach(s,levels[team],scout,style(team),Math.random);
+    // Only the batting side's observations of this pitcher, within this game.
+    a.repeats=AI.reversalMemory(config.learning===false?[]:history[team],s.pitcher);
     swing={a,s,d:levels[team],samples:[],action:"wait",decision:null,start:null};
     log("打席方針",{a,scout,defense:s.defense,order:s.order,level:levels[team].name,style:style(team)});
   }
@@ -348,16 +354,9 @@ cpuAI = (() => {
     log("バント再判断",{...read,elapsed,method:sw.a.method,roll:sw.a.busterRoll});
   }
   function sample(){
-    if(!swing||swing.action!=="wait")return;
+    if(!swing)return;
     const sw=swing,now=gameNow();
     sw.start??=now;
-    if(sw.startAt!=null){
-      if(now>=sw.startAt){
-        sw.action=sw.decision.action;
-        startSwing(now,sw.action);
-      }
-      return;
-    }
     const samples=sw.samples;
     // Watch play runs fixed ticks. Use elapsed ticks so skips in a previous
     // celebration cannot move a sample across a reaction/read boundary.
@@ -365,6 +364,16 @@ cpuAI = (() => {
     const ms=gameMode==="watch" ? Math.round(elapsed/tickMs)*tickMs : elapsed;
     samples.push({ms,x:ball.x,y:ball.y});
     if(samples.length>4)samples.shift();
+    // Continue watching after a take or swing for the next pitch only.
+    AI.trackReversal(sw.a,samples,field.plateY);
+    if(sw.action!=="wait" || (swingState.didSwingThisPitch&&!sw.showing))return;
+    if(sw.startAt!=null){
+      if(now>=sw.startAt){
+        sw.action=sw.decision.action;
+        startSwing(now,sw.action);
+      }
+      return;
+    }
     // Preserve the strategy's timing bias relative to the new ideal input.
     const baseLead=swingTimeAtProgress(.56,swingState.duration,battingProfiles.current);
     const leadShift=swingTimeAtProgress(.56)-baseLead;
@@ -398,6 +407,9 @@ cpuAI = (() => {
     batter.y=clamp(batter.y+clamp(y-batter.y,-max,max),box.top,box.bottom);
   }
   function finish(kind,diff,dir){
+    // Remember the delivered command, even against a human batter or if
+    // contact ended the flight before the second input.
+    const thrown=delivery;
     finishDelivery();
     const s=pending;
     if(!s||!live())return;
@@ -427,6 +439,16 @@ cpuAI = (() => {
       timing:!swung?0:contact?diff:swingState.startTime+swingTimeAtProgress(.56)-(ball.plateCrossingTime??ball.plateTime)};
     rec.method=!swung?"take":swing?.a.method??({weak:"half",strong:"full",grounder:"ground",bunt:"bunt"})[swingState.type];
     if(swing?.decision?.method)rec.method=swing.decision.method;
+    if(thrown){
+      rec.downUp=thrown.speed?.[1]?.direction===1;
+      rec.inOut=thrown.bend?.[1]?.direction===s.outside;
+    }
+    if(swing?.a.motion){
+      const {bend,shift}=swing.a.motion;
+      rec.reverseBend=bend?.dir||0;
+      rec.reverseSpeed=shift?.dir||0;
+      rec.readDelay=swing.decision?.readDelay||0;
+    }
     rec.order=s.order?.kind??"normal";
     const logbook=history[battingTeam];
     seenPitches[battingTeam]++;

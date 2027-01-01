@@ -66,7 +66,6 @@ function choices() {
   };
   const quick=p=>p.type==="fast"||p.type==="special";
   const off=p=>p.pace==="offSpeed"&&p.tempt;
-  const base=draw();
   const onTime=observations(()=>({})),late=observations(()=>({timing:85}));
   compare("11 late on fast",quick,draw({log:onTime}),draw({log:late}),20);
   const slowLog=(timing,swing=true,zone=true)=>observations(()=>({type:"slow",pace:"offSpeed",timing,swing,zone}));
@@ -77,7 +76,11 @@ function choices() {
   const low=draw({strikes:2,log:slowLog(-37,true,false)});
   compare("13 chase off-speed",off,draw({strikes:2,log:slowLog(-37,false,false)}),low,35);
   assert.ok(low[0].estimated.offChase>0);
-  compare("14 attack first pitch",p=>p.side!==0,base,draw({log:onTime}),20);
+  // 上位は通常時から中央狙いがまれ。残った中央狙いがさらに減ることを比較する。
+  const attackSample=sampleCount*5;
+  const neutral=draw({n:attackSample});
+  const reducedCenter=neutral.filter(p=>!p.side).length*.25;
+  compare("14 attack first pitch",p=>p.side!==0,neutral,draw({log:onTime,n:attackSample}),reducedCenter);
   const two=draw({strikes:2});
   compare("15 lay off balls",p=>!p.tempt,two,draw({strikes:2,log:slowLog(0,false,false)}),30);
   const recent=draw({log:observations(i=>({zone:false,swing:i<12})),n:1})[0];
@@ -124,7 +127,7 @@ function choices() {
   // same percentage margin over ten times as many samples.
   const paceSamples=sampleCount*10;
   compare("21 off-speed",p=>p.pace==="offSpeed",draw({n:paceSamples}),draw({first:true,n:paceSamples}),20*10);
-  compare("22 power hitter",p=>p.side!==0,base,draw({power:10}),25);
+  compare("22 power hitter",p=>p.side!==0,neutral,draw({power:10,n:attackSample}),reducedCenter);
   const full=draw({balls:3,strikes:2,loaded:true});
   compare("24 full count",p=>p.predicted.zone,two,full,40);
   assert.ok(full.every(p=>p.reasons.includes("押し出しを避ける")));
@@ -407,6 +410,55 @@ function parity(){
   }
   return compared;
 }
+// Against a human there is no CPU batter's read to tell the pitcher what
+// was thrown. Exercise the pitcher's own history, including two-axis pitches.
+function twoStrikeMix(){
+  modeSelect.value="single";
+  firstBatSelect.value="away";
+  const totals=[];
+  for(let level=1;level<=5;level++){
+    cpuAI.configure({home:level});
+    startGame("single");
+    assert(isPlayerBatting());
+    for(const side of ["R","L"]){
+      activeBatter={...activeBatter,bats:side};
+      activeBatterSide=side;
+      const outside=side==="R"?1:-1;
+      const history=cpuAI.inspect().history.away;
+      const tally=[level,side];
+      for(const strikes of [1,2]){
+        history.length=0;
+        Object.assign(count,{balls:1,strikes,outs:1});
+        let downUp=0,inOut=0;
+        for(let i=0;i<1200;i++){
+          const p=cpuAI.choose().decision;
+          const speed=p.speed[1]?.direction===1,escape=p.bend[1]?.direction===outside;
+          if(escape)assert.equal(p.bend[0].direction,-outside);
+          if(strikes===2){
+            assert(!(speed && history.at(-1)?.downUp));
+            assert(!(escape && history.at(-1)?.inOut));
+          }
+          downUp+=speed;
+          inOut+=escape;
+          cpuAI.prepare();
+          cpuAI.startDelivery(p);
+          cpuAI.finish("foul",0);
+          assert.equal(history.at(-1).downUp,speed);
+          assert.equal(history.at(-1).inOut,escape);
+        }
+        tally.push(downUp,inOut);
+      }
+      if(level===1)assert.deepEqual(tally.slice(2),[0,0,0,0]);
+      else {
+        assert(tally[4]>tally[2],"more deceleration followed by acceleration");
+        assert(tally[5]>tally[3],"more inside-to-outside reversals");
+      }
+      totals.push(tally);
+    }
+  }
+  return totals;
+}
+console.log("Two-strike choices [level, side, 1S speed, 1S escape, 2S speed, 2S escape]",simulate(737,twoStrikeMix));
 console.log("Pitch decisions",simulate(80511,choices));
 simulate(7,pitchLocations);
 console.log("Direct pitches per 2000 [level, 0-2, chase, take, wide chase, wide take]",simulate(621,straightBaits));

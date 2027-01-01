@@ -20,7 +20,8 @@ const BaseballStrategy = (() => {
       insideBias:[0,.12,.145,.16,.17][i],
       // 内外角の変化球を、ベース内から端へ曲げる比率。
       breakToEdge:[0,.43,.49,.54,.58][i],
-      centerScale:[1,.55,.50,.44,.38][i],
+      centerScale:[.95,.46,.36,.14,.055][i],
+      centerRecovery:[1,1,.85,.34,.16][i],
       lateBend:[0,.29,.33,.36,.38][i],
       reverseBend:[0,.18,.22,.26,.30][i],
       reverseSpeed:[0,.18,.23,.28,.33][i],
@@ -295,7 +296,7 @@ const BaseballStrategy = (() => {
     const commandCenter=type==="normal" ? Math.min(.4,need*.11) : 0;
     // ボール先行時は四球回避のため、中央を減らす度合いを緩める。
     const middle=duel.avoid?.025:clip(direct+commandCenter+(1-duel.control)*.034+(duel.secure?.18:0),.025,.94);
-    const centerScale=d.centerScale+(1-d.centerScale)*(duel.secure?.56:behind?.22:0);
+    const centerScale=d.centerScale+(1-d.centerScale)*d.centerRecovery*(duel.secure?.56:behind?.22:0);
     const challenge=d.index && !duel.secure && !behind && (danger || (first&&h.first>.1));
     const center=middle*(d.index<2?1:.70)*(1-(duel.secure||behind?0:d.insideBias*.65))
       *centerScale*(challenge?1-.65*adjust:1);
@@ -303,7 +304,14 @@ const BaseballStrategy = (() => {
     // 内角の見せ球は半個分の速球だけ。制球難・疲労時や押し出しの危険がある時は避ける。
     const showInside=outsideBalls===.5&&type==="fast"&&!duel.avoid&&!loaded&&s.balls<2
       &&duel.control>=.5&&rng()<clip(.09+adjust*(.07+.2*(h.away-h.inside)+.14*h.insideMiss),.04,.32);
-    const side=tempt?(showInside?-1:1):rng()<center?0:rng()<outside?1:-1;
+    // 追い込んだら緩急か外への切り返しを優先する。外す直球・四球回避を優先し、
+    // 二つを併用した直後はどちらも休ませる。通常の抽選にも同じ連投制限を適用。
+    const putAway=two && d.index>0 && !duel.secure && !duel.avoid && !outsideBalls && !mustThrow;
+    const finishRate=putAway ? (.15+.035*d.index)*(1-.45*fatigue)*(s.balls===2?.72:1) : 0;
+    const finishRoll=putAway?rng():1;
+    const inOut=finishRoll<finishRate && !s.lastInOut;
+    const downUp=finishRoll>=finishRate && finishRoll<2*finishRate && !s.lastDownUp && !tempt;
+    const side=tempt?(showInside?-1:1):inOut?1:rng()<center?0:rng()<outside?1:-1;
     const direction=side*s.outside;
     const bendRate=(side?.34+mix*.66:.035+mix*.23)*(1-fatigue*.29)
       *(type==="normal"?.68:1)*(d.index===0?.65:1);
@@ -399,8 +407,11 @@ const BaseballStrategy = (() => {
     // 変化中に再判断せず、リリース前に左右・緩急の操作区間をすべて決める。
     if(d.index && !duel.secure && !outsideBalls && !mustThrow){
       const variety=(1-fatigue*.4)*(behind?.74:two?1.10:1);
-      if(rng()<d.reverseSpeed*variety){
-        const firstDir=rng()<(doublePlay?.84:soft?.64:zip?.40:.5)?1:-1;
+      // 長押しで既に緩急をつける投球は、元の二段変速の頻度を保つ。
+      const reverseSpeed=(downUp && !speed[0]?.holdToPlate) || rng()<d.reverseSpeed*variety;
+      const accelerateFirst=reverseSpeed && !downUp && rng()<(doublePlay?.84:soft?.64:zip?.40:.5);
+      const firstDir=accelerateFirst?1:-1;
+      if(reverseSpeed && !(two && s.lastDownUp && firstDir<0)){
         const start=.08+rng()*.29;
         const length=(soft?.055:.09)*(.78+rng()*.55);
         speed.splice(0,speed.length,
@@ -408,29 +419,35 @@ const BaseballStrategy = (() => {
           {direction:-firstDir,start:.54+rng()*.21,end:1,byDistance:true,holdToPlate:true});
         reasons.push(firstDir>0?"加速から減速":"減速から加速");
       }
-      if(side && !tempt){
-        const draw=rng()/variety;
+      if(side && (!tempt || inOut)){
+        const draw=inOut?0:rng()/variety;
         if(draw<d.reverseBend+d.lateBend){
-          const reverse=draw<d.reverseBend;
+          const reverse=draw<d.reverseBend && !(two && side>0 && s.lastInOut);
           bend.length=0;
           if(reverse){
             // 目標側から一度逆へ振り、反対方向に長く入力して切り返す。
             step=direction*(rng()<.7?2:3);
             const start=.10+rng()*.16;
             bend.push({direction:-direction,start,end:start+.09+rng()*.055,byDistance:true});
-            reasons.push("横変化を切り返す");
+            reasons.push(side>0 && two?"内側から外へ切り返す":"横変化を切り返す");
           }else{
             reasons.push("打者手前で鋭く曲げる");
           }
           const start=reverse?.42+rng()*.16:.66+rng()*.12;
           bend.push({direction,start,end:1,byDistance:true});
           edgeFraction=.62;
-          edge=[0,.74,.79,.84,.86][d.index]+(side>0?.04:0)-(behind?.08:0)-(s.balls>=2?.08:0);
+          edge=tempt?(s.balls<2?1.53:1.41):
+            [0,.74,.79,.84,.86][d.index]+(side>0?.04:0)-(behind?.08:0)-(s.balls>=2?.08:0);
         }else if(bend.length && rng()<.26){
           const start=.12+rng()*.18;
           bend[0]={...bend[0],start,end:start+(bend[0].end-bend[0].start)*.56};
         }
       }
+    }
+    // 上位は曲げ始めの位置によらず、本塁到達時に内外角へ残す。ボール先行時は少し余裕を取る。
+    if(d.index>=3 && side && !tempt && bend.length){
+      const minimum=(d.index===4?.77:.71)-(s.balls>=2?.09:0);
+      edge=Math.max(edge,minimum);
     }
     // 中央狙いを減らした分、曲げない球を端ぴったりから少しだけ戻して四球を抑える。
     if(d.index && side && !tempt && !bend.length){
@@ -592,12 +609,67 @@ const BaseballStrategy = (() => {
       *clip(.76+.12*(m.run-1))*(1-familiar*.65)*(1-anticipation*.8);
     return {v,band,guessed,rightSide,familiar,focus,surprise,paceError,previous:m?.last,recent:m?.speeds};
   }
+  // Direction is in screen coordinates, so a change of batter handedness
+  // doesn't erase what the team has seen from this pitcher.
+  function reversalMemory(history,pitcher){
+    const seen={};
+    for(let i=history.length-1,age=0;i>=0 && age<14;i--,age++){
+      const p=history[i];
+      if(p.pitcher!==pitcher)break;
+      for(const [axis,dir] of [["bend",p.reverseBend],["shift",p.reverseSpeed]]){
+        if(dir)seen[axis+dir]=(seen[axis+dir]||0)+Math.pow(.83,age);
+      }
+    }
+    return seen;
+  }
+  // Infer a change in acceleration from visible displacements. Compare
+  // lateral slopes, not x velocities: changing pace also scales x velocity.
+  function trackReversal(a,samples,plateY){
+    const p=samples.at(-1),q=samples.at(-2);
+    const m=a.motion??={start:p.y};
+    if(!q||q.y>=plateY||p.ms<=q.ms||p.y<=q.y)return;
+    const vy=(p.y-q.y)*(1000/60)/(p.ms-q.ms), slope=(p.x-q.x)/(p.y-q.y);
+    if(m.vy){
+      const progress=clip((q.y-m.start)/Math.max(1,plateY-m.start));
+      const dy=vy/m.vy-1, dx=(slope-m.slope)*vy;
+      const notice=(key,delta,threshold)=>{
+        if(m[key]||Math.abs(delta)<threshold)return;
+        const dir=Math.sign(delta), first=key+"First";
+        if(!m[first])m[first]={dir,progress};
+        // Ignore a one-frame kink at the lateral speed limit.
+        else if(m[first].dir!==dir && progress-m[first].progress>=.12)m[key]={dir,progress};
+      };
+      notice("shift",dy,.005);
+      notice("bend",dx,.027+Math.abs(dy)*.42);
+    }
+    m.vy=vy;
+    m.slope=slope;
+  }
+  function reversalRead(a,d){
+    const {bend,shift}=a.motion||{};
+    if((!bend&&!shift)||a.swing==="bunt")return null;
+    const strength=(key,turn)=>{
+      if(!turn)return 0;
+      const reps=a.repeats?.[key+turn.dir]||0;
+      const learned=(.55+.35*d.adapt)*(1-Math.exp(-reps*(.36+.37*d.adapt)));
+      const late=clip((turn.progress-.35)/.4);
+      return (1-learned)*(.68+.55*late)*(1-.12*a.skill);
+    };
+    const lateral=strength("bend",bend), pace=strength("shift",shift);
+    // Use a pre-release roll independent of swing selection; no extra RNG
+    // or repeated rolls while waiting for the trigger.
+    const scale=(.6+.8*a.busterRoll)*[1.25,1.06,.86,.64,.41][d.index];
+    const delay=shift ? shift.dir*pace*94 : 0;
+    return {ms:clip(scale*(delay+(shift?.dir<0?-1:1)*lateral*72),-155,155),
+      x:bend?-bend.dir*lateral*scale*31:0};
+  }
   // Re-evaluate the trajectory at elapsed-time intervals. The scheduled
   // trigger runs between reads too. The random draws belong to approach().
   function observe(a,s,d,samples,plate) {
     const p=samples.at(-1),q=samples.at(-3)||samples[0];
     if(p.ms<a.reaction&&plate.y-p.y>30||p.ms<=q.ms)return null;
-    if(a.read&&p.ms>a.read.ms&&(a.read.committed||p.ms<a.nextRead&&p.y<plate.y-26))return trigger(a,a.read,p.ms);
+    const reversal=reversalRead(a,d);
+    if(a.read&&p.ms>a.read.ms&&(a.read.committed||p.ms<a.nextRead&&p.y<plate.y-26))return trigger(a,a.read,p.ms,reversal);
     const dy=p.y-q.y,dt=p.ms-q.ms;
     if(dy<=0)return null;
     const remaining=clip((plate.y-p.y)*dt/dy,0,1800);
@@ -612,7 +684,8 @@ const BaseballStrategy = (() => {
     const expected=a.side*s.outside,two=s.strikes===2;
     // Late movement can leave a hitter tracking the earlier line.
     const lag=a.read?clip((a.read.raw-raw)*(1-d.eye)*.77,-30,30):0;
-    const dx=raw+lag+a.noise*(1-focus*.68);
+    // Carry the previous line into the zone decision as well as footwork.
+    const dx=raw+lag+a.noise*(1-focus*.68)+(reversal?.x||0)*.42;
     const steer=a.push?s.outside*clip((36+dx)/43)*27:
       dx*s.outside>18&&a.method!=="full"?10:a.method==="full"?-5:0;
     const misread=(rightSide?0:1)*(a.ready?.48:1);
@@ -661,10 +734,16 @@ const BaseballStrategy = (() => {
     a.read={...read,committed:remaining<=d.commitMs&&a.swing!=="bunt",raw,ms:p.ms,x:plate.x+dx,remaining,pace,aim,confidence,threshold,leadShift,swingChance,
       at:pace-Math.max(a.swing==="bunt"?115:-48,threshold),swing:drive?"strong":compact?"weak":a.swing,
       steer,order:a.order,method};
-    return trigger(a,a.read,p.ms);
+    return trigger(a,a.read,p.ms,reversal);
   }
-  function trigger(a,read,ms){
-    const action=ms<read.at&&read.pace-ms>40?"wait":a.roll<read.swingChance?read.swing:"take";
+  function trigger(a,read,ms,reversal){
+    // Offset the original estimate once. Never rewind a swing or stack a
+    // fresh delay on each frame. A late break can fool an already set hitter.
+    if(reversal){
+      read={...read,readDelay:reversal.ms,at:read.at+reversal.ms,
+        aim:read.aim+reversal.x*.8,x:read.x+reversal.x*.8};
+    }
+    const action=ms<read.at&&read.pace-ms>(reversal?.ms>0?10:40)?"wait":a.roll<read.swingChance?read.swing:"take";
     return {...read,ms,remaining:read.pace-ms,action,method:action==="take"?"take":read.method};
   }
 
@@ -809,5 +888,5 @@ const BaseballStrategy = (() => {
     }
     return choices.sort((a,b)=>b.score-a.score);
   }
-  return {matchup,runningCall,levels,types,style,scout,pitch,approach,readBunt,observe,steal,jump,shift,chooseThrow,stretch,bullpen,bench};
+  return {matchup,runningCall,levels,types,style,scout,pitch,approach,readBunt,observe,trackReversal,reversalMemory,steal,jump,shift,chooseThrow,stretch,bullpen,bench};
 })();

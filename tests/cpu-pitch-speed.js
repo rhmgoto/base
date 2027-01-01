@@ -3,10 +3,10 @@
 const {simulate}=require("./audit-harness");
 function measure(){
   const n=6000;
-  // Fixed counts, presets and release RNG before the multi-stage mix.
-  const baseline=[4859,3425,2018,1483,1048];
-  const nearBefore=[4240,3058,1818,1346,949];
-  const zoneBefore=[5635,5411,5317,5277,5232];
+  // 同じカウント・投手・乱数を使った四隅の調整前の実測値。
+  const baseline=[4859,2274,1279,930,649];
+  const nearBefore=[4240,2052,1184,854,592];
+  const zoneBefore=[5635,5635,5523,5440,5343];
   const rows=[];
   modeSelect.value="watch";firstBatSelect.value="away";
   let clock=10000,seed;
@@ -20,6 +20,7 @@ function measure(){
     setMatchup();
     const r={lv,n,center:0,near:0,change:0,hold:0,large:0,up:0,down:0,slowLate:0,quickEarly:0,quickMid:0,zone:0};
     const seen=new Set();
+    let startInside=0,finishWide=0;
     Object.assign(r,{inside:0,outside:0,lateUp:0,lateDown:0,lateBend:0,reverse:0,upDown:0,downUp:0,both:0});
     for(let i=0;i<n;i++){
       seed=941107+i*1979;
@@ -91,21 +92,28 @@ function measure(){
         if(crossed)r.both++;
       }
       assert(Number.isFinite(ball.plateCrossingX));
+      // 中央寄りの照準から曲げるストライク勝負。制球誤差込みで狙った側まで届くか。
+      const plan=cmd.decision;
+      if(plan.side && !plan.tempt && cmd.bendSegments.length && plan.edgeFraction<=.62){
+        startInside++;
+        if(plan.direction*(ball.plateCrossingX-field.plateX)>=24)finishWide++;
+      }
       if(Math.abs(ball.speedScale-1)>=.2)r.large++;
       if(Math.abs(ball.plateCrossingX-field.plateX)<=12)r.near++;
       if(ball.touchedPlate)r.zone++;
     }
+    const limit=[.99,.95,.90,.50,.30][lv-1];
+    assert(r.center>0 && r.center<baseline[lv-1]*limit);
+    assert(r.near>0 && r.near<nearBefore[lv-1]*limit);
+    assert(Math.abs(r.zone-zoneBefore[lv-1])<n*.01,"zone drift at Lv"+lv);
+    if(lv>=4)assert(startInside>300 && finishWide>startInside*.8,
+      "late location Lv"+lv+": "+finishWide+"/"+startInside);
     if(lv===1){
-      assert.equal(r.center,baseline[0]);
-      assert.equal(r.zone,zoneBefore[0]);
+      assert(r.center>n*.75);
       assert.equal(r.hold,158);
       assert.equal(r.reverse+r.upDown+r.downUp,0);
-      assert.equal(r.near,nearBefore[0]);
     }else{
-      assert(r.center<baseline[lv-1]*.8 && r.center>baseline[lv-1]*.45);
-      assert(r.near<nearBefore[lv-1]*.8);
       assert(r.lateBend>300 && r.reverse>200 && r.upDown>140 && r.downUp>140 && r.both>15);
-      assert(r.zone>=zoneBefore[lv-1],"more balls at Lv"+lv);
       assert(r.inside>r.outside && r.outside>r.inside*.3,"corner mix at Lv"+lv);
       assert(r.lateUp>40 && r.lateDown>40,"both late shifts at Lv"+lv);
     }

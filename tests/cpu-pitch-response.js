@@ -6,7 +6,7 @@ const {Worker, workerData, isMainThread} = require("node:worker_threads");
 const {simulate, root} = require("./audit-harness");
 const {survey} = require("./pitch-distribution");
 const games = Number(workerData?.games ?? process.argv[2] ?? 120);
-const dir = path.join(root, "backups", "cpu-pitch-response", String(games));
+const dir = path.join(root, "backups", "cpu-pitch-response", "adaptive-"+games);
 const file = (bat, pitch) => path.join(dir, "bat" + bat + "-pitch" + pitch + ".json");
 if (!isMainThread) {
   const bat = workerData.bat;
@@ -26,7 +26,7 @@ if (!isMainThread) {
   }
 }
 
-// node tests/cpu-pitch-response.js 120 --report > docs/cpu-pitch-response.md
+// node tests/cpu-pitch-response.js 120 --report > docs/cpu-pitch-response-adaptive.md
 function report() {
   const rows = [];
   for(let bat=1; bat<=5; bat++) for(let pitch=2; pitch<=5; pitch++) {
@@ -63,13 +63,18 @@ function report() {
   }
   const split = (a,label="")=>[[label+"通常球",a.filter(p=>!p.group)],[label+"魔球",a.filter(p=>p.group)]];
   const [[,ordinary],[,magic]]=split(rows);
-  log("# CPU打者は二段変化にどこまで対応できるか\n");
+  log("# CPU打者の二段変化への対応と反復学習　改修後の検証\n");
+  log("[改修前の集計](cpu-pitch-response.md)と同じ組み合わせ、同じ開始時の乱数シードを使用。打席の結果によって以降の試合展開や配球も変わるため、1球ずつ同一の比較ではない。\n");
   log("大花火スタジアムの3回制で、CPU投手4段階（ふつう以上）とCPU打者5段階を総当たり。各組み合わせ"+games+"試合、計"+games*20+"試合で対象投手の"+rows.length+"球を集計。ドジャース、タイガーズ、侍ジャパン、オールスターの同一チーム対戦を均等に割り当て、先攻・後攻を交互にした。各試合で打数と安打数をゲームの公式記録と照合した。\n");
   log("- 魔球は横の曲げ方または加減速が一球の途中で逆に切り替わった球。通常球には直球、単方向の変化球、手前から一度だけ曲がる球などを含む。打者に当たった場合や早い接触でも分類が偏らないよう、同じリリースから本塁まで飛ばした軌道を使った。横の切り返しは逆方向への変化が作用したことを指し、球自体が左右両方に動くとは限らない。");
   log("- 空振り率とファウル率はバントを除いたスイングのうち、それぞれ空振りとファウルの割合。被打率は打席を終えた投球に対応する安打数÷打数。見逃し三振を含め、四死球・犠打・犠飛を除く。");
   log("- 同じ打席内の前の球の効果は切り分けられない。各表の内訳は独立した実験ではなく、同じ試合を条件別に集計したもの。\n");
   log("## 全体と変化の組み合わせ\n");
   table([...split(rows),["横だけ切り返し",magic.filter(p=>p.group===1)],["緩急だけ切り返し",magic.filter(p=>p.group===2)],["横・緩急とも切り返し",magic.filter(p=>p.group===3)]]);
+  log("## 打者が見た軌道と反復学習\n");
+  log("打者は投手の操作を参照せず、見えている球の移動から変化の切り返しを推定する。球筋を追う時間や横方向の速度上限の影響で、実際の指示と判別結果が異なる場合がある。魔球"+magic.length+"球のうち"+magic.filter(p=>p.readDelay).length+"球、通常球"+ordinary.length+"球のうち"+ordinary.filter(p=>p.readDelay).length+"球で、打者の最終判断に切り返しの影響が出た。見送りも含む。\n");
+  log("打線で共有する履歴は同じ投手の直近14球まで。横の方向と緩急の順番は別々に覚え、同じ方向の切り返しを繰り返すほど読み違いが小さくなる。他の球を挟むと効果が薄れ、投手交代や試合終了でリセットする。\n");
+  log("同じ軌道、同じ基礎タイミングのまま経験回数だけを変えるテストは `node tests/cpu-reversal.js` で再現できる。出力の数値は減速後に加速する球に対するスイング予定時刻の追加の遅れ（ミリ秒）で、実戦の平均ではない。\n");
   log("## 打者側の難易度別\n");
   table(levels.slice(1).flatMap((name,i)=>split(rows.filter(p=>p.battingLevel===i+1),name+"・")));
   log("## 詳細な動き別\n");
@@ -81,7 +86,27 @@ function report() {
   table([["内角","in"],["中央付近（左右18px未満）","mid"],["外角","away"],["ゾーン外","out"]].flatMap(([n,c])=>split(rows.filter(p=>c==="out"?!p.zone:p.location===c),n+"・")));
   log("## 球種別\n");
   table([["制球","normal"],["速球","fast"],["遅球","slow"],["決め球","special"]].flatMap(([n,c])=>split(rows.filter(p=>p.type===c),n+"・")));
-  log("## 2ストライク後の決め球としての成績\n");
+  log("## 2ストライク後の魔球の選択\n");
+  log("投手側の難易度別に、本塁までの軌道で集計。併用は合計で1球とし、直前に同じ投手が投げた球といずれかの切り返しが重なれば連投に数えた。\n");
+  log("| 投手 | 投球数 | 減速→加速 | 内→外 | いずれか | 連投数 |");
+  log("|---|---:|---:|---:|---:|---:|");
+  for(const lv of [2,3,4,5,0]){
+    let n=0, speed=0, bend=0, either=0, repeats=0, prev;
+    for(const p of rows){
+      if(lv && p.level!==lv)continue;
+      const up=p.speedSwitch!==null && p.shift<0;
+      const away=p.bendSwitch!==null && p.dir<0;
+      if(p.s===2){
+        n++; speed+=up; bend+=away; either+=up||away;
+        if(prev && prev.p.battingLevel===p.battingLevel && prev.p.level===p.level &&
+          prev.p.game===p.game && prev.p.pitcher===p.pitcher &&
+          ((up&&prev.up)||(away&&prev.away)))repeats++;
+      }
+      prev={p,up,away};
+    }
+    log("| "+[levels[lv]||"全体",n,rate(speed,n),rate(bend,n),rate(either,n),repeats].join(" | ")+" |");
+  }
+  log("\n## 2ストライク後の決め球としての成績\n");
   log("三振率は2ストライク後の全投球に対して、その球で三振を取った割合。緩急の方向別には横の切り返しを併用した球も含む。\n");
   log("| 投球 | 投球数 | 空振り率 | 三振率 | 被打率 | 被本塁打÷打数 |");
   log("|---|---:|---:|---:|---:|---:|");

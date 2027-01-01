@@ -49,7 +49,7 @@ function verify(seeds) {
       assert(early.timeDiff < -35 && late.timeDiff > 35 && Math.abs(good.timeDiff)<12);
       assert.equal(good.timingScore,1);
       for(const m of [early,late]){
-        assert.equal(m.timingScore,1/(1+(Math.max(0,Math.abs(m.timeDiff)-17)/59)**2));
+        assert.equal(m.timingScore,1/(1+(Math.max(0,Math.abs(m.timeDiff)-16)/58)**2));
       }
     }
   }
@@ -114,7 +114,7 @@ function verifyTimingByControl() {
     gameMode = mode;
     battingTeam = team;
     homeRunDerbyState.playerCount = players;
-    const [just,slight,normal,large,scale] = human ? [17,33,50,75,59] : [11,25,40,60,51];
+    const [just,slight,normal,large,scale] = human ? [16,33,50,75,58] : [10,25,40,60,50];
     for (const sign of [-1,1]) {
       const side = sign < 0 ? "早い" : "遅い";
       for (const ms of [0,just,just+1,slight,slight+1,normal,normal+1,large,large+1,40,60]) {
@@ -133,6 +133,24 @@ function verifyTimingByControl() {
   }
 }
 simulateWith("",42,verifyTimingByControl);
+
+function verifyPlateCorners(){
+  const points=getHomePlatePoints();
+  const profile={exitVelocity:1,swingType:"strong"};
+  const at=({x,y},opts=profile)=>assessContact({x,y,
+    impact:{t:.5,start:0,end:1,score:1},swingTiming:{edge:-1,error:0},
+    timingScore:1,zoneDistanceRate:0,barrelScore:1},opts);
+  for(const i of [0,1,2,4]){
+    const p=points[i],risk=at(p).risk;
+    const midway=at({x:(p.x*3+field.plateX)/4,y:p.y}).risk;
+    assert(risk>midway && midway>0 && risk*contactBalance.lossI<.05);
+    assert.equal(risk,at(points[0]).risk);
+    assert.equal(at({x:field.plateX,y:p.y}).risk,0);
+    assert.equal(at(p,{...profile,isBunt:true}),null);
+  }
+  assert.equal(at(points[3]).risk,0);
+}
+simulateWith("",42,verifyPlateCorners);
 
 const count=Number(process.argv[2]||1);
 const data=simulateWith(analyzer,42,verify,count);

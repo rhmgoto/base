@@ -6718,8 +6718,8 @@ function computerSwingBat() {
   if ((gameMode !== "single" && gameMode !== "watch" && !isPitchingPracticeMode() && !isHomeRunDerbyMode()) || isPlayerBatting() || !isPitching || !ball.inPitch || ball.crossedPlate) return;
   // A visibly held bunt is still reversible. Continue reading the pitch until
   // the batter commits to contact or pulls the bat back.
-  if (swingState.didSwingThisPitch && !cpuAI?.bunting) return;
   if (cpuAI?.live()) return cpuAI.sample();
+  if (swingState.didSwingThisPitch && !cpuAI?.bunting) return;
   const progress = getPitchProgress();
   if (progress < computerBatterTuning.swingWindowStart || progress > computerBatterTuning.swingWindowEnd) return;
   // 振り始めは投球ごとに決めた1点。ここに達するまでは球を見てから判断する。
@@ -8760,8 +8760,8 @@ function swingProgressAtTime(ms, duration = swingState.duration, profile = curre
 
 // 操作者ごとに打球評価と表示をそろえる。接触位置・打球方向には補正前の時差を使う。
 const battingTiming = Object.freeze({
-  cpu:    { justMs: 11, slightMs: 25, normalMs: 40, largeMs: 60, falloffMs: 51 },
-  player: { justMs: 17, slightMs: 33, normalMs: 50, largeMs: 75, falloffMs: 59 }
+  cpu:    { justMs: 10, slightMs: 25, normalMs: 40, largeMs: 60, falloffMs: 50 },
+  player: { justMs: 16, slightMs: 33, normalMs: 50, largeMs: 75, falloffMs: 58 }
 });
 
 function swingTimingScore(error, rules, bonusMs = 0) {
@@ -9875,6 +9875,15 @@ const contactBalance=Object.freeze({
   protectFrom: .35, protectTo: .76,
   speed: .035, relief: .86, watchDelay: 1400
 });
+// 本塁の前角と斜辺の始点。接触した球の中心から最寄りの角までの距離で滑らかに効かせる。
+function plateCornerPressure(x,y) {
+  if(!Number.isFinite(x) || !Number.isFinite(y))return 0;
+  const [front,,shoulder]=getHomePlatePoints();
+  const half=field.plateX-front.x, depth=shoulder.y-front.y;
+  const dx=Math.abs(x-field.plateX)-half;
+  const dy=Math.min(Math.abs(y-front.y),Math.abs(y-shoulder.y));
+  return 1-reliefSmooth(.12,1,Math.hypot(dx/(half*.50),dy/(depth*.72)));
+}
 function assessContact(c,profile) {
   const hit=c.impact,t=c.swingTiming;
   if(!hit || !t || profile.isBunt || !(hit.end>hit.start) ||
@@ -9888,7 +9897,10 @@ function assessContact(c,profile) {
   // edge はボール直径単位。0 がストライクの境界、負が内側。
   const edge=fade(-.85,0,t.edge);
   const rim=fade(.36,.68,offset);
-  const risk=Math.max(.77*yellow*(1-contactBalance.relief*precise),edge*(1-.55*precise),.88*rim);
+  const baseRisk=Math.max(.77*yellow*(1-contactBalance.relief*precise),edge*(1-.55*precise),.88*rim);
+  const corner=plateCornerPressure(c.x,c.y);
+  // 既に打ち損じた球への追加減点は小さくする。
+  const risk=baseRisk+(1-baseRisk)*.40*corner;
   const energy=fade(.18,.53,c.barrelScore)*fade(.46,.78,profile.exitVelocity);
   const middle=1-fade(-1.6,-.65,t.edge);
   const crisp=profile.swingType==="strong" ? precise*(1-fade(.52,.72,z))*energy*(1-edge)*(1+.55*middle) : 0;

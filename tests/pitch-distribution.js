@@ -6,7 +6,7 @@ const path = require("node:path");
 const { Worker, workerData, isMainThread } = require("node:worker_threads");
 const { simulate, root } = require("./audit-harness");
 
-function survey(level, games, battingLevel = 3, response = false) {
+function survey(level, games, battingLevel = 3, response = false, walkAudit = null) {
   const clubs = ["dodgers", "tigers", "samurai", "allstar"];
   const pitches = [];
   let seed, game, club, pending, checked = 0, maxError = 0, thrown = 0, runs = 0;
@@ -18,9 +18,23 @@ function survey(level, games, battingLevel = 3, response = false) {
   // Link the official scorer to the last pitch, including delayed fielding
   // outcomes. A "hit" at the instant of contact need not become a base hit.
   let last, gameStart;
+  let intentional;
+  if (walkAudit?.takeOutside) {
+    // Counterfactual in the isolated test engine only. The original read
+    // and movement still run. Veto an actual swing on an off-plate path.
+    const observe = BaseballStrategy.observe;
+    BaseballStrategy.observe = function(...args) {
+      const read = observe(...args);
+      if (pending && !pending.zone && read && read.action !== "wait" && read.action !== "take") {
+        return {...read,action:"take",method:"take"};
+      }
+      return read;
+    };
+  }
   if (response) {
     const score = recordBatterPlateAppearance;
     recordBatterPlateAppearance = function(result, options) {
+      if (walkAudit && result === "walk" && count.balls < 4) intentional[battingTeam]++;
       // Intentional walks may be awarded without a pitch.
       if (battingTeam === "home" && result !== "walk") {
         assert(last && !last.pa && last.batter === activeBatter.id && !pending);
@@ -114,7 +128,8 @@ function survey(level, games, battingLevel = 3, response = false) {
       const [bend, speed,,,,, dir, shift, bendSwitch, speedSwitch,, turns] = p.motion;
       last = {level,battingLevel,game,club,batter:swing.batter,pitcher:swing.pitcher,
         b:p.balls,s:p.strikes,type:p.type,x,zone:p.zone,bend,speed,dir,shift,bendSwitch,speedSwitch,turns,
-        kind,swing:+swing.swing,miss:+swing.miss,bunt:+swing.bunt,pa:null,ab:0,hit:0};
+        kind,swing:+swing.swing,miss:+swing.miss,bunt:+swing.bunt,pa:null,ab:0,hit:0,
+        seenBend:swing.reverseBend,seenSpeed:swing.reverseSpeed,readDelay:swing.readDelay};
       pitches.push(last);
     } else {
       pitches.push([level,game,club,p.balls,p.strikes,p.type,p.aim,p.gap,p.side,p.radius,
@@ -125,6 +140,7 @@ function survey(level, games, battingLevel = 3, response = false) {
   for (game = 0; game < games; ++game) {
     last = null;
     gameStart = pitches.length;
+    if (walkAudit) intentional = {away:0,home:0};
     seed = 471000 + game * 137;
     if (response) seed += level * 1000000 + battingLevel * 10000000;
     club = clubs[Math.floor(game / 2) % clubs.length];
@@ -154,6 +170,17 @@ function survey(level, games, battingLevel = 3, response = false) {
     if (response) {
       const records = Object.values(batterGameRecords.home);
       const rows = pitches.slice(gameStart);
+      if (walkAudit) {
+        const totals = {};
+        for (const team of teamIds) {
+          const sum = key => Object.values(batterGameRecords[team]).reduce((n,r)=>n+r[key],0);
+          totals[team] = {pa:sum("plateAppearances"),bb:sum("walks")-intentional[team],
+            ibb:intentional[team],hbp:sum("hbp")};
+        }
+        assert.equal(totals.home.bb,rows.filter(p=>p.b===3 && p.kind==="ball").length);
+        assert.equal(totals.home.pa,rows.filter(p=>p.pa).length+totals.home.bb+totals.home.ibb);
+        walkAudit.games.push(totals);
+      }
       for (const [fieldName, key] of [["hits","hit"],["atBats","ab"]]) {
         assert.equal(rows.filter(r => r[key]).length, records.reduce((n,r) => n+r[fieldName],0));
       }
