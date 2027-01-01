@@ -5,11 +5,11 @@ const {simulate}=require("./audit-harness");
 // number of previous observations and the CPU level vary between trials.
 const rows=simulate(349,function repeated(){
   const ai=BaseballStrategy, result=[];
-  function trial(d,history,{speed=1,bend=0,at=30,bunt=false}={}){
+  function trial(d,history,{speed=1,bend=0,at=30,bunt=false,timing=0,guessed=true,rightSide=true}={}){
     const a={repeats:ai.reversalMemory(history,"P"),skill:0,busterRoll:.5,roll:0,
-      reaction:0,swing:bunt?"bunt":"strong",read:{ms:0,committed:true,pace:1000,
-        at:810,x:640,aim:0,swingChance:1,swing:bunt?"bunt":"strong"}};
-    let y=100,x=640,vy=10,slope=.02,samples=[],first;
+      timing,reaction:0,swing:bunt?"bunt":"strong",read:{ms:0,committed:true,pace:1000,
+        guessed,rightSide,at:810,x:640,aim:0,swingChance:1,swing:bunt?"bunt":"strong"}};
+    let y=100,x=640,vy=10,slope=.02,samples=[],first,ordinary;
     for(let i=0;i<=40;i++){
       if(i===9 || i===at){
         const sign=i===9?-1:1;
@@ -22,11 +22,13 @@ const rows=simulate(349,function repeated(){
       ai.trackReversal(a,samples,700);
       if(!i)continue;
       const z=ai.observe(a,{},d,samples,{y:700});
-      if(i<at)assert.equal(z.at,810);
+      if(i<9)assert.equal(z.at,810);
+      if(i===9)ordinary=z;
+      if(i>9&&i<at)assert.equal(z.at,ordinary.at,"single change applied just once");
       if(i===at)first=z;
       if(i>at)assert.equal(z.at,first.at,"do not accumulate offsets per frame");
     }
-    return first;
+    return {...first,ordinary:ordinary.at};
   }
   const pitches=Array.from({length:14},()=>({pitcher:"P",reverseSpeed:1}));
   for(const d of ai.levels){
@@ -35,6 +37,18 @@ const rows=simulate(349,function repeated(){
     if(result.length)assert(delays.every((v,i)=>v<result.at(-1)[i]));
     result.push(delays);
     const first=trial(d,[]);
+    assert(first.ordinary<810 && trial(d,[],{speed:-1}).ordinary>810);
+    const lateral={speed:0,bend:1,timing:d.timing*.8};
+    assert(trial(d,[],lateral).ordinary>810);
+    assert(trial(d,[],{...lateral,timing:-lateral.timing}).ordinary<810);
+    assert.equal(trial(d,[],{...lateral,bend:0}).ordinary,810);
+    assert.equal(trial(d,[],{...lateral,bunt:true}).ordinary,810);
+    const wrong={...lateral,guessed:false,rightSide:false};
+    const single=trial(d,[],lateral).ordinary;
+    assert.equal(trial(d,[],{...wrong,rightSide:true}).ordinary,single);
+    assert.equal(trial(d,[],{...wrong,guessed:true}).ordinary,single);
+    assert(trial(d,[],wrong).ordinary>single);
+    assert.equal(trial(d,[],{...wrong,bend:0}).ordinary,810);
     assert.equal(trial(d,[...pitches,{pitcher:"relief"}]).at,first.at);
     assert.equal(trial(d,[...pitches,...pitches.map(()=>({pitcher:"P"}))]).at,first.at);
     assert(trial(d,[],{at:37}).at>first.at);

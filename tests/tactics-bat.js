@@ -75,7 +75,21 @@ function live(n){
   cpuAI.configure({away:5,home:5});cpuAI.debug(true);
   const totals={};
   const inc=k=>totals[k]=(totals[k]||0)+1;
+  // A late buster swing and a foul can finish in the same update.
+  // Inspect the actual start before the pitch result resets the bat.
+  const start=startSwing;
+  let changed,acted;
+  startSwing=(...args)=>{
+    const result=start(...args);
+    if(changed){
+      assert.ok(isPitching && ball.inPitch && swingState.didSwingThisPitch);
+      assert.equal(swingState.type,"strong");
+      acted=true;
+    }
+    return result;
+  };
   for(let i=0;i<n*2;i++){
+    changed=acted=false;
     const sacrifice=i<n;
     startGame("watch");inning=maxInnings;half="bottom";battingTeam="home";
     const team=selected.home,num=battingOrderIndex.home;
@@ -87,7 +101,7 @@ function live(n){
     if(sacrifice)bases.first={...makeBaseRunner(team.batters[(num+2)%7].player),run:8};
     else getTeamActivePitcher(fieldingTeam()).fielding=1; // Include beatable throws after the defensive speed increase.
     const history=cpuAI.inspect().history.home;
-    let ticks=0,shown=false,changed=false,acted=false,prior=null;
+    let ticks=0,shown=false,prior=null;
     while(gamePhase==="playing"&&!history.length&&++ticks<1000){
       __advanceTime(1000/60);update(1000/60);
       const plan=cpuAI.batPlan();
@@ -107,10 +121,6 @@ function live(n){
         if(!shown)assert.ok(!ball.inPitch);
         assert.ok(!changed);
         shown=true;
-      }
-      if(changed && isPitching && swingState.didSwingThisPitch){
-        assert.ok(ball.inPitch && swingState.type==="strong");
-        acted=true;
       }
     }
     assert.ok(history.length);

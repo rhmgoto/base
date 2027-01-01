@@ -9882,7 +9882,7 @@ function plateCornerPressure(x,y) {
   const half=field.plateX-front.x, depth=shoulder.y-front.y;
   const dx=Math.abs(x-field.plateX)-half;
   const dy=Math.min(Math.abs(y-front.y),Math.abs(y-shoulder.y));
-  return 1-reliefSmooth(.12,1,Math.hypot(dx/(half*.50),dy/(depth*.72)));
+  return 1-reliefSmooth(.15,1,Math.hypot(dx/(half*.54),dy/(depth*.80)));
 }
 function assessContact(c,profile) {
   const hit=c.impact,t=c.swingTiming;
@@ -9900,7 +9900,7 @@ function assessContact(c,profile) {
   const baseRisk=Math.max(.77*yellow*(1-contactBalance.relief*precise),edge*(1-.55*precise),.88*rim);
   const corner=plateCornerPressure(c.x,c.y);
   // 既に打ち損じた球への追加減点は小さくする。
-  const risk=baseRisk+(1-baseRisk)*.40*corner;
+  const risk=baseRisk+(1-baseRisk)*.64*corner;
   const energy=fade(.18,.53,c.barrelScore)*fade(.46,.78,profile.exitVelocity);
   const middle=1-fade(-1.6,-.65,t.edge);
   const crisp=profile.swingType==="strong" ? precise*(1-fade(.52,.72,z))*energy*(1-edge)*(1+.55*middle) : 0;

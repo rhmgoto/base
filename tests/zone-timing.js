@@ -143,7 +143,9 @@ function verifyPlateCorners(){
   for(const i of [0,1,2,4]){
     const p=points[i],risk=at(p).risk;
     const midway=at({x:(p.x*3+field.plateX)/4,y:p.y}).risk;
-    assert(risk>midway && midway>0 && risk*contactBalance.lossI<.05);
+    assert(risk>midway && midway>0);
+    assert(risk*contactBalance.lossI>.06 && risk*contactBalance.lossI<.07);
+    assert(midway>.20,"stronger than the previous shoulder of the corner adjustment");
     assert.equal(risk,at(points[0]).risk);
     assert.equal(at({x:field.plateX,y:p.y}).risk,0);
     assert.equal(at(p,{...profile,isBunt:true}),null);

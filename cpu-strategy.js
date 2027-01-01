@@ -663,13 +663,29 @@ const BaseballStrategy = (() => {
     return {ms:clip(scale*(delay+(shift?.dir<0?-1:1)*lateral*72),-155,155),
       x:bend?-bend.dir*lateral*scale*31:0};
   }
+  // 見えた変速・横変化に対する始動のずれ。投球ごとのタイミング誤差を再利用し、
+  // 読み直すたびに抽選しない。切り返しには専用の学習済みの読みを優先する。
+  function movementTiming(a,d,read,reversal){
+    if(a.swing==="bunt" || !a.motion)return 0;
+    // 球速帯と内外角の両方を外すと、踏み込みを直す時間が足りなくなる。
+    const wrong=read.guessed===false && !read.rightSide;
+    if(reversal)return clip(reversal.ms*(wrong?1.50:1.18),-165,165);
+    const {shiftFirst,bendFirst}=a.motion;
+    if(!shiftFirst&&!bendFirst)return 0;
+    const start=Math.max(shiftFirst?.progress??0,bendFirst?.progress??0);
+    const late=clip((start-.25)/.5);
+    const scale=(.78+.42*late)*(1-.60*(read.focus||0));
+    const scatter=a.timing/d.timing*(48-4*d.index+(wrong?28:0));
+    // 加速には振り遅れ、減速には早振りが出やすい。横変化と重なっても一度だけ。
+    return scale*(scatter+(shiftFirst?.dir||0)*(.18*d.surprise+7));
+  }
   // Re-evaluate the trajectory at elapsed-time intervals. The scheduled
   // trigger runs between reads too. The random draws belong to approach().
   function observe(a,s,d,samples,plate) {
     const p=samples.at(-1),q=samples.at(-3)||samples[0];
     if(p.ms<a.reaction&&plate.y-p.y>30||p.ms<=q.ms)return null;
     const reversal=reversalRead(a,d);
-    if(a.read&&p.ms>a.read.ms&&(a.read.committed||p.ms<a.nextRead&&p.y<plate.y-26))return trigger(a,a.read,p.ms,reversal);
+    if(a.read&&p.ms>a.read.ms&&(a.read.committed||p.ms<a.nextRead&&p.y<plate.y-26))return trigger(a,d,a.read,p.ms,reversal);
     const dy=p.y-q.y,dt=p.ms-q.ms;
     if(dy<=0)return null;
     const remaining=clip((plate.y-p.y)*dt/dy,0,1800);
@@ -734,16 +750,19 @@ const BaseballStrategy = (() => {
     a.read={...read,committed:remaining<=d.commitMs&&a.swing!=="bunt",raw,ms:p.ms,x:plate.x+dx,remaining,pace,aim,confidence,threshold,leadShift,swingChance,
       at:pace-Math.max(a.swing==="bunt"?115:-48,threshold),swing:drive?"strong":compact?"weak":a.swing,
       steer,order:a.order,method};
-    return trigger(a,a.read,p.ms,reversal);
+    return trigger(a,d,a.read,p.ms,reversal);
   }
-  function trigger(a,read,ms,reversal){
+  function trigger(a,d,read,ms,reversal){
     // Offset the original estimate once. Never rewind a swing or stack a
     // fresh delay on each frame. A late break can fool an already set hitter.
-    if(reversal){
-      read={...read,readDelay:reversal.ms,at:read.at+reversal.ms,
-        aim:read.aim+reversal.x*.8,x:read.x+reversal.x*.8};
+    const delay=movementTiming(a,d,read,reversal);
+    if(delay||reversal){
+      const offset=(reversal?.x||0)*.8;
+      // readDelay は切り返し検証用。単発の変化は区別して記録する。
+      read={...read,readDelay:reversal?delay:0,movementDelay:delay,at:read.at+delay,
+        aim:read.aim+offset,x:read.x+offset};
     }
-    const action=ms<read.at&&read.pace-ms>(reversal?.ms>0?10:40)?"wait":a.roll<read.swingChance?read.swing:"take";
+    const action=ms<read.at&&read.pace-ms>(delay>0?10:40)?"wait":a.roll<read.swingChance?read.swing:"take";
     return {...read,ms,remaining:read.pace-ms,action,method:action==="take"?"take":read.method};
   }
 
