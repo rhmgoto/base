@@ -31,7 +31,7 @@ if(['exact','prior','fresh','new','hold','sea','sea2','dirt','dirt2'].includes(j
  let code=E.replace(E.read('tests/stage4d-audit/cpu.js'),'if(craft)g=',`
  const seed={new:814800,hold:3582400,sea:625800,sea2:3662000,dirt:625800,dirt2:3662000}[job];
  if(seed)g=g.replace('357000+pair',seed+'+pair');
- if(job.startsWith('sea')||job.startsWith('dirt'))g=g.replace('    args.setup?.(i);','    applyStadiumPreset("'+(job.startsWith('sea')?'shiokaze':'aozora')+'");args.setup?.(i);');
+ if(job.startsWith('sea')||job.startsWith('dirt'))g=g.replace('    args.setup?.(i);','    applyStadiumPreset("'+(job.startsWith('sea')?'bayside':'palace')+'");args.setup?.(i);');
  if(craft)g=`);
  code=E.replace(code,'T:c.timingScore','park:getCurrentStadium().id,modeBat:getCurrentSwingType(),T:c.timingScore');
 

@@ -13,7 +13,7 @@ function plans(job){
    release:course==='cross'?-86*sign:0,targetX:640+sign*dx,position:Math.abs(dx)>30?(dx>0?'near':'away'):'initial',seed:946111+7919*slot,slot});
  }
  if(job==='power'){
-  for(const park of ['fireworks','hyperOcean','americanRoyal'])for(const P of [3,5,6,7,8,9,10,19]){
+  for(const park of ['fireworks','bayside','palace'])for(const P of [3,5,6,7,8,9,10,19]){
    for(let j=0;j<(park==='fireworks'?200:60);j++){
     add('power',[5,P],j%2?'L':'R','center',0);
     Object.assign(rows.at(-1),{park,seed:824970+7919*j});

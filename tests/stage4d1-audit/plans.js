@@ -18,7 +18,7 @@ module.exports=(job,v)=>{
    const sigma=pick([0,15,30]),speed=pick([120,145,160]),pos=pick(['initial',i<0?'away':'near']);
    add({aim,M,P,i,pos,side,kind,curve:pick([-1,0,1]),speed,e:aim+sigma*norm(),sigma},1,Math.floor(random()*2**32))
  }
- if(job==='terrain')for(const parkId of ['fireworks','aozora','shiokaze'])for(const club of ['dodgers','samurai','tigers'])for(const e of [-30,25,50])add({parkId,club,e},64,5930147);
+ if(job==='terrain')for(const parkId of ['fireworks','palace','bayside'])for(const club of ['dodgers','samurai','tigers'])for(const e of [-30,25,50])add({parkId,club,e},64,5930147);
  if(job==='real')for(const player of ['otani','judge','suzuki','freeman'])for(const e of swing)for(const i of [-75,0,75])add({player,i,e},28,3243097);
  if(job==='fine')for(let j=-80;j<=80;j++)repeat(j,10,374738);
  if(job==='probe')for(const e of swing)repeat(e,3,643);
@@ -28,7 +28,7 @@ module.exports=(job,v)=>{
  }
  if(job==='screen')for(const e of range)repeat(e,48,2773029);
  if(job==='flag'){
-   for(const [parkId,club,e] of [['fireworks','dodgers',25],['fireworks','samurai',25],['shiokaze','samurai',25],['shiokaze','tigers',-30]])add({parkId,club,e,caseId:parkId+'-'+club},1000,1660050);
+   for(const [parkId,club,e] of [['fireworks','dodgers',25],['fireworks','samurai',25],['bayside','samurai',25],['bayside','tigers',-30]])add({parkId,club,e,caseId:parkId+'-'+club},1000,1660050);
    for(const player of ['judge','freeman','otani'])for(const i of [-75,0,75])add({player,e:player==='otani'?-30:30,i,caseId:player},334,5223552);
  }
  if(job==='velocity')for(const [kind,speed] of [['slow',92],['normal',110],['normal',145],['fast',155],['fast',165],['special',164]])for(const e of swing)for(const side of ['R','L'])add({kind,speed,e,side},80,793837);

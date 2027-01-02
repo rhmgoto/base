@@ -12,6 +12,7 @@ const mock=()=>({scrollIntoView(){},dataset:{},classList:{toggle(){},add(){},rem
     {get(o,k){return o[k]??(()=>{})}})}});
 document.createElement=mock;document.body=mock();document.getElementById("stadiumOptions").append=()=>{};
 function Option(){}
+const PalaceArt={overview(){return [[640,620],[922,460],[640,314],[358,460],[640,620]]},release(){}};
 document.currentScript={src:"file:///field-motion.js"};
 Image.prototype.decode=async()=>{};
 `;
@@ -208,7 +209,7 @@ function cases(){
   start();audio.prefs.shortHR=true;
   show.start("walkoff",{team:"home",runs:1,walkoff:true,hr:true,title:"サヨナラホームラン"});
   checkRun(lap);show.finish(true);audio.prefs.shortHR=false;
-  start();currentStadiumId="nextDome";show.start("hr",{runs:1,team:"home",hr:true,title:"ソロ"});
+  start();currentStadiumId="palace";show.start("hr",{runs:1,team:"home",hr:true,title:"ソロ"});
   assert.equal(show.scene.bursts.length,0);
   start();assert.equal(ev.book.length,0);assert.equal(audio.count,0);assert.equal(show.scene,null);
   audio.unlock();assert(audio.meter.failed.length);assert.doesNotThrow(()=>ev.cue("perfect"));

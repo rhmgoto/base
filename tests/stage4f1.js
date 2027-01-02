@@ -195,10 +195,10 @@ function paths(){
           rangeMeters:(edge.travelDistance*scale+diff)/(getCurrentStadium().airCarryScale??1)};
         const h=buildBattedBall(1.3,direction,hitLabels.fly,{preserveUnifiedDirection:true,directionSweet:1/sprayTuning.flightDamping,driveArc});
         const path=createLiveBallPath(h);
-        const key=h.domeRule?.kind|| (h.groundRuleDouble?"rule":h.wallHit?"wall":h.fenceOver?"over":"short");
+        const key=(h.groundRuleDouble?"rule":h.wallHit?"wall":h.fenceOver?"over":"short");
         kinds[key]=(kinds[key]||0)+1;
         n++;
-        if(!path||h.domeRule?.kind)continue;
+        if(!path)continue;
         const f=path.fence;
         assert(f);
         const q=Math.min(1,f.travelDistance/h.distance),u=q+(h.isLiner?.035:.068)*q*(1-q);

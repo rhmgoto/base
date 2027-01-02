@@ -5,7 +5,7 @@
 const {execFileSync}=require("node:child_process");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const {chromium}=require("playwright");
-const root=path.join(__dirname,".."),out=path.join(root,"docs","uniform-stage5a");
+const root=path.join(__dirname,".."),out=process.env.UNIFORM_CAPTURE_DIR||path.join(root,"docs","uniform-stage5a");
 const url="http://127.0.0.1:8766/";
 async function check(){
   const teams=["dodgers","tigers","samurai","allstar","dendos"];
@@ -178,7 +178,7 @@ async function check(){
   await match("allstar","allstar");
   const p=uniforms.team("away"),q=uniforms.team("home");
   check(changePitcher("home","yamamoto"),"relief");
-  reliefCarEffect.active=false;
+
   const bench=()=>getAvailableBenchEntries("away")[0].player;
   check(substituteCurrentBatter("away",bench()),"pinch hit");
   bases.first=makeBaseRunner(selected.away.batters[1].player);

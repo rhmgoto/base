@@ -222,10 +222,8 @@ function assertHtmlShell() {
     'id="inningsSelect"',
     'id="stadiumSelect"',
     'value="fireworks"',
-    'value="hyperOcean"',
-    'value="spaceStadium"',
-    'value="riverside"',
-    'value="nextDome"',
+    'value="bayside"',
+    'value="palace"',
     'value="5"',
     'value="9"',
     'id="awayPitcherCard"',
@@ -400,292 +398,16 @@ assert(pitchingAchievementAndOpsState.hitAllowed === null, "allowing a hit shoul
 assert(pitchingAchievementAndOpsState.continuing?.displayLabel === "完全試合継続中", "a starter with 18 outs and no baserunners should show the ongoing perfect-game status");
 assert(pitchingAchievementAndOpsState.reliefUsed === null, "a combined no-hitter should not be credited as the starter's complete-game achievement");
 
-const stadiumSelectionState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    const baseFence = defenseField.fenceDistance;
-    const baseHeight = defenseField.fenceHeight;
-    const baseFirst = { ...defenseField.bases.first };
-    stadiumSelect.value = "aozora";
-    readMenu();
-    const aozoraFence = defenseField.fenceDistance;
-    const aozoraHeight = defenseField.fenceHeight;
-    const aozoraFenceMeters = getBattedBallDistanceMeters(defenseField.fenceDistance);
-    const aozoraLineup = getDefensiveLineup("away").filter((fielder) => ["L", "C", "R"].includes(fielder.role));
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({
-      baseFence,
-      baseHeight,
-      restoredFence: defenseField.fenceDistance,
-      restoredHeight: defenseField.fenceHeight,
-      aozoraFence,
-      aozoraHeight,
-      aozoraFenceMeters,
-      baseFirstSame: defenseField.bases.first.x === baseFirst.x && defenseField.bases.first.y === baseFirst.y,
-      aozoraOutfieldDepths: aozoraLineup.map((fielder) => getFenceDistance(fielder) / aozoraFence)
-    });
-  })()`
-));
-
-assert(stadiumSelectionState.aozoraFence < stadiumSelectionState.baseFence * 0.75, "Aozora Ground should use a much shorter 85m outfield fence");
-assert(stadiumSelectionState.aozoraHeight < stadiumSelectionState.baseHeight * 0.5, "Aozora Ground should use a low fence");
-assert(stadiumSelectionState.aozoraFenceMeters === 85, "Aozora Ground fence should display as 85 meters");
-assert(Math.abs(stadiumSelectionState.restoredFence - stadiumSelectionState.baseFence) < 0.1, "switching back to Ohanabi Stadium should restore the original fence distance");
-assert(Math.abs(stadiumSelectionState.restoredHeight - stadiumSelectionState.baseHeight) < 0.1, "switching back to Ohanabi Stadium should restore the original fence height");
-assert(stadiumSelectionState.baseFirstSame === true, "stadium changes should not move the diamond bases");
-// 深さの基準は script.js の outfieldStartDepthRatio を正とする
-const aozoraExpectedOutfieldDepth = runInGame(context, "outfieldStartDepthRatio") - 3 / 85;
-assert(
-  stadiumSelectionState.aozoraOutfieldDepths.every((depth) => Math.abs(depth - aozoraExpectedOutfieldDepth) < 0.01),
-  "outfielders should start three meters forward from their standard depth at the active stadium fence"
-);
-
-const riversideStadiumState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    stadiumSelect.value = "riverside";
-    readMenu();
-    const centerMeters = getBattedBallDistanceMeters(defenseField.fenceDistance, { direction: { x: 0, y: -1 } });
-    const lineMeters = getActualFenceDistanceMetersForDirection(normalize({ x: Math.sin(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)), y: -0.2 }));
-    const riverMetrics = getRiversideRiverMetrics();
-    const bankWidth = getRiversideRiverDistanceForMeters(stadiumPresets.riverside.riverBankMeters);
-    const riverWidth = getRiversideRiverDistanceForMeters(stadiumPresets.riverside.riverWidthMeters);
-    const koiSchool = getRiversideKoiSchool(defenseField.fenceDistance + bankWidth, defenseField.fenceDistance + bankWidth + riverWidth, 3.2);
-    const koiVariantKeys = new Set(Array.from({ length: 64 }, (_, index) => JSON.stringify(getRiversideKoiVariant(index))));
-    const oldDefenseState = defenseState;
-    const oldGamePhase = gamePhase;
-    defenseState = {
-      ...createDefenseState(),
-      active: false,
-      fielders: [],
-      chosenFielder: { role: "C", x: field.plateX, y: getFenceCenter().y - defenseField.fenceDistance * 0.8 }
-    };
-    gamePhase = "defense";
-    drawDefenseView();
-    defenseState = oldDefenseState;
-    gamePhase = oldGamePhase;
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({
-      hasRiver: stadiumPresets.riverside.hasRiver,
-      riverInPlay: stadiumPresets.riverside.riverInPlay,
-      centerMeters,
-      lineMeters,
-      lowFence: stadiumPresets.riverside.fenceHeight < baseDefenseField.fenceHeight * 0.5,
-      riverCenterMeters: stadiumPresets.riverside.riverCenterMeters,
-      riverWidthMeters: stadiumPresets.riverside.riverWidthMeters,
-      riverBankMeters: stadiumPresets.riverside.riverBankMeters,
-      riverMetricsDisabled: riverMetrics === null,
-      drawDefenseViewOk: true,
-      koiCount: koiSchool.length,
-      koiVariantCount: koiVariantKeys.size,
-      koiMoved: Math.hypot(koiSchool[0].x - getRiversideKoiSchool(defenseField.fenceDistance + bankWidth, defenseField.fenceDistance + bankWidth + riverWidth, 8.2)[0].x, koiSchool[0].y - getRiversideKoiSchool(defenseField.fenceDistance + bankWidth, defenseField.fenceDistance + bankWidth + riverWidth, 8.2)[0].y) > 3
-    });
-  })()`
-));
-
-assert(riversideStadiumState.hasRiver === true, "Riverside Park should enable a river home-run zone");
-assert(riversideStadiumState.riverInPlay === false, "Riverside Park river should be beyond the fence, not an in-play hazard");
-assert(riversideStadiumState.centerMeters === 112, "Riverside Park center fence should be 112 meters");
-assert(riversideStadiumState.lineMeters === 112, "Riverside Park line fences should be 112 meters");
-assert(riversideStadiumState.lowFence === true, "Riverside Park should use a low fence");
-assert(riversideStadiumState.riverCenterMeters === 190, "Riverside Park river should sit in the home-run zone beyond the 112m fence");
-assert(riversideStadiumState.riverWidthMeters === 40, "Riverside Park river should be about 40 meters wide");
-assert(riversideStadiumState.riverBankMeters === 24, "Riverside Park should keep visible bank areas on both sides of the river");
-assert(riversideStadiumState.riverMetricsDisabled === true, "Riverside Park should not use the river as an in-play fielding boundary");
-assert(riversideStadiumState.drawDefenseViewOk === true, "Riverside Park defense view should render without stopping on a green screen");
-assert(riversideStadiumState.koiCount === 64, "Riverside Park should draw a 64-koi school");
-assert(riversideStadiumState.koiVariantCount === 64, "Riverside Park should provide 64 koi variants");
-assert(riversideStadiumState.koiMoved === true, "Riverside Park koi should move at a visible speed");
-
-const americanRoyalStadiumState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    const baseFirst = { ...defenseField.bases.first };
-    stadiumSelect.value = "americanRoyal";
-    readMenu();
-    const centerMeters = getBattedBallDistanceMeters(defenseField.fenceDistance, { direction: { x: 0, y: -1 } });
-    const lineMeters = getActualFenceDistanceMetersForDirection(normalize({ x: Math.sin(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)), y: -0.2 }));
-    const oldDefenseState = defenseState;
-    const oldGamePhase = gamePhase;
-    defenseState = {
-      ...createDefenseState(),
-      active: false,
-      fielders: [],
-      chosenFielder: { role: "C", x: field.plateX, y: getFenceCenter().y - defenseField.fenceDistance * 0.8 }
-    };
-    gamePhase = "defense";
-    drawDefenseView();
-    drawField();
-    defenseState = oldDefenseState;
-    gamePhase = oldGamePhase;
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({
-      centerMeters,
-      lineMeters,
-      highFence: stadiumPresets.americanRoyal.fenceHeight > baseDefenseField.fenceHeight * 1.35,
-      surface: stadiumPresets.americanRoyal.surface,
-      enclosed: stadiumPresets.americanRoyal.royalEnclosed,
-      diamondUnchanged: defenseField.bases.first.x === baseFirst.x && defenseField.bases.first.y === baseFirst.y,
-      drawViewsOk: true,
-      restoredId: currentStadiumId
-    });
-  })()`
-));
-
-assert(americanRoyalStadiumState.centerMeters === 112, "American Royal Park center fence should be 112 meters");
-assert(americanRoyalStadiumState.lineMeters === 112, "American Royal Park foul-line fences should be 112 meters");
-assert(americanRoyalStadiumState.highFence === true, "American Royal Park should use a high outfield fence");
-assert(americanRoyalStadiumState.surface === "royalGrass", "American Royal Park should use its premium real-grass treatment");
-assert(americanRoyalStadiumState.enclosed === true, "American Royal Park should hide the outside behind stands and a giant wall");
-assert(americanRoyalStadiumState.diamondUnchanged === true, "American Royal Park should keep the standard diamond dimensions");
-assert(americanRoyalStadiumState.drawViewsOk === true, "American Royal Park batting and defense views should render without errors");
-assert(americanRoyalStadiumState.restoredId === "fireworks", "stadium selection should restore cleanly after American Royal Park checks");
-
-const nextDomeRoofState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    stadiumSelect.value = "nextDome";
-    readMenu();
-    let fillCount = 0;
-    const oldFillRect = ctx.fillRect;
-    ctx.fillRect = function(x, y, w, h) {
-      if (x === 0 && y === 0 && w === canvas.width && h === canvas.height) fillCount += 1;
-      return oldFillRect.apply(this, arguments);
-    };
-    drawNextDomeRoofScreen();
-    ctx.fillRect = oldFillRect;
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({ fillCount });
-  })()`
-));
-
-assert(nextDomeRoofState.fillCount >= 1, "Next Dome roof should cover the full screen with a silver dome background");
-
-const hyperOceanStadiumState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    stadiumSelect.value = "hyperOcean";
-    readMenu();
-    const centerMeters = getBattedBallDistanceMeters(defenseField.fenceDistance, { direction: { x: 0, y: -1 } });
-    const lineMeters = getActualFenceDistanceMetersForDirection(normalize({ x: Math.sin(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)), y: -0.2 }));
-    const boats = getHyperOceanBoats();
-    const homerBall = {
-      fenceOver: true,
-      ballTime: 0.8,
-      target: { x: boats[8].x + 180, y: boats[8].y - 80 }
-    };
-    const fireworks = createHomeRunFireworks(homerBall);
-    const oceanBoats = fireworks?.oceanBoats ?? [];
-    const caughtBoat = oceanBoats.find((boat) => boat.id === fireworks?.boatCatch?.boatId);
-    const animatedStart = caughtBoat && fireworks?.boatCatch ? getAnimatedBoatForCatch(caughtBoat, fireworks.boatCatch, 0.05) : null;
-    const animatedEnd = caughtBoat && fireworks?.boatCatch ? getAnimatedBoatForCatch(caughtBoat, fireworks.boatCatch, (fireworks.boatCatch.startTime ?? 0.8) + (fireworks.boatCatch.travelDuration ?? 1.2) + 0.1) : null;
-    const oceanBoatMinDistance = oceanBoats.reduce((minDistance, boat, index) => {
-      const rest = oceanBoats.slice(index + 1);
-      return Math.min(minDistance, ...rest.map((other) => Math.hypot(boat.x - other.x, boat.y - other.y)));
-    }, Infinity);
-    const driftingBoatStart = oceanBoats[0] ? getDriftingBoat(oceanBoats[0], 0) : null;
-    const driftingBoatEnd = oceanBoats[0] ? getDriftingBoat(oceanBoats[0], 8) : null;
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({
-      currentIdBeforeRestore: "hyperOcean",
-      centerMeters,
-      lineMeters,
-      boatCount: boats.length,
-      oceanBoatCount: oceanBoats.length,
-      oceanBoatNearLanding: oceanBoats.every((boat) => Math.hypot(boat.x - (fireworks?.boatCatch?.ballX ?? boat.x), boat.y - (fireworks?.boatCatch?.ballY ?? boat.y)) < 330),
-      oceanBoatMinDistance,
-      oceanBoatDrifts: driftingBoatStart && driftingBoatEnd ? Math.hypot(driftingBoatEnd.x - driftingBoatStart.x, driftingBoatEnd.y - driftingBoatStart.y) > 10 : false,
-      boatStyles: Array.from(new Set(boats.map((boat) => boat.style))).sort((a, b) => a - b),
-      boatCatchId: fireworks?.boatCatch?.boatId ?? null,
-      boatMoved: Math.hypot((fireworks?.boatCatch?.x ?? 0) - (fireworks?.boatCatch?.homeX ?? 0), (fireworks?.boatCatch?.y ?? 0) - (fireworks?.boatCatch?.homeY ?? 0)),
-      boatDuration: fireworks?.duration ?? 0,
-      boatStartsNearHome: animatedStart && caughtBoat ? Math.hypot(animatedStart.x - caughtBoat.x, animatedStart.y - caughtBoat.y) < 1 : false,
-      boatEndsNearCatch: animatedEnd && fireworks?.boatCatch ? Math.hypot(animatedEnd.x - fireworks.boatCatch.x, animatedEnd.y - fireworks.boatCatch.y) < 1 : false,
-      boatRows: animatedEnd?.rowPhase !== animatedStart?.rowPhase,
-      boatReachedCatch: animatedEnd?.hasReachedCatch === true,
-      restoredId: currentStadiumId
-    });
-  })()`
-));
-
-assert(hyperOceanStadiumState.centerMeters === 115, "Hyper Ocean center field fence should display as 115 meters");
-assert(hyperOceanStadiumState.lineMeters === 92, "Hyper Ocean foul-line fence should display as 92 meters");
-assert(hyperOceanStadiumState.boatCount === 16, "Hyper Ocean should place sixteen boats beyond the outfield");
-assert(hyperOceanStadiumState.oceanBoatCount >= 3 && hyperOceanStadiumState.oceanBoatCount <= 5, "Hyper Ocean home-run water landings should have three to five waiting boats nearby");
-assert(hyperOceanStadiumState.oceanBoatNearLanding === true, "Hyper Ocean waiting boats should gather around the water landing point");
-assert(hyperOceanStadiumState.oceanBoatMinDistance >= 150, "Hyper Ocean waiting boats should not overlap each other");
-assert(hyperOceanStadiumState.oceanBoatDrifts === true, "Hyper Ocean waiting boats should drift slowly around the splash area");
-assert(hyperOceanStadiumState.boatStyles.join(",") === "0,1,2", "Hyper Ocean boats should use three visual designs");
-assert(hyperOceanStadiumState.boatCatchId !== null, "Hyper Ocean home runs near a boat should create a boat-catch highlight");
-assert(hyperOceanStadiumState.boatMoved > 0, "nearby Hyper Ocean boats should move toward catchable home-run balls");
-assert(hyperOceanStadiumState.boatStartsNearHome === true && hyperOceanStadiumState.boatEndsNearCatch === true, "Hyper Ocean catch boats should visibly travel from their home position to the ball");
-assert(hyperOceanStadiumState.boatRows === true && hyperOceanStadiumState.boatReachedCatch === true, "Hyper Ocean catch boats should row while moving and then show the caught ball");
-assert(hyperOceanStadiumState.boatDuration >= 5, "boat catches should stay on screen for about five seconds");
-assert(hyperOceanStadiumState.restoredId === "fireworks", "stadium selection should restore cleanly after Hyper Ocean checks");
-
-const nextDomeStadiumState = JSON.parse(runInGame(
-  context,
-  `(() => {
-    stadiumSelect.value = "nextDome";
-    readMenu();
-    bases = createEmptyBases();
-    const direction = normalize({ x: 0, y: -1 });
-    const common = {
-      direction,
-      trajectory: "fly",
-      possibleHomerFlightDistance: defenseField.fenceDistance * 0.92,
-      fairDeepFlight: true,
-      fenceTravelDistance: defenseField.fenceDistance,
-      fenceIntersection: { point: { x: field.plateX, y: defenseField.bases.home.y - defenseField.fenceDistance }, travelDistance: defenseField.fenceDistance },
-      isGrounder: false,
-      isLiner: false,
-      isPopupFly: false,
-      isRoutineFly: false,
-      isToweringFly: true,
-      isFenceEdgeFly: true,
-      isDeepDrive: false,
-      isFenceLiner: false
-    };
-    const homerRule = getNextDomeBattedBallRule({ ...common, distance: defenseField.fenceDistance * 0.92, possibleHomerHeight: 580 });
-    const doubleRule = getNextDomeBattedBallRule({ ...common, distance: defenseField.fenceDistance * 0.62, possibleHomerHeight: 520, isFenceEdgeFly: false });
-    const inPlayRule = getNextDomeBattedBallRule({ ...common, distance: defenseField.fenceDistance * 0.42, possibleHomerHeight: 470, isFenceEdgeFly: false, isToweringFly: false });
-    const groundRule = getNextDomeBattedBallRule({ ...common, isGrounder: true, possibleHomerHeight: 620 });
-    const fireworks = createHomeRunFireworks({
-      fenceOver: true,
-      ballTime: 0.8,
-      target: { x: field.plateX, y: defenseField.bases.home.y - defenseField.fenceDistance - 220 }
-    });
-    const centerMeters = getActualFenceDistanceMetersForDirection({ x: 0, y: -1 });
-    const lineMeters = getActualFenceDistanceMetersForDirection(normalize({ x: Math.sin(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)), y: -0.2 }));
-    stadiumSelect.value = "fireworks";
-    readMenu();
-    return JSON.stringify({
-      centerMeters,
-      lineMeters,
-      surface: stadiumPresets.nextDome.surface,
-      hasDome: stadiumPresets.nextDome.hasDome,
-      fireworkScale: stadiumPresets.nextDome.fireworkScale,
-      homerRule: homerRule?.kind,
-      doubleRule: doubleRule?.kind,
-      inPlayRule: inPlayRule?.kind,
-      groundRule,
-      burstCount: fireworks.bursts.length
-    });
-  })()`
-));
-
-assert(nextDomeStadiumState.centerMeters === 118 && nextDomeStadiumState.lineMeters === 95, "Next Dome should keep the original Ohanabi outfield distances");
-assert(nextDomeStadiumState.surface === "artificialTurf" && nextDomeStadiumState.hasDome === true, "Next Dome should use artificial turf and dome visuals");
-assert(nextDomeStadiumState.fireworkScale === 1.6 && nextDomeStadiumState.burstCount === 16, "Next Dome home-run fireworks should use 1.6x bursts");
-assert(nextDomeStadiumState.homerRule === "homer", "Next Dome outer super-ring contacts in fair territory should be home runs");
-assert(nextDomeStadiumState.doubleRule === "groundRuleDouble", "Next Dome inner super-ring balls that do not fall should award two bases");
-assert(nextDomeStadiumState.inPlayRule === "inPlay", "Next Dome ceiling contacts over the playing field should stay in play");
-assert(nextDomeStadiumState.groundRule === null, "Next Dome ceiling rules should not affect ground balls");
+runInGame(context,`(() => {
+  const original=JSON.stringify(defenseField.bases),fence=defenseField.fenceDistance,height=defenseField.fenceHeight;
+  for(const id of ["bayside","palace","fireworks"]){
+    stadiumSelect.value=id;readMenu();
+    if(currentStadiumId!==id)throw Error(id);
+    const fielders=getDefensiveLineup("away").filter(f=>["L","C","R"].includes(f.role));
+    if(fielders.length!==3||fielders.some(f=>!Number.isFinite(f.x+f.y)))throw Error("outfield "+id);
+  }
+  if(JSON.stringify(defenseField.bases)!==original||defenseField.fenceDistance!==fence||defenseField.fenceHeight!==height)throw Error("restore");
+})()`);
 
 const audioToggleState = JSON.parse(runInGame(
   context,
@@ -4644,9 +4366,9 @@ const fireworksFenceGeometryState = JSON.parse(runInGame(
     };
     const clampedNearLine = clampPointInsideFence(outsideNearLine, 36);
     const clampedNearLineBoundary = getFenceBoundaryDistanceForPoint(clampedNearLine);
-    applyStadiumPreset("aozora");
-    const circularHit = getFenceIntersectionFromPoint(getFenceCenter(), normalize({ x: 1, y: -1 }));
-    const circularFenceDistance = defenseField.fenceDistance;
+    applyStadiumPreset("palace");
+    const poleHit = getFenceIntersectionFromPoint(getFenceCenter(),normalize({x:Bayside.X,y:-Bayside.Y}));
+    const poleDistance = 90*Math.hypot(Bayside.X,Bayside.Y)/Math.SQRT2;
     applyStadiumPreset(previousStadium);
     return JSON.stringify({
       pointCount: fireworksDefenseBackgroundLayout.fenceSourcePoints.length,
@@ -4661,8 +4383,8 @@ const fireworksFenceGeometryState = JSON.parse(runInGame(
       expectedFenceHeight: stadiumPresets.fireworks.fenceHeight,
       clampedNearLineDistance: getFenceDistance(clampedNearLine),
       clampedNearLineBoundary,
-      circularDistance: circularHit.travelDistance,
-      circularFenceDistance
+      poleActual: poleHit.travelDistance,
+      poleDistance
     });
   })()`
 ));
@@ -4676,7 +4398,7 @@ assert(fireworksFenceGeometryState.battedRightUsesSampledFence, "right-field bat
 assert(fireworksFenceGeometryState.battedLineDistanceDifference < 18, "line-side batted-ball fence distances should remain visually symmetric");
 assert(Math.abs(fireworksFenceGeometryState.fenceHeight - fireworksFenceGeometryState.expectedFenceHeight) < 0.001, "the sampled fence should carry the stadium's configured wall height");
 assert(fireworksFenceGeometryState.clampedNearLineDistance <= fireworksFenceGeometryState.clampedNearLineBoundary - 35, "fielders should clamp inside the sampled near-line fence");
-assert(Math.abs(fireworksFenceGeometryState.circularDistance - fireworksFenceGeometryState.circularFenceDistance) < 1, "other stadiums should keep their circular fence collision");
+assert(Math.abs(fireworksFenceGeometryState.poleActual-fireworksFenceGeometryState.poleDistance)<1,"palace foul pole at 90 m");
 
 const fireworksExpansionState = JSON.parse(runInGame(context, `(() => {
   const previous = currentStadiumId;
@@ -4795,9 +4517,11 @@ const stadiumFenceOutcomeState = JSON.parse(runInGame(
     });
     const standardMeters = getBattedBallDistanceMeters(standardFlight, { direction, fenceTravelDistance: standardFence });
     const standardFenceMeters = getBattedBallDistanceMeters(standardFence, { direction, fenceTravelDistance: standardFence });
-    stadiumSelect.value = "aozora";
-    applyStadiumPreset("aozora");
-    const shortFence = defenseField.fenceDistance;
+    stadiumSelect.value = "palace";
+    applyStadiumPreset("palace");
+    direction.x=Bayside.X;direction.y=-Bayside.Y;
+    Object.assign(direction,normalize(direction));
+    const shortFence = getFenceTravelDistanceForDirection(direction);
     const shortUnits = flyDistanceMeters / getMetersPerBattedBallFieldUnit({ direction, fenceTravelDistance: shortFence });
     const shortFlight = getPossibleHomeRunFlightDistance(shortUnits, shortFence, {
       direction,
@@ -4821,7 +4545,7 @@ const stadiumFenceOutcomeState = JSON.parse(runInGame(
 ));
 
 assert(stadiumFenceOutcomeState.standardMeters < stadiumFenceOutcomeState.standardFenceMeters, "a 92m fly should stay in play at a standard-size stadium");
-assert(stadiumFenceOutcomeState.shortMeters > stadiumFenceOutcomeState.shortFenceMeters, "the same 92m fly should clear the short Aozora Ground fence");
+assert(stadiumFenceOutcomeState.shortMeters > stadiumFenceOutcomeState.shortFenceMeters, "92m clears Palace foul pole");
 
 const homeRunFireworksState = JSON.parse(runInGame(
   context,

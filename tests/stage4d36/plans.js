@@ -61,7 +61,7 @@ module.exports=(job,v)=>{
  if(job==='meet')for(let M=1;M<=10;M++)for(const i of [-9975,0,75,9975,10250])for(const e of [-30,0,15,25,30,50,80])for(const pos of ['initial',i>0?'near':'away'])add({i,M,pos,e,releaseOffset:-86},3,299318);
  if(job==='real')return require('../stage4d3/plans')('real');
  if(job==='repeat')for(const [i,e,pos] of [[0,0,'initial'],[0,25,'initial'],[0,-25,'initial'],[75,25,'near'],[-75,-25,'away'],[9975,25,'near'],[10250,25,'near']])add({i,e,pos},1000,972112);
- if(job==='stress')for(const parkId of ['fireworks','shiokaze'])for(const policy of ['inside','outside','slugger','wide','right','left'])for(let j=0;j<1000;j++){
+ if(job==='stress')for(const parkId of ['fireworks','bayside'])for(const policy of ['inside','outside','slugger','wide','right','left'])for(let j=0;j<1000;j++){
    const i=pick(policy==='inside'?[-9975,-75,-50]:policy==='outside'?[9975,75,50]:policy==='wide'?[11000,-11000,10250,-10250]:[-9975,-75,0,75,9975,10250,-10500]);
    add({policy,parkId,i,kind:pick(['slow','fast','normal','special']),M:policy==='slugger'?10:5,P:policy==='slugger'?10:5,speed:pick([110,135,150,160]),releaseOffset:pick([-86,0,86]),pos:policy==='inside'?'away':policy==='outside'?'near':'initial',e:(policy==='left'||policy==='inside'?-25:25)+gauss()*15,seed:seed(958888,j)});
  }

@@ -27,7 +27,7 @@ module.exports=job=>{
    const extra=({75:[20],'-75':[15],9975:[0,22],'-9975':[15],'-10250':[45]})[i]||[];
    for(const u of [25,30,...extra])add({i,e:Math.sign(i)*u,pos:read(i)},1000,9913367);
  }
- if(job==='field')for(const parkId of ['fireworks','shiokaze'])for(const club of ['samurai','dodgers'])for(const e of [-25,25])add({parkId,club,e},1000,6612336);
+ if(job==='field')for(const parkId of ['fireworks','bayside'])for(const club of ['samurai','dodgers'])for(const e of [-25,25])add({parkId,club,e},1000,6612336);
  if(job==='delivery'){
   // Replay a sample of actual CPU target, batter side, kind and speed tuples.
   // Keep the same set across aims and versions. Pitcher/break physics are those of practice.

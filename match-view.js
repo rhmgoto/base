@@ -255,7 +255,7 @@ matchView = (() => {
       current={...target,mode:"本塁打",reason:landing.splash?"着水":"スタンド着弾",screen:project(target,p)};
       return current;
     }
-    if(steal || hit?.isFoulBall || (stands===1 && (hit?.fenceOver || isHomeRunVisionField()))) {
+    if(steal || hit?.isFoulBall || (stands===1 && hit?.fenceOver)) {
       const special=steal||hit?.isFoulBall?fixed:getDefenseCameraOffset();
       current={scale:1,...special,mode:steal?"盗塁":hit?.isFoulBall?"ファウル":"本塁打",reason:"専用構図"};
       current.screen=project(current,ball);cam=null;return current;

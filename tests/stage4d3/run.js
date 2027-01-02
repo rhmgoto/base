@@ -31,7 +31,7 @@ if(['exact','prior','fresh','new','hold','sea','dirt'].includes(job)){
  let code=E.replace(E.read('tests/stage4d-audit/cpu.js'),'if(craft)g=',`
  const seed={new:814800,hold:2663800,sea:542800,dirt:542800}[job];
  if(seed)g=g.replace('357000+pair',seed+'+pair');
- if(job==='sea'||job==='dirt')g=g.replace('    args.setup?.(i);','    applyStadiumPreset("'+(job==='sea'?'shiokaze':'aozora')+'");args.setup?.(i);');
+ if(job==='sea'||job==='dirt')g=g.replace('    args.setup?.(i);','    applyStadiumPreset("'+(job==='sea'?'bayside':'palace')+'");args.setup?.(i);');
  if(craft)g=`);
  code=E.replace(code,'T:c.timingScore','park:getCurrentStadium().id,modeBat:getCurrentSwingType(),T:c.timingScore');
  code=E.replace(code,'audit={};const r=oldResolve(c);','audit={};const r=instrumentPlay(c,oldResolve,audit);');

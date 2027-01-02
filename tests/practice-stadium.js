@@ -15,6 +15,7 @@ const modes={practice:"practiceStartButton",pitchPractice:"pitchingPracticeStart
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     const errors=[];
     page.on("pageerror",e=>{console.log(e.message);errors.push(e.message)});
+    page.on("response",r=>{if(r.status()>=400)errors.push(r.url())});
     page.setDefaultTimeout(10000);
     // Isolate this test tab from any physical controllers in use.
     await page.addInitScript(()=>Object.defineProperty(navigator,"getGamepads",{value:()=>[]}));
@@ -23,7 +24,7 @@ const modes={practice:"practiceStartButton",pitchPractice:"pitchingPracticeStart
     const open=mode=>page.locator('[data-menu-mode="'+mode+'"]').click();
     const select=page.locator("#stadiumSelect");
     const parks=await select.locator("option").evaluateAll(opts=>opts.map(o=>o.value));
-    assert(parks.includes("bayside"));
+    assert.deepEqual(parks,["fireworks","bayside","palace"]);
     let last=await select.inputValue();
     for(const [mode,start] of Object.entries(modes)){
       for(const park of parks){

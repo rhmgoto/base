@@ -1,0 +1,23 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>球場比較 | SIMPLEST BASEBALL</title>
+<style>
+body{background:#081830;color:#fff;font:16px system-ui;margin:3vw}h1{font-size:clamp(22px,3vw,42px)}small{color:#74dfda;letter-spacing:.14em}h2{margin:2em 0 .4em}section{display:grid;grid-template-columns:1fr 1fr;gap:1em}figure{margin:0}img{width:100%;display:block;border-radius:10px}figcaption{padding:.5em 0;color:#bed1e8}button{background:#184370;color:white;border:0;border-radius:1em;font:inherit;padding:.5em 1em;margin:.25em}button:hover,[aria-pressed=true]{background:#ffd356;color:#051a36}#sea{max-width:960px}@media(max-width:650px){section{grid-template-columns:1fr}}
+</style>
+<small>SIMPLEST BASEBALL　/　6-C</small><h1>昼の港と夜のリゾート</h1>
+<p>画像を選ぶと原寸で確認できます。</p>
+<main></main>
+<h2>港の航路</h2><nav></nav><img id="sea" alt="時間ごとの海上の様子">
+<script>
+const main=document.querySelector("main");
+function shot(path,label){return '<figure><figcaption>'+label+'</figcaption><a href="'+path+'"><img loading="lazy" src="'+path+'" alt="'+label+'"></a></figure>'}
+for(const [park,title,events] of [["bayside","ベイサイド",{bricks:"レンガ壁",bridge:"橋と船舶",sea:"着水",recovery:"ボール回収"}],["palace","グランドパレス",{impact:"プール",terrace:"テラス",balcony:"バルコニー",hotel:"ホテル",fountain:"噴水",windows:"窓の照明"}]]){
+ for(const [key,label] of Object.entries({duel:"投打対決",outfield:"外野守備",overview:"全景",infield:"内野守備"})){
+   main.insertAdjacentHTML("beforeend","<h2>"+title+"　"+label+"</h2><section>"+shot("before/"+park+"-"+key+".jpg","改修前")+shot("after/"+park+"-"+key+".jpg","改修後")+"</section>");
+ }
+ main.insertAdjacentHTML("beforeend","<h2>"+title+"　各方向と演出</h2><section>"+Object.entries({left:"左翼",leftCenter:"左中間",center:"中堅",rightCenter:"右中間",right:"右翼","home-run":"本塁打",...events}).map(([k,l])=>shot("after/"+park+"-"+k+".jpg",l)).join("")+"</section>");
+}
+for(const s of [0,30,60,120,180,300]){
+ const b=document.createElement("button");b.textContent=s+"秒";document.querySelector("nav").append(b);
+ b.onclick=()=>{for(const a of document.querySelectorAll("button"))a.setAttribute("aria-pressed",a===b);document.querySelector("#sea").src="after/bayside-fleet"+s+".jpg"};if(!s)b.click();
+}
+</script></html>

@@ -36,7 +36,7 @@ function league({n,start}){
       const h=play.battedBall,f=play.livePath?.fence;
       const ref=getOutfieldScale()!==1 ? getPolylineFenceIntersection(h.origin,h.direction,getActiveFencePolyline(1)) : f;
       const margin=f && (h.heightAtFence-f.fenceHeight)*getMetersPerBattedBallFieldUnit({direction:h.direction,fenceTravelDistance:ref?.travelDistance ?? f.travelDistance});
-      if(h.fenceOver && !h.domeRule)assert(margin>0);
+      if(h.fenceOver)assert(margin>0);
       if(h.wallHit)assert(margin<=1e-6);
       if(h.wallHit||h.fenceOver){
         const t=play.livePath.wallTime;

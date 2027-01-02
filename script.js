@@ -949,192 +949,24 @@ const stadiumPresets = {
     lineFenceMeters: realFieldMetrics.leftRightFieldFenceMeters + 3,
     fenceHeight: baseDefenseField.fenceHeight,
     grassRadiusScale: 1,
-    hasFoulGroundDetails: false,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
     airCarryScale: 1
   },
-  palace:{id:"palace",name:"グランドパレス・スタジアム",surface:"palaceTurf",centerFenceMeters:112,lineFenceMeters:90,fenceHeight:3*Bayside.Z,airCarryScale:1},
   bayside: {
     id:"bayside", name:"ベイサイド・ボールパーク", surface:"grass",
     centerFenceMeters:391*.3048, lineFenceMeters:309*.3048,
     fenceHeight:2.5*Bayside.Z, airCarryScale:1
   },
-  homeRunVision: {
-    id: "homeRunVision",
-    name: "ホームランヴィジョンフィールド",
-    surface: "visionGrass",
-    centerFenceMeters: realFieldMetrics.centerFieldFenceMeters,
-    lineFenceMeters: realFieldMetrics.leftRightFieldFenceMeters,
-    fenceHeight: baseDefenseField.fenceHeight,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: true,
-    suppressFoulGroundStands: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasHomeRunVision: true,
-    hasReliefCar: true,
-    airCarryScale: 1
-  },
-  mStadium: {
-    id: "mStadium",
-    name: "Mスタジアムです。",
-    surface: "obsidian",
-    centerFenceMeters: 118,
-    lineFenceMeters: 118,
-    fenceHeight: baseDefenseField.fenceHeight,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: true,
-    suppressFoulGroundStands: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasMStadium: true,
-    airCarryScale: 1
-  },
-  xStadium: {
-    id: "xStadium",
-    name: "Xスタジアム",
-    surface: "grass",
-    centerFenceMeters: realFieldMetrics.centerFieldFenceMeters,
-    lineFenceMeters: realFieldMetrics.leftRightFieldFenceMeters,
-    fenceHeight: baseDefenseField.fenceHeight,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: false,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasXStadium: true,
-    fireworkScale: 1,
-    airCarryScale: 1
-  },
-  aozora: {
-    id: "aozora",
-    name: "青空グラウンド",
-    surface: "dirt",
-    centerFenceMeters: 85,
-    lineFenceMeters: 85,
-    fenceHeight: baseDefenseField.fenceHeight * 0.42,
-    grassRadiusScale: 0.72,
-    hasFoulGroundDetails: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    airCarryScale: 1
-  },
-  hyperOcean: {
-    id: "hyperOcean",
-    name: "ハイパーオーシャンパーク",
-    surface: "premiumGrass",
-    centerFenceMeters: 115,
-    lineFenceMeters: 92,
-    fenceHeight: baseDefenseField.fenceHeight * 0.86,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: true,
-    hasOcean: true,
-    hasMountains: false,
-    hasDome: false,
-    airCarryScale: 1
-  },
-  shiokaze: {
-    id: "shiokaze",
-    name: "潮風球場",
-    surface: "seaBreezeGrass",
-    centerFenceMeters: realFieldMetrics.centerFieldFenceMeters,
-    lineFenceMeters: realFieldMetrics.leftRightFieldFenceMeters,
-    fenceHeight: baseDefenseField.fenceHeight * 0.82,
-    grassRadiusScale: 1.04,
-    hasFoulGroundDetails: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasSeaBreeze: true,
-    seaBreezeParkMeters: { width: 1024, depth: 256 },
-    windSideForce: 0.075,
-    airCarryScale: 1
-  },
-  riverside: {
-    id: "riverside",
-    name: "リバーサイドパーク",
-    surface: "riverGrass",
-    centerFenceMeters: 112,
-    lineFenceMeters: 112,
-    fenceHeight: baseDefenseField.fenceHeight * 0.42,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasRiver: true,
-    riverInPlay: false,
-    riverCenterMeters: 190,
-    riverWidthMeters: 40,
-    riverBankMeters: 24,
-    koiVariants: 64,
-    airCarryScale: 1
-  },
-  americanRoyal: {
-    id: "americanRoyal",
-    name: "アメリカンロイヤルパーク",
-    surface: "royalGrass",
-    centerFenceMeters: 112,
-    lineFenceMeters: 112,
-    fenceHeight: baseDefenseField.fenceHeight * 1.42,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: false,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    royalEnclosed: true,
-    airCarryScale: 1
-  },
-  spaceStadium: {
-    id: "spaceStadium",
-    name: "スペーススタジアム",
-    surface: "spaceGlow",
-    centerFenceMeters: 140,
-    lineFenceMeters: 140,
-    fenceHeight: baseDefenseField.fenceHeight * 1.16,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: false,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: false,
-    hasSpaceStadium: true,
-    fireworkScale: 1.18,
-    airCarryScale: 1.5,
-    lowGravityTimeScale: 1.75
-  },
-  nextDome: {
-    id: "nextDome",
-    name: "ネクストドーム",
-    surface: "artificialTurf",
-    centerFenceMeters: realFieldMetrics.centerFieldFenceMeters,
-    lineFenceMeters: realFieldMetrics.leftRightFieldFenceMeters,
-    fenceHeight: baseDefenseField.fenceHeight,
-    grassRadiusScale: 1,
-    hasFoulGroundDetails: true,
-    hasOcean: false,
-    hasMountains: false,
-    hasDome: true,
-    airCarryScale: 1,
-    fireworkScale: 1.6
-  }
+  palace:{id:"palace",name:"グランドパレス・スタジアム",surface:"palaceTurf",centerFenceMeters:112,lineFenceMeters:90,fenceHeight:3*Bayside.Z,airCarryScale:1},
 };
 let currentStadiumId = "fireworks";
 
 function getCurrentStadium() {
-  return stadiumPresets[currentStadiumId] || stadiumPresets.fireworks;
+  return resolveStadium(currentStadiumId);
 }
 
-function isHomeRunVisionField() {
-  return getCurrentStadium().hasHomeRunVision === true;
-}
-
-function isShiokazeStadium() {
-  return getCurrentStadium().hasSeaBreeze === true;
+function resolveStadium(id) {
+  return typeof id === "string" && Object.hasOwn(stadiumPresets, id)
+    ? stadiumPresets[id] : stadiumPresets.fireworks;
 }
 
 function getStadiumFenceDistance(stadium) {
@@ -1144,7 +976,8 @@ function getStadiumFenceDistance(stadium) {
 }
 
 function applyStadiumPreset(stadiumId = currentStadiumId) {
-  const stadium = stadiumPresets[stadiumId] || stadiumPresets.fireworks;
+  const stadium = resolveStadium(stadiumId);
+  if (stadiumSelect && stadiumSelect.value !== stadium.id) stadiumSelect.value = stadium.id;
   if(metricPark() && stadium.id!==currentStadiumId){(inPalace()?window.PalaceArt:window.BayArt)?.release();stadiumSound?.endBay?.()}
   currentStadiumId = stadium.id;
   const fenceDistance = getStadiumFenceDistance(stadium);
@@ -1455,9 +1288,7 @@ function outfielderStartPoint(side, depthRatio = outfieldStartDepthRatio) {
   const angle = side === "L" ? -132 : side === "R" ? -48 : -90;
   const radians = degreesToRadians(angle);
   const direction = { x: Math.cos(radians), y: Math.sin(radians) };
-  const activeDepthRatio = getCurrentStadium().hasRiver && getCurrentStadium().riverInPlay === false
-    ? Math.min(depthRatio, 0.9)
-    : depthRatio;
+
   const centerFenceMeters = Number.isFinite(getCurrentStadium().centerFenceMeters)
     ? getCurrentStadium().centerFenceMeters
     : realFieldMetrics.centerFieldFenceMeters;
@@ -1467,11 +1298,11 @@ function outfielderStartPoint(side, depthRatio = outfieldStartDepthRatio) {
   const previous=priorFenceDistance(direction) ?? current;
   const activeFenceDistance = previous * (1 + 1 / scale) / 2;
   const forwardUnits = 3 / Math.max(0.001, centerFenceMeters / Math.max(1, activeFenceDistance));
-  const depth = Math.max(0, activeFenceDistance * activeDepthRatio - forwardUnits + (current-previous)*fieldTuning.followFence);
-  return clampOutfielderBeyondRiversideRiver(clampPointInsideFence({
+  const depth = Math.max(0, activeFenceDistance * depthRatio - forwardUnits + (current-previous)*fieldTuning.followFence);
+  return clampPointInsideFence({
     x: center.x + direction.x * depth,
     y: center.y + direction.y * depth
-  }, 42), side);
+  }, 42);
 }
 
 function infielderStartPoint(role) {
@@ -1754,9 +1585,6 @@ let computerStealPlan = null;
 let hitEffect = { active: false, startTime: 0, text: "", color: "#fff2a8" };
 let battingFeedback = { active: false, startTime: 0, lines: [] };
 let hbpPose = { active: false, startTime: 0, duration: 1800 };
-let reliefCarEffect = { active: false, startTime: 0, duration: 3600, pitcherName: "", team: "away" };
-let homeRunVisionDisplay = { advice: "", startTime: 0 };
-let xStadiumPrompt = { active: false, offeredDefenseStartTime: null, goRect: null, dontRect: null };
 const keysDown = new Set();
 const pitchAdjustmentKeys = ["1", "3", "4", "6"];
 const SAFE_TOLERANCE = 0.03;
@@ -2698,12 +2526,11 @@ function createDefenseState() {
 
 function resetDefenseState() {
   defenseState = createDefenseState();
-  xStadiumPrompt = { active: false, offeredDefenseStartTime: null, goRect: null, dontRect: null };
 }
 
 function readMenu() {
   gameMode = modeSelect.value;
-  applyStadiumPreset(stadiumSelect?.value || "fireworks");
+  applyStadiumPreset(stadiumSelect?.value);
   const nextAwayPreset = teamPresets[awayPresetSelect?.value] ? awayPresetSelect.value : defaultTeamPresetBySide.away;
   const nextHomePreset = teamPresets[homePresetSelect?.value] ? homePresetSelect.value : defaultTeamPresetBySide.home;
   if (nextAwayPreset !== selectedTeamPresetBySide.away) applyTeamPresetMenuSelection("away", nextAwayPreset);
@@ -3872,12 +3699,7 @@ function changePitcher(team, pitcherId) {
   if (fieldingTeam() === team) {
     setMatchup();
     resetBall();
-    if (isHomeRunVisionField()) {
-      startReliefCarEntrance(team, activePitcher);
-      message = `${teamLabel(team)} 投手交代: ${activePitcher.name}、リリーフカーで登場`;
-    } else {
       message = `${teamLabel(team)} 投手交代: ${activePitcher.name}`;
-    }
   }
   updateSidebarAbilityPanels();
   renderPitcherChangeControls();
@@ -3962,17 +3784,6 @@ function substituteDefender(team, role, benchPlayer) {
   const ok = substituteLineupPlayer(team, lineupEntry, benchPlayer, "defense");
   if (ok) message = `${teamLabel(team)} DEF: ${getMenuRoleLabel(role)} ${benchPlayer.name}`;
   return ok;
-}
-
-function startReliefCarEntrance(team, pitcherInfo = activePitcher) {
-  if (!getCurrentStadium().hasReliefCar) return;
-  reliefCarEffect = {
-    active: true,
-    startTime: gameNow(),
-    duration: 3600,
-    pitcherName: pitcherInfo?.name || "",
-    team
-  };
 }
 
 function findSelectedById(list, id) {
@@ -4951,9 +4762,7 @@ function updateMenuModeView(mode = selectedMenuMode) {
   modeUI?.refresh();
   if (gamePhase === "menu") updateCurrentBgm(true);
 }
-let skippedWatchWait=0;
 function startGame(modeOverride = null) {
-  skippedWatchWait=0;
   selectBattingProfile(defaultBattingTuning);
   window.battingAnalyzer?.close();
   readMenu();
@@ -4972,7 +4781,7 @@ function startGame(modeOverride = null) {
   uniforms?.sync();
   clearMatchInput();
   if (pauseMenuState.active) closePauseMenu();
-  hitEffect.active = hbpPose.active = reliefCarEffect.active = false;
+  hitEffect.active = hbpPose.active = false;
   matchView?.reset();
   gameShow?.reset();
   matchEvents?.reset();
@@ -5042,7 +4851,7 @@ function showMenu() {
   matchEvents?.reset();
   clearMatchInput();
   if (pauseMenuState.active) closePauseMenu();
-  hitEffect.active = hbpPose.active = reliefCarEffect.active = false;
+  hitEffect.active = hbpPose.active = false;
   if (typeof scenarioStop === "function") scenarioStop();
   if(metricPark())stadiumSound?.endBay?.();
   gamePhase = "menu";
@@ -5191,157 +5000,12 @@ function handleHomeRunDerbyPitchResult(isHomer, metricText = "", battedBall = nu
     ? `ホームラン +${points}`
     : "ホームランならず";
   const detailText = metricText ? ` / ${metricText}` : "";
-  const adviceText = isHomeRunVisionField() ? setHomeRunVisionAdviceDisplay(battedBall, isHomer) : "";
-  message = `${resultText}${detailText}${adviceText ? ` / ${adviceText}` : ""} / A ${scores.away} - B ${scores.home}`;
+  message = `${resultText}${detailText} / A ${scores.away} - B ${scores.home}`;
   showEffect(resultText, isHomer ? "#ff6f61" : "#aee7ff");
   advanceHomeRunDerbyTurn();
   resetPracticePlateAppearance();
   if (gamePhase === "playing" && !isInputLocked()) scheduleNextPitch(isHomer ? 1100 : 800);
   return true;
-}
-
-const homeRunVisionAdvicePatterns = buildHomeRunVisionAdvicePatterns();
-
-function buildHomeRunVisionAdvicePatterns() {
-  const distancePatterns = [
-    { band: "near", text: "あと少しで届く打球です。最後のひと伸びを作るため、芯の少し下を強く押し込みましょう" },
-    { band: "short", text: "フェンスまで距離が残っています。ゾーン中央を待って、打球の初速をもう一段上げたいです" },
-    { band: "deep", text: "外野深くまでは運べています。角度と速度のどちらかを少し整えるとホームラン圏に入ります" },
-    { band: "foul", text: "飛距離よりも方向が惜しい打球です。振り出しを急がず、フェアゾーンへ押し返しましょう" }
-  ];
-  const anglePatterns = [
-    { band: "low", text: "角度が低めです。ボールの少し下を叩いて、ライナーからフライ寄りに上げましょう" },
-    { band: "ideal", text: "角度はかなり良いです。この形なら、あとは芯の強さを足すだけです" },
-    { band: "high", text: "角度が高く、途中で失速しています。もう少し前へ押し込むスイングが合います" },
-    { band: "pop", text: "上がりすぎています。ミートポイントを少し前にして、こすらず強く捉えましょう" }
-  ];
-  const speedPatterns = [
-    { band: "soft", text: "打球速度が不足しています。タイミングを合わせて、強振の力を最後まで伝えましょう" },
-    { band: "medium", text: "打球速度は悪くありません。芯に近づけるほど、同じ角度でも大きく伸びます" },
-    { band: "hard", text: "打球速度は十分です。方向と角度が整えば、次はスタンドまで届きます" },
-    { band: "elite", text: "打球速度はホームラン級です。フェアゾーン中央へ乗せる意識を優先しましょう" }
-  ];
-  const contactPatterns = [
-    { band: "center", text: "芯に近い内容です。今の狙いを続けつつ、球の下半分を逃さないようにしましょう" },
-    { band: "edge", text: "芯の端に当たっています。バットの中心へ半個分だけ近づける意識が有効です" },
-    { band: "timing", text: "タイミングのずれが出ています。早すぎる時は待ち、遅い時は始動を少し早めましょう" },
-    { band: "miss", text: "ミートが浅い打球です。まずはゾーン中央を選び、無理な球を追わないことが近道です" }
-  ];
-  const patterns = [];
-  distancePatterns.forEach((distance) => {
-    anglePatterns.forEach((angle) => {
-      speedPatterns.forEach((speed) => {
-        contactPatterns.forEach((contact) => {
-          patterns.push({
-            distance: distance.band,
-            angle: angle.band,
-            speed: speed.band,
-            contact: contact.band,
-            text: `アドバイス: ${distance.text}。${angle.text}。${speed.text}。${contact.text}`
-          });
-        });
-      });
-    });
-  });
-  if (patterns.length !== 256) throw new Error("Home Run Vision advice patterns must contain 256 entries");
-  return patterns;
-}
-
-function getHomeRunVisionAdvice(battedBall = null) {
-  if (!battedBall) return homeRunVisionAdvicePatterns[0].text;
-  const profile = battedBall.battedProfile || {};
-  const fenceDistance = getFenceDistance(battedBall.target || {
-    x: field.plateX,
-    y: field.plateY + 42 - defenseField.fenceDistance
-  });
-  const flightDistance = battedBall.flightDistance ?? battedBall.landingDistance ?? fenceDistance;
-  const remainingMeters = Math.max(0, Math.round(getBattedBallDistanceMeters(Math.max(0, fenceDistance - flightDistance), {
-    direction: battedBall.direction,
-    fenceTravelDistance: fenceDistance
-  })));
-  const angle = Math.round(battedBall.launchAngleDegrees ?? 0);
-  const speed = Math.round(battedBall.exitSpeedKmh ?? 0);
-  const feedbackScore = clamp(profile.feedbackScore ?? profile.readableQuality ?? profile.quality ?? 0.45, 0, 1);
-  const timingPull = Math.abs(profile.timingPull ?? 0);
-  const distanceBand = battedBall.isFoulBall
-    ? "foul"
-    : remainingMeters <= 8
-      ? "near"
-      : remainingMeters <= 22
-        ? "deep"
-        : "short";
-  const angleBand = battedBall.isGrounder || angle < 14
-    ? "low"
-    : angle > 50
-      ? "pop"
-      : angle > 42
-        ? "high"
-        : "ideal";
-  const speedBand = speed >= 165
-    ? "elite"
-    : speed >= 150
-      ? "hard"
-      : speed >= 135
-        ? "medium"
-        : "soft";
-  const contactBand = feedbackScore >= 0.76
-    ? "center"
-    : timingPull > 0.62
-      ? "timing"
-      : feedbackScore >= 0.48
-        ? "edge"
-        : "miss";
-  const best = homeRunVisionAdvicePatterns
-    .map((pattern, index) => ({
-      pattern,
-      index,
-      score:
-        (pattern.distance === distanceBand ? 8 : 0)
-        + (pattern.angle === angleBand ? 6 : 0)
-        + (pattern.speed === speedBand ? 5 : 0)
-        + (pattern.contact === contactBand ? 5 : 0)
-    }))
-    .sort((a, b) => b.score - a.score || a.index - b.index)[0]?.pattern;
-  return best?.text || homeRunVisionAdvicePatterns[0].text;
-}
-
-function getSeaBreezeDirectionSeed(profile = null) {
-  const raw = Math.sin(
-    ((gameNow()+skippedWatchWait) * 0.00037)
-    + ((profile?.timingPull ?? 0) * 2.1)
-    + ((profile?.exitVelocity ?? 1) * 1.7)
-  );
-  return raw >= 0 ? 1 : -1;
-}
-
-function applySeaBreezeToBattedBallDirection(direction, power = 0.8, profile = null, traits = {}) {
-  if (!isShiokazeStadium() || !direction || traits.isBunt) return direction;
-  const stadium = getCurrentStadium();
-  const seed = getSeaBreezeDirectionSeed(profile);
-  const lift = traits.isPopupFly ? 0.45 : 1;
-  const carryFactor = clamp((power - 0.42) / 1.28, 0.25, 1);
-  const sideForce = (stadium.windSideForce ?? 0.06) * lift * carryFactor * seed;
-  return normalize({
-    x: direction.x + sideForce,
-    y: direction.y
-  });
-}
-
-function appendHomeRunVisionAdviceToMessage(battedBall = null) {
-  if (!isHomeRunVisionField() || !battedBall || battedBall.fenceOver || message.includes("アドバイス:")) return;
-  const advice = setHomeRunVisionAdviceDisplay(battedBall, false);
-  message += ` / ${advice}`;
-}
-
-function setHomeRunVisionAdviceDisplay(battedBall = null, isHomer = false) {
-  const advice = isHomer
-    ? "アドバイス: 文句なしのホームランです。今の打球角度と打球速度を再現できれば、次もスタンドまで届きます。"
-    : getHomeRunVisionAdvice(battedBall);
-  homeRunVisionDisplay = {
-    advice,
-    startTime: gameNow()
-  };
-  return advice;
 }
 
 function advanceHomeRunDerbyTurn() {
@@ -7469,7 +7133,7 @@ function closePauseMenu() {
       battingFeedback.startTime += pausedFor;
       if (Number.isFinite(battingFeedback.settledAt)) battingFeedback.settledAt += pausedFor;
     }
-    for (const effect of [hitEffect, reliefCarEffect, hbpPose]) {
+    for (const effect of [hitEffect, hbpPose]) {
       if (effect.active) effect.startTime += pausedFor;
     }
     if (Number.isFinite(autoPitchTimer)) autoPitchTimer += pausedFor;
@@ -11924,7 +11588,6 @@ function finishPitch(label, kind, power = 0, timeDiff = 0, hitDirection = null, 
   if(sameAtBat && pitcher===activePitcher && hitter===activeBatter && Number.isFinite(autoPitchTimer)){
     const skip=computerJudgmentNextPitchDelay-contactBalance.watchDelay;
     autoPitchTimer-=skip;
-    skippedWatchWait+=skip; // Keep the same wind phase in 潮風.
   }
 }
 
@@ -12590,7 +12253,7 @@ function createHomeRunFireworks(battedBall) {
   const homerRuns = getPendingHomeRunRuns();
   const stadium = getCurrentStadium();
   const isBigFireworksStadium = stadium.id === "fireworks";
-  const fireworkScale = (stadium.fireworkScale ?? 1) * (isBigFireworksStadium ? 7 : 1);
+  const fireworkScale = isBigFireworksStadium ? 7 : 1;
   const burstCount = Math.round((homerRuns >= 4 ? 28 : homerRuns === 3 ? 20 : homerRuns === 2 ? 15 : 10) * fireworkScale);
   const sparkBase = Math.round((homerRuns >= 4 ? 36 : homerRuns === 3 ? 30 : homerRuns === 2 ? 26 : 22) * Math.sqrt(fireworkScale));
   const duration = (homerRuns >= 4 ? 4.2 : homerRuns === 3 ? 3.6 : homerRuns === 2 ? 3.2 : 3) * (fireworkScale > 1 ? 1.12 : 1);
@@ -12601,11 +12264,6 @@ function createHomeRunFireworks(battedBall) {
   });
   const side = normalize({ x: -direction.y, y: direction.x });
   const colors = ["#fff2a8", "#ff6f61", "#aee7ff", "#d6f2df", "#ffb3f0"];
-  const boatCatch = getHomeRunBoatCatch(battedBall);
-  const oceanBoats = getHomeRunOceanWaitingBoats(battedBall, boatCatch);
-  const rockets = createSpaceHomeRunRockets(battedBall, homerRuns, duration);
-  const mStadiumRocket = createMStadiumHomeRunRocket(battedBall, homerRuns);
-  const trains = createAozoraHomeRunTrains(battedBall, duration);
   const bursts = Array.from({ length: burstCount }, (_, burstIndex) => {
     const standDistance = defenseField.fenceDistance + randomBetween(70, homerRuns >= 4 ? 430 : 260);
     const lateral = randomBetween(homerRuns >= 4 ? -720 : -420, homerRuns >= 4 ? 720 : 420);
@@ -12640,20 +12298,10 @@ function createHomeRunFireworks(battedBall) {
     };
   });
   const burstDuration = bursts.reduce((max, burst) => Math.max(max, burst.delay + 1.08), 0);
-  const rocketDuration = rockets.reduce((max, rocket) => Math.max(max, rocket.delay + rocket.duration + 0.7), 0);
-  const mStadiumRocketDuration = mStadiumRocket
-    ? mStadiumRocket.delay + mStadiumRocket.duration + mStadiumRocket.endingDuration
-    : 0;
-  const trainDuration = trains.reduce((max, train) => Math.max(max, train.delay + train.duration + 0.4), 0);
   return {
     startDelay: Math.max(0.15, battedBall.ballTime ?? 0.7),
-    duration: Math.max(boatCatch ? 5.8 : duration, burstDuration, rocketDuration, mStadiumRocketDuration, trainDuration),
+    duration: Math.max(duration, burstDuration),
     bursts,
-    rockets,
-    mStadiumRocket,
-    trains,
-    oceanBoats,
-    boatCatch
   };
 }
 
@@ -12672,169 +12320,6 @@ function getBigFireworksVisibleOrigin(burstIndex, burstCount) {
     x: clamp(marginX + column * xStep + randomBetween(-54, 54) + (cycle % 2 ? xStep * 0.34 : 0), marginX, canvas.width - marginX),
     y: clamp(top + row * yStep + randomBetween(-34, 34), top, bottom)
   };
-}
-
-function createAozoraHomeRunTrains(battedBall, duration = 3) {
-  if (getCurrentStadium().id !== "aozora" || !battedBall?.fenceOver) return [];
-  const center = getFenceCenter();
-  const trackY = center.y - defenseField.fenceDistance - 310;
-  const leftStart = center.x - defenseField.fenceDistance - 620;
-  const rightStart = center.x + defenseField.fenceDistance + 620;
-  const travel = defenseField.fenceDistance * 2 + 1240;
-  return [
-    {
-      startX: leftStart,
-      endX: leftStart + travel,
-      y: trackY,
-      delay: 0.25,
-      duration: Math.max(3.1, duration + 0.8),
-      direction: 1,
-      colors: ["#ff6f61", "#fff07a", "#74fff5", "#9f83ff"]
-    },
-    {
-      startX: rightStart,
-      endX: rightStart - travel,
-      y: trackY + 46,
-      delay: 0.65,
-      duration: Math.max(3.4, duration + 1.1),
-      direction: -1,
-      colors: ["#5ec8ff", "#ff8fb3", "#b6f27b", "#ffd36e"]
-    }
-  ];
-}
-
-function createSpaceHomeRunRockets(battedBall, homerRuns, duration) {
-  if (!getCurrentStadium().hasSpaceStadium || !battedBall?.fenceOver) return [];
-  const center = getFenceCenter();
-  const direction = normalize({
-    x: (battedBall.target?.x ?? field.centerX) - center.x,
-    y: (battedBall.target?.y ?? center.y - defenseField.fenceDistance) - center.y
-  });
-  const side = normalize({ x: -direction.y, y: direction.x });
-  const standDistance = defenseField.fenceDistance + 260;
-  const lateral = randomBetween(-180, 180);
-  const start = {
-    x: center.x + direction.x * standDistance + side.x * lateral,
-    y: center.y + direction.y * standDistance + side.y * lateral
-  };
-  const end = {
-    x: start.x + side.x * randomBetween(120, 240) + direction.x * 480,
-    y: start.y + direction.y * 360 - 640
-  };
-  return [{
-    start,
-    end,
-    delay: 0.12,
-    duration: clamp(duration * 0.92, 2.4, 4.2),
-    color: "#ffef8a",
-    wobble: randomBetween(34, 54),
-    size: homerRuns >= 4 ? 1.28 : homerRuns >= 2 ? 1.14 : 1
-  }];
-}
-
-function createMStadiumHomeRunRocket(battedBall, homerRuns) {
-  const stadium = getCurrentStadium();
-  if (!(stadium.hasMStadium || stadium.hasXStadium) || !battedBall?.fenceOver) return null;
-  const center = getFenceCenter();
-  const launchX = clamp(
-    battedBall.target?.x ?? field.plateX,
-    field.plateX - defenseField.fenceDistance * 0.36,
-    field.plateX + defenseField.fenceDistance * 0.36
-  );
-  const launchY = center.y - defenseField.fenceDistance - 92;
-  const flightHeight = homerRuns >= 4 ? 760 : homerRuns >= 2 ? 700 : 640;
-  return {
-    start: { x: launchX, y: launchY },
-    end: { x: launchX + randomBetween(-28, 28), y: launchY - flightHeight },
-    delay: 0.18,
-    duration: stadium.hasXStadium ? 64 : homerRuns >= 4 ? 4.25 : 3.65,
-    endingDuration: 3.45,
-    smokeSeed: Math.floor(randomBetween(0, 1000)),
-    cosmicJourney: stadium.hasXStadium === true,
-    lines: stadium.hasXStadium ? getXStadiumHomeRunJourneyLines(homerRuns) : getMStadiumHomeRunEndingLines(homerRuns)
-  };
-}
-
-function getMStadiumHomeRunEndingLines(homerRuns = 1) {
-  if (homerRuns >= 4) {
-    return [
-      "黒曜石の空へ、満塁弾が打ち上がりました。",
-      "Mスタジアムの夜は、この一振りを忘れません。",
-      "すべての走者が帰り、物語は最高高度へ。"
-    ];
-  }
-  if (homerRuns >= 2) {
-    return [
-      "白いロケットが、ホームランの軌道を追って昇ります。",
-      "黒曜石のフィールドに、勝負を変える光が残りました。",
-      "Mスタジアムは、この打球を歓声として記録します。"
-    ];
-  }
-  return [
-    "打球はフェンスを越え、ロケットは夜空へ向かいます。",
-    "黒曜石のフィールドに、ひとすじの白い炎が伸びました。",
-    "Mスタジアムです。ここからまた、新しい勝負が始まります。"
-  ];
-}
-
-function getXStadiumHomeRunJourneyLines(homerRuns = 1) {
-  if (homerRuns >= 4) {
-    return [
-      "Xスタジアム発、満塁ホームラン宇宙便。",
-      "64秒の旅路が、すべての走者の帰還を祝います。",
-      "Mスタジアムから続く試合は、さらに遠い空へ。"
-    ];
-  }
-  return [
-    "Xスタジアム発、ホームラン宇宙便。",
-    "64秒間、白いロケットが打球の余韻を運びます。",
-    "試合は続きます。舞台だけが、星の近くへ進みました。"
-  ];
-}
-
-function getHomeRunBoatCatch(battedBall) {
-  if (!getCurrentStadium().hasOcean || !battedBall?.fenceOver) return null;
-  const projectedLanding = getHomeRunWaterLandingPoint(battedBall);
-  const waitingBoats = getHyperOceanLandingBoats(projectedLanding, battedBall);
-  const nearest = waitingBoats
-    .map((boat) => ({ boat, distance: Math.hypot(boat.x - projectedLanding.x, boat.y - projectedLanding.y) }))
-    .sort((a, b) => a.distance - b.distance)[0];
-  if (!nearest || nearest.distance > 420) return null;
-  const moveRatio = nearest.distance <= 72 ? 0 : clamp((nearest.distance - 72) / 310, 0, 1);
-  const catchX = nearest.boat.x + (projectedLanding.x - nearest.boat.x) * moveRatio;
-  const catchY = nearest.boat.y + (projectedLanding.y - nearest.boat.y) * moveRatio;
-  const catchAngle = Math.atan2(projectedLanding.y - nearest.boat.y, projectedLanding.x - nearest.boat.x);
-  return {
-    boatId: nearest.boat.id,
-    homeX: nearest.boat.x,
-    homeY: nearest.boat.y,
-    x: catchX,
-    y: catchY,
-    ballX: projectedLanding.x,
-    ballY: projectedLanding.y,
-    distance: nearest.distance,
-    moveRatio,
-    catchAngle,
-    startTime: Math.max(0.12, battedBall.ballTime ?? 0.8),
-    travelDuration: clamp((battedBall.ballTime ?? 0.8) + 0.55, 0.85, 1.65)
-  };
-}
-
-function getHomeRunWaterLandingPoint(battedBall) {
-  const center = getFenceCenter();
-  const direction = normalize({
-    x: (battedBall?.target?.x ?? field.centerX) - center.x,
-    y: (battedBall?.target?.y ?? center.y - defenseField.fenceDistance) - center.y
-  });
-  return {
-    x: center.x + direction.x * (defenseField.fenceDistance + 290),
-    y: center.y + direction.y * (defenseField.fenceDistance + 290)
-  };
-}
-
-function getHomeRunOceanWaitingBoats(battedBall, boatCatch = null) {
-  if (!getCurrentStadium().hasOcean || !battedBall?.fenceOver) return [];
-  return getHyperOceanLandingBoats(getHomeRunWaterLandingPoint(battedBall), battedBall, boatCatch?.boatId);
 }
 
 function getPendingHomeRunRuns() {
@@ -12905,7 +12390,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   // physics retains its catch forecast but the CPU doesn't receive it.
   const read = cpuAI?.cpu(battingTeam) && !isManualBaserunningControl() && !battedBall.fenceOver && !battedBall.groundRuleDouble;
   const flightRead = Boolean(cpuAI?.readFlight && !isAnyPracticeMode() && !battedBall.isGrounder
-    && !battedBall.isBunt && battedBall.domeRule?.kind!=="homer" && !battedBall.groundRuleDouble);
+    && !battedBall.isBunt && !battedBall.groundRuleDouble);
   const hold = count.outs < 2 && !battedBall.isGrounder;
   const initialRead = read || flightRead ? {kind:hold?"out":"single",caught:false,cpuRead:true} : outcome;
   const baseRunners = createDefenseBaseRunnerAnimations(initialRead, battedBall, null, chosenFielder, fieldingTarget, hitAndRunState);
@@ -13317,7 +12802,7 @@ function getDefensiveLineup(team) {
 }
 
 function getDefenseDuration(battedBall, outcome, runner, throwState, fieldingTarget = null) {
-  if (battedBall.fenceOver) return Math.max(isHomeRunVisionField() ? 6400 : 6200, ((battedBall.ballTime ?? 0.7) + 5.4) * 1000);
+  if (battedBall.fenceOver) return Math.max(6200, ((battedBall.ballTime ?? 0.7) + 5.4) * 1000);
   const runnerSeconds = runner ? runner.arrivalTime : 0;
   const throwSeconds = throwState
     ? Number.isFinite(throwState.endTime)
@@ -13331,7 +12816,7 @@ function getDefenseDuration(battedBall, outcome, runner, throwState, fieldingTar
   const maxDuration = throwState?.manualWait ? 16000 : 12500;
   const duration = clamp(Math.max(fieldingSeconds, runnerSeconds, throwSeconds, rollSeconds) * 1000, 1900, maxDuration);
   if (battedBall.isFoulBall) return Math.max(duration, (getFoulBallTravelEndSeconds(battedBall, fieldingTarget) + 1.2) * 1000);
-  return isHomeRunVisionField() ? Math.max(6400, duration) : duration;
+  return duration;
 }
 
 function getFoulBallTravelEndSeconds(hit = defenseState.battedBall, target = defenseState.target) {
@@ -15186,7 +14671,6 @@ function resolveGrounderPickupThrow(fielder, battedBall, outcome, fieldingTarget
 function getDefenseFieldingTarget(battedBall, outcome) {
   if (battedBall?.isFoulBall && !outcome?.caught) return getFoulBallFieldingTarget(battedBall);
   if (battedBall.fenceOver) return getHomeRunFielderWatchTarget(battedBall);
-  if (battedBall.groundRuleDouble && battedBall.riverEntryPoint) return battedBall.riverEntryPoint;
   if (outcome?.fieldingPoint && (outcome.caught || outcome.needsThrow || battedBall.isGrounder)) return outcome.fieldingPoint;
   if (outcome.caught && !outcome.needsThrow) return battedBall.target;
   if (battedBall.wallHit) return battedBall.wallReboundTarget || battedBall.target;
@@ -15231,12 +14715,6 @@ function getDefenseFieldingTarget(battedBall, outcome) {
     battedBall.rolledFoulBeforeOutfield = true;
     battedBall.foulCrossingPoint = foulCrossing;
     return foulCrossing;
-  }
-  const riverEntry = getRiversideRiverEntryPoint(battedBall.target, projectedTarget);
-  if (riverEntry) {
-    battedBall.groundRuleDouble = true;
-    battedBall.riverEntryPoint = riverEntry;
-    return riverEntry;
   }
   if (isPastOutfieldFence(projectedTarget)) {
     if (shouldBounceIntoStands(battedBall, projectedTarget)) {
@@ -15524,83 +15002,6 @@ function getDirectionalFieldScale(direction) {
   return getFenceTravelDistanceForDirection(direction) / Math.max(1, defenseField.fenceDistance);
 }
 
-function getRiversideRiverDistanceForMeters(meters) {
-  const stadium = getCurrentStadium();
-  const centerMeters = Number.isFinite(stadium.centerFenceMeters) ? stadium.centerFenceMeters : realFieldMetrics.centerFieldFenceMeters;
-  return defenseField.fenceDistance * (meters / centerMeters);
-}
-
-function getRiversideRiverMetrics() {
-  const stadium = getCurrentStadium();
-  if (!stadium.hasRiver || stadium.riverInPlay === false) return null;
-  return {
-    centerDistance: getRiversideRiverDistanceForMeters(stadium.riverCenterMeters ?? 64),
-    halfWidth: getRiversideRiverDistanceForMeters(stadium.riverWidthMeters ?? 40) / 2,
-    xSpan: defenseField.fenceDistance * 0.96
-  };
-}
-
-function getRiversideRiverCenterY(x) {
-  const metrics = getRiversideRiverMetrics();
-  if (!metrics) return Infinity;
-  const center = getFenceCenter();
-  const n = clamp((x - field.plateX) / Math.max(1, metrics.xSpan), -1.15, 1.15);
-  const bend = Math.sin(n * Math.PI * 1.08) * 54 + Math.sin((n + 0.18) * Math.PI * 2.1) * 20;
-  return center.y - metrics.centerDistance + bend;
-}
-
-function getRiversideRiverFarEdgeY(x) {
-  const metrics = getRiversideRiverMetrics();
-  if (!metrics) return -Infinity;
-  return getRiversideRiverCenterY(x) - metrics.halfWidth;
-}
-
-function getRiversideRiverNearEdgeY(x) {
-  const metrics = getRiversideRiverMetrics();
-  if (!metrics) return Infinity;
-  return getRiversideRiverCenterY(x) + metrics.halfWidth;
-}
-
-function isPointInRiversideRiver(point) {
-  const metrics = getRiversideRiverMetrics();
-  if (!metrics || !point) return false;
-  if (Math.abs(point.x - field.plateX) > metrics.xSpan) return false;
-  if (point.y >= getFenceCenter().y) return false;
-  return Math.abs(point.y - getRiversideRiverCenterY(point.x)) <= metrics.halfWidth;
-}
-
-function getRiversideRiverEntryPoint(start, end) {
-  const stadium = getCurrentStadium();
-  if (!stadium.hasRiver || stadium.riverInPlay === false || !start || !end) return null;
-  const samples = 54;
-  for (let i = 0; i <= samples; i += 1) {
-    const t = i / samples;
-    const point = {
-      x: start.x + (end.x - start.x) * t,
-      y: start.y + (end.y - start.y) * t
-    };
-    if (isPointInRiversideRiver(point)) return point;
-  }
-  return null;
-}
-
-function clampOutfielderBeyondRiversideRiver(point, role = "") {
-  const stadium = getCurrentStadium();
-  if (!stadium.hasRiver || stadium.riverInPlay === false || !outfielderRoles.includes(role) || !point) return point;
-  const farEdgeY = getRiversideRiverFarEdgeY(point.x) - 28;
-  if (!Number.isFinite(farEdgeY) || point.y <= farEdgeY) return point;
-  return { ...point, y: farEdgeY };
-}
-
-function clampFielderOutsideRiversideRiver(point, role = "") {
-  const stadium = getCurrentStadium();
-  if (!stadium.hasRiver || stadium.riverInPlay === false || !point || !isPointInRiversideRiver(point)) return point;
-  if (outfielderRoles.includes(role)) {
-    return { ...point, y: getRiversideRiverFarEdgeY(point.x) - 18 };
-  }
-  return { ...point, y: getRiversideRiverNearEdgeY(point.x) + 18 };
-}
-
 function isPastOutfieldFence(point) {
   return point.y < getFenceCenter().y && getFenceDistance(point) > getFenceBoundaryDistanceForPoint(point);
 }
@@ -15678,7 +15079,6 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     const line = getLineLinerDirection({ ...(battedProfile || {}), direction });
     direction = blendSprayDirection(direction, line, battedProfile, "line");
   }
-  direction = applySeaBreezeToBattedBallDirection(direction, power, battedProfile, { isBunt, isPopupFly });
   const fenceDistance = defenseField.fenceDistance;
   const contactScore = clamp(battedProfile?.feedbackScore ?? battedProfile?.quality ?? 0.5, 0, 1);
   const profileExitVelocity = clamp(battedProfile?.exitVelocity ?? power, 0.08, 1.85);
@@ -15987,31 +15387,12 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
       })
     : 0;
   const clearsFenceNaturally = possibleFenceOver && heightAtFence > activeFenceHeight + 1e-8;
-  const domeRule = getNextDomeBattedBallRule({
-    direction,
-    trajectory,
-    distance,
-    possibleHomerFlightDistance,
-    possibleHomerHeight,
-    fairDeepFlight,
-    fenceTravelDistance,
-    fenceIntersection,
-    isGrounder,
-    isLiner,
-    isPopupFly,
-    isRoutineFly,
-    isToweringFly,
-    isFenceEdgeFly,
-    isDeepDrive,
-    isFenceLiner
-  });
-  let groundRuleDouble = domeRule?.kind === "groundRuleDouble";
-  const fenceOver = !groundRuleDouble && (domeRule?.kind === "homer" || clearsFenceNaturally);
-  const wallHit = Boolean(!groundRuleDouble && !fenceOver && possibleFenceOver);
+  const fenceOver = clearsFenceNaturally;
+  const wallHit = Boolean(!fenceOver && possibleFenceOver);
   // Never pin a short fly to the wall. Its roll can still hit the padding.
-  if (fairDeepFlight && fenceIntersection && !fenceOver && !wallHit && !groundRuleDouble)
+  if (fairDeepFlight && fenceIntersection && !fenceOver && !wallHit)
     landingDistance=Math.min(landingDistance,fenceTravelDistance);
-  const flightDistance = fenceOver ? possibleHomerFlightDistance : wallHit ? fenceTravelDistance : groundRuleDouble ? Math.min(distance, fenceTravelDistance + 70) : landingDistance;
+  const flightDistance = fenceOver ? possibleHomerFlightDistance : wallHit ? fenceTravelDistance : landingDistance;
   const contactSpeedLift = getSolidContactSpeedLift(contactScore, profileExitVelocity);
   if (fenceOver) {
     baseBallSpeed *= getHomeRunBallSpeedScale({
@@ -16060,17 +15441,9 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     : fenceOver
       ? rawTarget
       : clampPointInsideFence(rawTarget, driveArc ? 0 : 12);
-  const riverEntryPoint = !fenceOver && !wallHit && isPointInRiversideRiver(target)
-    ? { ...target }
-    : null;
-  if (riverEntryPoint) {
-    groundRuleDouble = true;
-  }
-  const lowGravityTimeScale = !isGrounder && !isBunt ? (getCurrentStadium().lowGravityTimeScale ?? 1) : 1;
   let ballTime = driveArc
-    ? driveArc.seconds * (flightDistance / landingDistance) * lowGravityTimeScale
+    ? driveArc.seconds * (flightDistance / landingDistance)
     : (baseBallTime / (ballSpeedMultiplier * battedBallPaceMultiplier) + flightDistance / (baseBallSpeed * (1 + gain)))
-    * lowGravityTimeScale
     * (battedProfile?.unifiedFlightTimeScale ?? 1)
     * (trajectory === "fly" ? flyBallFlightTimeScale : 1);
   const flightDistanceMeters = getBattedBallDistanceMeters(flightDistance, {
@@ -16112,7 +15485,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     exitSpeedKmh=Math.min(195,Math.round(exitSpeedKmh*factor));
     if (!isGrounder) ballTime/=factor;
   }
-  const hit = { heightAtFence, origin, direction, target, wallReboundTarget:null, distance, landingDistance, flightDistance, flightDistanceMeters, maxHeightMeters, launchAngleDegrees, exitSpeedKmh, battedProfile, power, trajectory, isGrounder, isLiner, isPopupFly, isRoutineFly, isLineLiner, isLineDrop, isFenceLiner, isFrontDrop, isLineEdge, isLineEdgeGrounder, isCenterReturnGrounder, isCenterReturnLiner, isCenterReturn: isCenterReturnGrounder || isCenterReturnLiner, isChaseFly, isToweringFly, isFenceEdgeFly, isDeepDrive, isSuperDeepDrive, isSoftDrop, isHardOutfieldHit, isHardOutfieldBounce, isDeep, isBunt, fenceOver, wallHit, groundRuleDouble, riverEntryPoint, domeRule, ballTime, maxHeight, wallImpactHeight };
+  const hit = { heightAtFence, origin, direction, target, wallReboundTarget:null, distance, landingDistance, flightDistance, flightDistanceMeters, maxHeightMeters, launchAngleDegrees, exitSpeedKmh, battedProfile, power, trajectory, isGrounder, isLiner, isPopupFly, isRoutineFly, isLineLiner, isLineDrop, isFenceLiner, isFrontDrop, isLineEdge, isLineEdgeGrounder, isCenterReturnGrounder, isCenterReturnLiner, isCenterReturn: isCenterReturnGrounder || isCenterReturnLiner, isChaseFly, isToweringFly, isFenceEdgeFly, isDeepDrive, isSuperDeepDrive, isSoftDrop, isHardOutfieldHit, isHardOutfieldBounce, isDeep, isBunt, fenceOver, wallHit, groundRuleDouble:false, ballTime, maxHeight, wallImpactHeight };
   if (wallHit || fenceOver) {
     hit.freeFlightDistance=possibleHomerFlightDistance;
     if(wallHit){
@@ -16121,44 +15494,6 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     }
   }
   return hit;
-}
-
-function getNextDomeBattedBallRule({
-  direction,
-  trajectory,
-  distance,
-  possibleHomerFlightDistance,
-  possibleHomerHeight,
-  fairDeepFlight,
-  fenceTravelDistance,
-  fenceIntersection,
-  isGrounder,
-  isLiner,
-  isPopupFly,
-  isRoutineFly,
-  isToweringFly,
-  isFenceEdgeFly,
-  isDeepDrive,
-  isFenceLiner
-} = {}) {
-  if (!getCurrentStadium().hasDome || isGrounder || !Number.isFinite(possibleHomerHeight)) return null;
-  const fair = isFairDirection(direction);
-  const domeContactHeight = 455;
-  const innerRingHeight = 510;
-  const outerRingHeight = 560;
-  const depthRatio = fenceTravelDistance > 0 ? distance / fenceTravelDistance : 0;
-  const highEnough = possibleHomerHeight >= domeContactHeight;
-  if (!highEnough && !isPopupFly) return null;
-  if (fair && possibleHomerHeight >= outerRingHeight && depthRatio >= 0.82 && (isFenceEdgeFly || isToweringFly || isDeepDrive || isFenceLiner)) {
-    return { kind: "homer", label: "スーパーリング本塁打", contact: "outerRing" };
-  }
-  if (fair && possibleHomerHeight >= innerRingHeight && depthRatio >= 0.54 && depthRatio < 0.82) {
-    return { kind: "groundRuleDouble", label: "スーパーリング二塁打", contact: "innerRing" };
-  }
-  if (possibleHomerHeight >= domeContactHeight || isPopupFly) {
-    return { kind: "inPlay", label: "天井インプレイ", contact: "ceiling" };
-  }
-  return null;
 }
 
 function getSolidContactSpeedLift(contactScore = 0.5, exitVelocity = 0.6) {
@@ -16286,7 +15621,6 @@ function getActualFenceDistanceMetersForDirection(direction = null) {
   const stadium = getCurrentStadium();
   const centerMeters = Number.isFinite(stadium.centerFenceMeters) ? stadium.centerFenceMeters : realFieldMetrics.centerFieldFenceMeters;
   const lineMeters = Number.isFinite(stadium.lineFenceMeters) ? stadium.lineFenceMeters : realFieldMetrics.leftRightFieldFenceMeters;
-  if (stadium.id === "aozora") return centerMeters;
   if (!direction || !Number.isFinite(direction.x) || !Number.isFinite(direction.y)) {
     return centerMeters;
   }
@@ -16372,7 +15706,6 @@ function getPossibleHomeRunFlightDistance(distance, fenceTravelDistance, traits 
     0,
     absoluteMaximumMeters
   );
-  const lowGravityCarryScale = getCurrentStadium().hasSpaceStadium ? (getCurrentStadium().airCarryScale ?? 1) : 1;
   const candidateCarryMeters = traits.unifiedHomerCandidate
     ? randomBetween(-14, 4)
       + quality * 2
@@ -16389,7 +15722,7 @@ function getPossibleHomeRunFlightDistance(distance, fenceTravelDistance, traits 
       + scoreCarryMeters,
     0,
     maximumMeters
-  ) * lowGravityCarryScale;
+  );
   const metersPerFieldUnit = fenceMeters / Math.max(1, fenceTravelDistance);
   return finalMeters / Math.max(0.001, metersPerFieldUnit);
 }
@@ -18318,7 +17651,7 @@ function updateFieldAssignments(t) {
   const fielders = Object.fromEntries(list.map(f=>[f.role,f]));
   function assign(f,kind,p,priority,base=null) {
     if (!f || jobs[f.role]) return;
-    const aim = clampOutfielderBeyondRiversideRiver(clampPointInsideFence(p,36),f.role);
+    const aim = clampPointInsideFence(p,36);
     const old = prior?.jobs[f.role];
     jobs[f.role] = {kind, aim, base, priority, since:old?.kind===kind ? old.since : t,
       runner:base && runners.find(r=>r.targetBase===base)?.id || null};
@@ -18445,9 +17778,9 @@ function moveAssignedFielder(fielder, target, elapsed, dt, recovery=false) {
   const job=defenseState.coverage?.jobs[fielder.role];
   const ease=job && job.kind!=="primary" ? clamp(d/44,.25,1) : 1;
   const amount=Math.min(1,limit*ease/Math.max(.001,d));
-  const p=clampFielderOutsideRiversideRiver(clampPointInsideFence({
+  const p=clampPointInsideFence({
     x:current.x+dx*amount,y:current.y+dy*amount
-  },36),fielder.role);
+  },36);
   // A projection around a fence corner can be farther than the requested
   // step. Limit the projected displacement too, including on recovery.
   const px=p.x-current.x,py=p.y-current.y;
@@ -18467,9 +17800,9 @@ function getDefenseFielderMovementTarget(fielder, elapsedSeconds) {
       if(isTemporaryInfielderRole(fielder.role) || fielder.role==="P" && defenseState.battedBall.isGrounder)return job.aim;
     }
     if (job.kind==="primary" && defenseState.outfieldPursuit && !defenseState.unifiedCircleCatchComplete)
-      return clampOutfielderBeyondRiversideRiver(defenseState.outfieldPursuit.ball, fielder.role);
+      return defenseState.outfieldPursuit.ball;
     if (job.kind==="primary" && !defenseState.errorRecovery)
-      return clampOutfielderBeyondRiversideRiver(getDefenseFielderChaseTarget(elapsedSeconds) || job.aim, fielder.role);
+      return getDefenseFielderChaseTarget(elapsedSeconds) || job.aim;
     // Preserve a reachable interception before peeling off for a base.
     const hit = defenseState.battedBall;
     if (hit && !defenseState.unifiedCircleCatchComplete && !defenseState.errorRecovery &&
@@ -18484,13 +17817,13 @@ function getDefenseFielderMovementTarget(fielder, elapsedSeconds) {
   if (defenseState.outfieldPursuit && ["L", "C", "R"].includes(fielder.role)) {
     const pursuit = defenseState.outfieldPursuit;
     const target = fielder.role === pursuit.role ? pursuit.ball : pursuit.cover;
-    return clampOutfielderBeyondRiversideRiver(target, fielder.role);
+    return target;
   }
   if (fielder.role === defenseState.chosenFielder?.role) {
-    return clampOutfielderBeyondRiversideRiver(getDefenseFielderChaseTarget(elapsedSeconds), fielder.role);
+    return getDefenseFielderChaseTarget(elapsedSeconds);
   }
   if (shouldOutfielderChaseAsBackup(fielder)) {
-    return clampOutfielderBeyondRiversideRiver(getOutfielderBackupChaseTarget(elapsedSeconds), fielder.role);
+    return getOutfielderBackupChaseTarget(elapsedSeconds);
   }
   if (!isInfielderRole(defenseState.chosenFielder?.role) && shouldInfielderAttemptRollingRoute(fielder, defenseState.battedBall, defenseState.target)) {
     return getInfielderRollingAttemptTarget(fielder, defenseState.battedBall, defenseState.target);
@@ -18964,8 +18297,7 @@ function getHomeRunPlayFinishTime(battedBall, fireworks) {
     if(bay.skipped)return bay.start;
     return bay.time+(stadiumSound?.prefs?.shortHR?.36:bay.splash||bay.title?1.55:inPalace()?.39:.71);
   }
-  if (gameShow && !isAnyPracticeMode() && !fireworks?.boatCatch && !fireworks?.rockets?.length
-      && !fireworks?.mStadiumRocket && !fireworks?.trains?.length) {
+  if (gameShow && !isAnyPracticeMode()) {
     const finish=(battedBall?.ballTime ?? .7) + .09;
     const landing=defenseState.battedBall===battedBall && defenseState.standLanding;
     if(!landing?.fan || !defenseState.clearedFence || stadiumSound?.prefs?.shortHR) return finish;
@@ -19430,7 +18762,7 @@ function wallRebound(hit,intersection,speed,height) {
 }
 
 function createLiveBallPath(hit) {
-  if(!hit || hit.isBunt || hit.isFoulBall || hit.groundRuleDouble || hit.domeRule?.kind==="homer")return null;
+  if(!hit || hit.isBunt || hit.isFoulBall || hit.groundRuleDouble)return null;
   const {origin,target,ballTime:t,direction}=hit;
   const fence=getFenceIntersectionFromPoint(origin,direction);
   const travel=Math.hypot(target.x-origin.x,target.y-origin.y);
@@ -19575,9 +18907,6 @@ function getRollingEaseProgress(progress, battedBall = defenseState.battedBall) 
 // model. Sample the contact patch, never image pixels or a display camera.
 function isFieldDirt(point) {
   if (!point) return false;
-  const surface=getCurrentStadium().surface;
-  if (surface==="dirt") return true;
-  if (surface==="spaceGlow" || surface==="obsidian") return false;
   const {home,first,second,third}=defenseField.bases;
   if(Math.hypot(point.x-home.x,point.y-(home.y+second.y)/2)<78)return true;
   const points=[home,first,second,third];
@@ -19695,42 +19024,6 @@ function getBattedBallTravelProgress(progress) {
 
 // 観戦モードではプロンプトに答えるプレイヤーがいない。以前はここで待ち続けて
 // 試合が永久に止まっていたので、人が操作していないときは出さない。
-function shouldOfferXStadiumPromptBeforeDefenseFinish(outcome) {
-  return Boolean(
-    getCurrentStadium().hasMStadium
-      && !isAnyPracticeMode()
-      && gameMode !== "watch"
-      && !xStadiumPrompt.active
-      && xStadiumPrompt.offeredDefenseStartTime !== defenseState.startTime
-      && (outcome?.scoreType === "homer" || outcome?.kind === "homer" || defenseState.battedBall?.fenceOver)
-  );
-}
-
-function showXStadiumPrompt() {
-  xStadiumPrompt = {
-    active: true,
-    offeredDefenseStartTime: defenseState.startTime,
-    goRect: null,
-    dontRect: null
-  };
-  gamePhase = "xStadiumPrompt";
-  message = "XスタジアムにGOしますか？";
-}
-
-function handleXStadiumPromptChoice(goToXStadium) {
-  if (!xStadiumPrompt.active) return false;
-  xStadiumPrompt.active = false;
-  if (goToXStadium) {
-    applyStadiumPreset("xStadium");
-    message = "XスタジアムへGO！試合はMスタジアムの続きです";
-  } else {
-    message = "Mスタジアムで試合を続けます";
-  }
-  gamePhase = "defense";
-  finishDefensePlay();
-  return true;
-}
-
 function finishDefensePlay() {
   if (hasPendingFlyReturns()) return;
   if (defenseState.tagPresentation && gameNow() < defenseState.tagPresentation.until) return;
@@ -19776,10 +19069,6 @@ function finishDefensePlay() {
     return;
   }
   const outcome = defenseState.outcome;
-  if (shouldOfferXStadiumPromptBeforeDefenseFinish(outcome)) {
-    showXStadiumPrompt();
-    return;
-  }
   const defendingPitcher = activePitcher;
   const mvpFielder = defenseState.chosenFielder;
   const metricText = getBattedBallMetricText(defenseState.battedBall);
@@ -19804,7 +19093,6 @@ function finishDefensePlay() {
       showEffect("ファールアウト", "#ffcf70");
       if (!resetPracticePlateAppearance()) {
         if (count.outs >= 3 && maybeDelayGameEndAfterFinalOut()) {
-          appendHomeRunVisionAdviceToMessage(defenseState.battedBall);
           defenseState.active = true;
           gamePhase = "defense";
           return;
@@ -19820,7 +19108,6 @@ function finishDefensePlay() {
       message = metricText ? `${baseMessage} / ${metricText}` : baseMessage;
       showEffect("ファウル", "#fff2a8");
     }
-    appendHomeRunVisionAdviceToMessage(defenseState.battedBall);
     if (gamePhase === "playing" && !isInputLocked()) scheduleNextPitch(900);
     return;
   }
@@ -20001,7 +19288,6 @@ function finishDefensePlay() {
   }
 
   gameRecords?.flush();
-  appendHomeRunVisionAdviceToMessage(defenseState.battedBall);
   if (pendingGameEnd || (!isAnyPracticeMode() && count.outs >= 3 && maybeDelayGameEndAfterFinalOut())) {
     defenseState.active = true;
     gamePhase = "defense";
@@ -21117,15 +20403,6 @@ function draw() {
     if (ppDetailState.active) drawPpDetailPanel();
     return;
   }
-  if (gamePhase === "xStadiumPrompt") {
-    drawDefenseView();
-    drawHud();
-    drawXStadiumPrompt();
-    if (pauseMenuState.active) drawPauseMenu();
-    if (isSwitchBatterChoicePending()) drawSwitchBatterChoice();
-    if (ppDetailState.active) drawPpDetailPanel();
-    return;
-  }
   if (gamePhase === "defense") {
     drawDefenseView();
     drawHud();
@@ -21149,7 +20426,6 @@ function drawPlateScene(impact = null) {
   drawPlateAndZone();
   drawGoodContactZone();
   drawPitcher();
-  drawReliefCarEntrance();
   const analysisOpacity = window.battingAnalyzer?.opacity();
   if (analysisOpacity != null && analysisOpacity < 1) {
     ctx.save();
@@ -21557,67 +20833,6 @@ function drawPauseMenu() {
   ctx.restore();
 }
 
-function drawXStadiumPrompt() {
-  const width = 640;
-  const height = 236;
-  const x = (canvas.width - width) / 2;
-  const y = canvas.height * 0.5 - height / 2;
-  const goRect = { x: x + 92, y: y + 156, width: 190, height: 54 };
-  const dontRect = { x: x + width - 282, y: y + 156, width: 190, height: 54 };
-  xStadiumPrompt.goRect = goRect;
-  xStadiumPrompt.dontRect = dontRect;
-
-  ctx.save();
-  ctx.fillStyle = "rgba(5, 5, 12, 0.72)";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const panel = ctx.createLinearGradient(x, y, x, y + height);
-  if (panel?.addColorStop) {
-    panel.addColorStop(0, "rgba(29, 25, 44, 0.96)");
-    panel.addColorStop(0.55, "rgba(11, 10, 18, 0.96)");
-    panel.addColorStop(1, "rgba(35, 30, 54, 0.96)");
-    ctx.fillStyle = panel;
-  } else {
-    ctx.fillStyle = "rgba(20, 18, 32, 0.96)";
-  }
-  roundRect(x, y, width, height, 14);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(232, 226, 255, 0.62)";
-  ctx.lineWidth = 3;
-  roundRect(x + 2, y + 2, width - 4, height - 4, 12);
-  ctx.stroke();
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#f4f0ff";
-  ctx.font = "bold 32px sans-serif";
-  ctx.fillText("XスタジアムにGOしますか？", x + width / 2, y + 54);
-  ctx.font = "18px sans-serif";
-  ctx.fillStyle = "#d9d4f4";
-  ctx.fillText("試合状況はそのまま、球場だけが切り替わります。", x + width / 2, y + 96);
-  ctx.fillText("Xスタではホームラン後に64秒間の宇宙への旅が始まります。", x + width / 2, y + 124);
-
-  drawXStadiumPromptButton(goRect, "GO", "#72f2a4", "#102418");
-  drawXStadiumPromptButton(dontRect, "Don’t", "#f4c0c0", "#281616");
-  ctx.restore();
-}
-
-function drawXStadiumPromptButton(rect, label, fill, textColor) {
-  ctx.save();
-  ctx.fillStyle = fill;
-  roundRect(rect.x, rect.y, rect.width, rect.height, 9);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.68)";
-  ctx.lineWidth = 2;
-  roundRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2, 8);
-  ctx.stroke();
-  ctx.fillStyle = textColor;
-  ctx.font = "bold 25px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, rect.x + rect.width / 2, rect.y + rect.height / 2);
-  ctx.restore();
-}
-
 // 大花火スタジアムのグラウンド表現。距離はすべてフィールド座標のユニット。
 // 1メートル ≒ 17.8 ユニット、塁間 ≒ 869 ユニット。
 const realisticFieldTuning = {
@@ -21747,1664 +20962,15 @@ function drawSurfaceFinish(left, top, width, height, material = "grass") {
   ctx.restore();
 }
 
-function drawStadiumTurfPattern(stadium = getCurrentStadium()) {
-  if (stadium.surface === "obsidian") {
-    const base = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-    if (base?.addColorStop) {
-      base.addColorStop(0, "#050509");
-      base.addColorStop(0.42, "#14121e");
-      base.addColorStop(0.72, "#08070d");
-      base.addColorStop(1, "#1c1727");
-      ctx.fillStyle = base;
-    } else {
-      ctx.fillStyle = "#0c0a12";
-    }
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    for (let y = -40; y < canvas.height + 80; y += 46) {
-      for (let x = -40; x < canvas.width + 80; x += 46) {
-        const shade = ((x / 46 + y / 46) % 3 + 3) % 3;
-        ctx.fillStyle = shade === 0 ? "rgba(41, 36, 58, 0.22)" : shade === 1 ? "rgba(7, 7, 12, 0.28)" : "rgba(73, 52, 94, 0.12)";
-        ctx.fillRect(x, y, 46, 46);
-        ctx.strokeStyle = "rgba(132, 104, 170, 0.08)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, y + 0.5, 45, 45);
-      }
-    }
-    for (let i = 0; i < 260; i += 1) {
-      const x = (i * 97 + (i % 11) * 17) % canvas.width;
-      const y = (i * 53 + (i % 7) * 29) % canvas.height;
-      ctx.strokeStyle = i % 4 === 0 ? "rgba(177, 130, 220, 0.18)" : "rgba(18, 16, 27, 0.32)";
-      ctx.lineWidth = 1 + (i % 3) * 0.35;
-      drawLine(x - 10, y + 4, x + 12, y - 5);
-    }
-    ctx.restore();
-    return;
-  }
-  if (stadium.surface === "dirt") {
-    const dirt = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-    if (dirt?.addColorStop) {
-      dirt.addColorStop(0, "#d8a161");
-      dirt.addColorStop(0.5, "#bd7d42");
-      dirt.addColorStop(1, "#9f6134");
-      ctx.fillStyle = dirt;
-    } else {
-      ctx.fillStyle = "#bd7d42";
-    }
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let i = -canvas.height; i < canvas.width; i += 70) {
-      ctx.fillStyle = "rgba(255, 232, 180, 0.055)";
-      ctx.fillRect(i, 0, 32, canvas.height);
-    }
-    ctx.save();
-    for (let i = 0; i < 520; i += 1) {
-      const x = (i * 83 + (i % 11) * 19) % canvas.width;
-      const y = (i * 47 + (i % 13) * 23) % canvas.height;
-      const r = i % 17 === 0 ? 3.2 : i % 7 === 0 ? 2.1 : 1.1;
-      ctx.fillStyle = i % 5 === 0 ? "rgba(92, 54, 32, 0.28)" : "rgba(255, 222, 170, 0.16)";
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let i = 0; i < 150; i += 1) {
-      const x = (i * 127 + (i % 5) * 31) % canvas.width;
-      const y = (i * 71 + (i % 9) * 17) % canvas.height;
-      ctx.strokeStyle = i % 2 === 0 ? "rgba(112, 65, 38, 0.18)" : "rgba(243, 191, 126, 0.14)";
-      ctx.lineWidth = 1.2 + (i % 3) * 0.4;
-      drawLine(x - 8, y + 2, x + 8, y - 3);
-    }
-    ctx.restore();
-    return;
-  }
-  if (stadium.surface === "spaceGlow") {
-    const base = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    if (base?.addColorStop) {
-      base.addColorStop(0, "#020309");
-      base.addColorStop(0.42, "#090d14");
-      base.addColorStop(0.72, "#111720");
-      base.addColorStop(1, "#04060b");
-      ctx.fillStyle = base;
-    } else {
-      ctx.fillStyle = "#090d14";
-    }
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    const gloss = ctx.createRadialGradient(field.plateX, field.plateY + 120, 40, field.plateX, field.plateY + 120, canvas.width * 0.72);
-    if (gloss?.addColorStop) {
-      gloss.addColorStop(0, "rgba(88, 122, 150, 0.16)");
-      gloss.addColorStop(0.42, "rgba(42, 64, 82, 0.08)");
-      gloss.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = gloss;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    ctx.fillStyle = "rgba(255, 255, 255, 0.018)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height * 0.22);
-    ctx.restore();
-    return;
-  }
-  ctx.fillStyle = stadium.surface === "royalGrass"
-    ? "#2f7148"
-    : stadium.surface === "premiumGrass"
-      ? "#64ad5f"
-    : stadium.surface === "artificialTurf"
-        ? "#3aa65f"
-        : stadium.surface === "riverGrass"
-          ? "#4f9b49"
-      : "#5fa85b";
+function drawStadiumTurfPattern() {
+  ctx.fillStyle = "#5fa85b";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (let i = 0; i < canvas.width; i += 56) {
     ctx.fillStyle = i % 112 === 0
-      ? (stadium.surface === "royalGrass" ? "rgba(200,239,191,0.105)" : stadium.surface === "premiumGrass" ? "rgba(220,255,220,0.09)" : stadium.surface === "artificialTurf" ? "rgba(190,255,220,0.11)" : stadium.surface === "riverGrass" ? "rgba(220,255,205,0.075)" : "rgba(255,255,255,0.05)")
-      : (stadium.surface === "royalGrass" ? "rgba(4,42,24,0.075)" : "rgba(0,0,0,0.045)");
+      ? "rgba(255,255,255,0.05)"
+      : "rgba(0,0,0,0.045)";
     ctx.fillRect(i, 0, 56, canvas.height);
   }
-  if (stadium.surface === "royalGrass") {
-    ctx.save();
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 420; i += 1) {
-      const x = (i * 83 + (i % 7) * 19) % canvas.width;
-      const y = (i * 47 + (i % 11) * 13) % canvas.height;
-      ctx.strokeStyle = i % 4 === 0 ? "rgba(208,239,184,0.13)" : "rgba(8,66,35,0.16)";
-      drawLine(x, y + 5, x + ((i % 3) - 1) * 2, y - 4 - (i % 4));
-    }
-    ctx.restore();
-  }
-  if (stadium.surface === "riverGrass") {
-    for (let i = 0; i < 220; i += 1) {
-      const x = (i * 73) % canvas.width;
-      const y = (i * 41) % canvas.height;
-      ctx.strokeStyle = i % 3 === 0 ? "rgba(232,255,218,0.08)" : "rgba(27,80,38,0.08)";
-      ctx.lineWidth = 1;
-      drawLine(x, y, x + 18, y - 4);
-    }
-  }
-}
-
-function drawAmericanRoyalGrassDetails(centerX, homeY, radius) {
-  if (getCurrentStadium().surface !== "royalGrass") return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(centerX, homeY, radius, Math.PI, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-
-  for (let x = centerX - radius; x <= centerX + radius; x += 74) {
-    const stripeIndex = Math.floor((x - centerX + radius) / 74);
-    ctx.fillStyle = stripeIndex % 2 === 0 ? "rgba(171,222,151,0.075)" : "rgba(5,56,29,0.065)";
-    ctx.fillRect(x, homeY - radius, 38, radius);
-  }
-
-  const span = Math.max(1, Math.floor(radius * 2));
-  const depth = Math.max(1, Math.floor(radius));
-  for (let i = 0; i < 560; i += 1) {
-    const x = centerX - radius + ((i * 149 + (i % 9) * 17) % span);
-    const y = homeY - ((i * 101 + (i % 13) * 11) % depth);
-    if (Math.hypot(x - centerX, y - homeY) > radius - 4) continue;
-    ctx.strokeStyle = i % 5 === 0 ? "rgba(218,241,190,0.18)" : "rgba(7,70,34,0.2)";
-    ctx.lineWidth = 1.2;
-    drawLine(x, y + 6, x + ((i % 3) - 1) * 2, y - 5 - (i % 4));
-  }
-  ctx.restore();
-}
-
-function drawNextDomeRoofScreen() {
-  if (!getCurrentStadium().hasDome) return;
-  ctx.save();
-  const fullRoof = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  if (fullRoof?.addColorStop) {
-    fullRoof.addColorStop(0, "#f4f6fa");
-    fullRoof.addColorStop(0.42, "#c8d0d8");
-    fullRoof.addColorStop(1, "#87939e");
-    ctx.fillStyle = fullRoof;
-  } else {
-    ctx.fillStyle = "#c8d0d8";
-  }
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const roof = ctx.createRadialGradient(field.plateX, 80, 120, field.plateX, 260, 820);
-  if (roof?.addColorStop) {
-    roof.addColorStop(0, "#f5f7fb");
-    roof.addColorStop(0.48, "#cfd7df");
-    roof.addColorStop(1, "#7e8b96");
-    ctx.fillStyle = roof;
-  } else {
-    ctx.fillStyle = "#cfd7df";
-  }
-  ctx.beginPath();
-  ctx.ellipse(field.plateX, 200, 760, 260, 0, Math.PI, Math.PI * 2);
-  ctx.lineTo(canvas.width, 0);
-  ctx.lineTo(0, 0);
-  ctx.closePath();
-  ctx.fill();
-  drawNextDomeRoofHighlights(field.plateX, 96, 1);
-  ctx.restore();
-}
-
-function drawNextDomeRoofHighlights(cx, cy, scale = 1) {
-  ctx.save();
-  [
-    { x1: -620, y1: 18, x2: 620, y2: 54, width: 7, color: "rgba(255,255,255,0.48)" },
-    { x1: -520, y1: 64, x2: 520, y2: 92, width: 5, color: "rgba(180,225,255,0.34)" },
-    { x1: -410, y1: 110, x2: 410, y2: 128, width: 4, color: "rgba(255,242,168,0.28)" }
-  ].forEach((ring) => {
-    ctx.strokeStyle = ring.color;
-    ctx.lineWidth = ring.width * scale;
-    drawLine(cx + ring.x1 * scale, cy + ring.y1 * scale, cx + ring.x2 * scale, cy + ring.y2 * scale);
-  });
-  ctx.restore();
-}
-
-function drawStadiumFoulGroundDetails(homeY = field.plateY + 42) {
-  if (!getCurrentStadium().hasFoulGroundDetails) return;
-  ctx.save();
-  const stadium = getCurrentStadium();
-  const benches = stadium.hasSeaBreeze
-    ? [
-        { x: field.plateX - 540, y: homeY - 145 },
-        { x: field.plateX + 540, y: homeY - 145 }
-      ]
-    : [
-        { x: field.plateX - 710, y: homeY - 230 },
-        { x: field.plateX + 710, y: homeY - 230 }
-      ];
-  benches.forEach((bench) => {
-    ctx.fillStyle = "rgba(80, 48, 28, 0.38)";
-    roundRect(bench.x - 104, bench.y - 30, 208, 56, 8);
-    ctx.fill();
-    ctx.fillStyle = "#8b593a";
-    roundRect(bench.x - 92, bench.y - 18, 184, 17, 5);
-    ctx.fill();
-    ctx.fillStyle = "#6e452f";
-    roundRect(bench.x - 76, bench.y + 6, 152, 12, 4);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(42, 35, 30, 0.5)";
-    ctx.lineWidth = 3;
-    drawLine(bench.x - 70, bench.y + 18, bench.x - 70, bench.y + 34);
-    drawLine(bench.x + 70, bench.y + 18, bench.x + 70, bench.y + 34);
-  });
-  if (getCurrentStadium().suppressFoulGroundStands) {
-    ctx.restore();
-    return;
-  }
-  if (stadium.hasSeaBreeze) {
-    ctx.restore();
-    return;
-  }
-  [
-    { x: field.plateX - 850, y: homeY - 380 },
-    { x: field.plateX + 850, y: homeY - 380 }
-  ].forEach((stand) => {
-    for (let row = 0; row < 4; row += 1) {
-      ctx.fillStyle = row % 2 === 0 ? "rgba(255, 235, 137, 0.76)" : "rgba(135, 189, 224, 0.72)";
-      roundRect(stand.x - 120, stand.y + row * 22, 240, 12, 6);
-      ctx.fill();
-    }
-  });
-  ctx.restore();
-}
-
-function drawNextDomeFoulGroundDetails(homeY = field.plateY + 42) {
-  if (!getCurrentStadium().hasDome) return;
-  ctx.save();
-  [
-    { x: field.plateX - 880, y: homeY - 320 },
-    { x: field.plateX + 880, y: homeY - 320 }
-  ].forEach((stand) => {
-    ctx.fillStyle = "rgba(35, 48, 71, 0.52)";
-    roundRect(stand.x - 155, stand.y - 34, 310, 104, 12);
-    ctx.fill();
-    for (let row = 0; row < 5; row += 1) {
-      ctx.fillStyle = row % 2 === 0 ? "rgba(214,242,223,0.82)" : "rgba(255,235,137,0.8)";
-      roundRect(stand.x - 130, stand.y - 14 + row * 18, 260, 9, 5);
-      ctx.fill();
-    }
-  });
-  [
-    { x: field.plateX - 510, y: homeY - 115 },
-    { x: field.plateX + 510, y: homeY - 115 }
-  ].forEach((pit) => {
-    ctx.fillStyle = "rgba(20, 28, 40, 0.48)";
-    roundRect(pit.x - 76, pit.y - 18, 152, 42, 8);
-    ctx.fill();
-    ctx.fillStyle = "#d7e5ef";
-    ctx.fillRect(pit.x - 42, pit.y - 6, 38, 20);
-    ctx.fillStyle = "#233047";
-    ctx.beginPath();
-    ctx.arc(pit.x + 26, pit.y + 4, 12, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.restore();
-}
-
-function getHyperOceanBoats() {
-  const center = getFenceCenter();
-  const distance = defenseField.fenceDistance + 270;
-  return Array.from({ length: 16 }, (_, index) => {
-    const offset = -0.92 + (1.84 * index) / 15;
-    const angle = -Math.PI / 2 + offset;
-    const lane = index % 3;
-    const laneDistance = distance + (lane - 1) * 82;
-    return {
-      id: index,
-      style: index % 3,
-      x: center.x + Math.cos(angle) * laneDistance,
-      y: center.y + Math.sin(angle) * laneDistance,
-      angle
-    };
-  });
-}
-
-function getHyperOceanLandingBoats(landing, battedBall = null, caughtBoatId = null) {
-  if (!landing) return [];
-  const base = Math.abs(Math.round((landing.x * 0.013 + landing.y * 0.017) * 10));
-  const count = 3 + (base % 3);
-  return Array.from({ length: count }, (_, index) => {
-    const angle = (Math.PI * 2 * index) / count + 0.46 + (base % 7) * 0.05;
-    const distance = 180 + (index % 2) * 74 + (base % 5) * 8;
-    const x = landing.x + Math.cos(angle) * distance;
-    const y = landing.y + Math.sin(angle) * distance;
-    return {
-      id: 100 + index,
-      style: (index + base) % 3,
-      x,
-      y,
-      angle: Math.atan2(landing.y - y, landing.x - x),
-      waitingNearLanding: true,
-      caughtCandidate: caughtBoatId === 100 + index
-    };
-  });
-}
-
-function drawBoat(boat, caught = false, alpha = 1) {
-  ctx.save();
-  ctx.translate(boat.x, boat.y);
-  const catchAngle = caught && Number.isFinite(boat.catchAngle) ? boat.catchAngle : boat.angle;
-  ctx.rotate(catchAngle + Math.PI / 2);
-  const modelScale = boat.waitingNearLanding ? 2.25 : 2;
-  ctx.scale(modelScale, modelScale);
-  ctx.globalAlpha = alpha;
-  const boatStyle = boat.style ?? 0;
-  const isWaitingBoat = Boolean(boat.waitingNearLanding);
-  const hullFill = boatStyle === 1
-    ? "#f8fbff"
-    : boatStyle === 2
-      ? "#67c8f5"
-      : "#163760";
-  const hullStroke = boatStyle === 1 ? "#111827" : boatStyle === 2 ? "#f7fbff" : "#8ed9ff";
-  const reachedCatch = !caught || boat.hasReachedCatch !== false;
-  const halfWidth = caught ? 58 : 46;
-  const halfHeight = caught ? 20 : 16;
-  const activeFill = caught && reachedCatch ? "#fff2a8" : hullFill;
-  const activeStroke = caught && reachedCatch ? "#1f4660" : hullStroke;
-  drawModeledBoatHull({
-    halfWidth,
-    halfHeight,
-    fill: activeFill,
-    stroke: activeStroke,
-    style: boatStyle,
-    waiting: isWaitingBoat,
-    caught: caught && reachedCatch
-  });
-  if (boatStyle === 1) {
-    ctx.strokeStyle = "#111827";
-    ctx.lineWidth = 2;
-    drawLine(-38, -8, 38, -2);
-    drawLine(-34, 8, 34, 12);
-    ctx.fillStyle = "#111827";
-    ctx.font = "8px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("ホームラン号", 0, 0);
-  } else if (boatStyle === 2) {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(-28, -9, 56, 18);
-    ctx.fillStyle = "#2e92d0";
-    ctx.font = "9px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("ハイパー号", 0, 0);
-  } else {
-    ctx.fillStyle = "#8ed9ff";
-    ctx.fillRect(-26, -9, 20, 7);
-    ctx.fillStyle = "#b9efff";
-    ctx.fillRect(6, 2, 30, 8);
-    ctx.fillStyle = "#2b5f90";
-    ctx.fillRect(-24, 6, 42, 8);
-  }
-  const rowPhase = Number.isFinite(boat.rowPhase) ? boat.rowPhase : 0;
-  drawBoatOars(rowPhase, caught);
-  ctx.fillStyle = "#233047";
-  ctx.beginPath();
-  ctx.arc(0, -5, 6, 0, Math.PI * 2);
-  ctx.fill();
-  if (caught && reachedCatch) {
-    ctx.strokeStyle = "#fff2a8";
-    ctx.lineWidth = 5;
-    drawLine(0, -18, 0, -48);
-    drawBaseballIcon(0, -58, 8);
-  }
-  ctx.restore();
-}
-
-function drawModeledBoatHull({ halfWidth, halfHeight, fill, stroke, style = 0, waiting = false, caught = false }) {
-  const topFill = caught ? fill : fill;
-  const sideFill = style === 1
-    ? "#d6e0ea"
-    : style === 2
-      ? "#288fc8"
-      : "#0b223d";
-  const farSideFill = style === 1
-    ? "#eef5fb"
-    : style === 2
-      ? "#8ddcff"
-      : "#2a6c9d";
-  const noseFill = style === 1 ? "#ffffff" : style === 2 ? "#b7edff" : "#5dbde8";
-  ctx.save();
-  ctx.globalAlpha *= waiting ? 0.62 : 0.45;
-  ctx.fillStyle = "rgba(3, 18, 35, 0.52)";
-  ctx.beginPath();
-  ctx.ellipse(6, halfHeight * 0.9, halfWidth * 1.18, halfHeight * 0.62, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(174, 231, 255, 0.22)";
-  ctx.beginPath();
-  ctx.ellipse(-10, halfHeight * 1.3, halfWidth * 0.92, halfHeight * 0.24, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = waiting ? 3.2 : 3;
-
-  ctx.fillStyle = farSideFill;
-  ctx.beginPath();
-  ctx.moveTo(-halfWidth * 0.76, -halfHeight * 0.92);
-  ctx.lineTo(halfWidth * 0.54, -halfHeight * 0.92);
-  ctx.lineTo(halfWidth, -halfHeight * 0.08);
-  ctx.lineTo(halfWidth * 0.62, 0);
-  ctx.lineTo(-halfWidth * 0.9, -halfHeight * 0.2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = sideFill;
-  ctx.beginPath();
-  ctx.moveTo(-halfWidth * 0.9, -halfHeight * 0.2);
-  ctx.lineTo(halfWidth * 0.62, 0);
-  ctx.lineTo(halfWidth, halfHeight * 0.08);
-  ctx.lineTo(halfWidth * 0.56, halfHeight * 0.96);
-  ctx.lineTo(-halfWidth * 0.76, halfHeight * 0.96);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = topFill;
-  ctx.beginPath();
-  ctx.moveTo(-halfWidth, 0);
-  ctx.lineTo(-halfWidth * 0.72, -halfHeight);
-  ctx.lineTo(halfWidth * 0.62, -halfHeight);
-  ctx.lineTo(halfWidth, 0);
-  ctx.lineTo(halfWidth * 0.62, halfHeight);
-  ctx.lineTo(-halfWidth * 0.72, halfHeight);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(255,255,255,0.32)";
-  ctx.beginPath();
-  ctx.moveTo(-halfWidth * 0.58, -halfHeight * 0.74);
-  ctx.lineTo(halfWidth * 0.3, -halfHeight * 0.72);
-  ctx.lineTo(halfWidth * 0.18, -halfHeight * 0.28);
-  ctx.lineTo(-halfWidth * 0.68, -halfHeight * 0.24);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "rgba(0,0,0,0.24)";
-  ctx.beginPath();
-  ctx.moveTo(-halfWidth * 0.64, halfHeight * 0.28);
-  ctx.lineTo(halfWidth * 0.54, halfHeight * 0.18);
-  ctx.lineTo(halfWidth * 0.42, halfHeight * 0.78);
-  ctx.lineTo(-halfWidth * 0.58, halfHeight * 0.78);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = noseFill;
-  ctx.beginPath();
-  ctx.moveTo(halfWidth * 0.62, -halfHeight);
-  ctx.lineTo(halfWidth, 0);
-  ctx.lineTo(halfWidth * 0.62, halfHeight);
-  ctx.lineTo(halfWidth * 0.42, 0);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(255,255,255,0.42)";
-  ctx.lineWidth = 1.6;
-  drawLine(-halfWidth * 0.64, -halfHeight * 0.82, halfWidth * 0.42, -halfHeight * 0.8);
-  drawLine(-halfWidth * 0.68, halfHeight * 0.82, halfWidth * 0.48, halfHeight * 0.72);
-  ctx.restore();
-}
-
-function getDriftingBoat(boat, elapsedSeconds = 0) {
-  if (!boat?.waitingNearLanding) return boat;
-  const drift = Math.sin(elapsedSeconds * 0.38 + boat.id) * 30;
-  const bob = Math.cos(elapsedSeconds * 0.31 + boat.id * 0.7) * 18;
-  const slowTurn = Math.sin(elapsedSeconds * 0.29 + boat.id * 0.41) * 0.22;
-  const forward = Math.cos(elapsedSeconds * 0.24 + boat.id * 0.21) * 14;
-  const side = normalize({ x: -Math.sin(boat.angle), y: Math.cos(boat.angle) });
-  const front = normalize({ x: Math.cos(boat.angle), y: Math.sin(boat.angle) });
-  return {
-    ...boat,
-    x: boat.x + side.x * drift + front.x * forward,
-    y: boat.y + side.y * drift + front.y * forward + bob,
-    angle: boat.angle + slowTurn,
-    rowPhase: elapsedSeconds * 1.25 + boat.id * 0.3
-  };
-}
-
-function drawBoatOars(rowPhase = 0, caught = false) {
-  const sweep = Math.sin(rowPhase) * 10;
-  const reach = caught ? 34 : 28;
-  const bladeColor = caught ? "#fff2a8" : "#e9f4ff";
-  ctx.save();
-  ctx.strokeStyle = "rgba(35, 48, 71, 0.86)";
-  ctx.lineWidth = 3;
-  [
-    { side: -1, y: -18 },
-    { side: 1, y: 18 }
-  ].forEach((oar) => {
-    const bladeX = -10 + sweep;
-    const bladeY = oar.y + oar.side * reach;
-    drawLine(-14, oar.y * 0.55, bladeX, bladeY);
-    ctx.fillStyle = bladeColor;
-    ctx.beginPath();
-    ctx.ellipse(bladeX, bladeY, 9, 4, oar.side * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-  ctx.restore();
-}
-
-function getAnimatedBoatForCatch(boat, boatCatch, elapsedSeconds = 0) {
-  if (!boatCatch || boatCatch.boatId !== boat.id) return boat;
-  const travelStart = Math.max(0, (boatCatch.startTime ?? 0) - 0.45);
-  const travelDuration = Math.max(0.35, boatCatch.travelDuration ?? 1.25);
-  const travelProgress = clamp((elapsedSeconds - travelStart) / travelDuration, 0, 1);
-  const eased = travelProgress * travelProgress * (3 - 2 * travelProgress);
-  return {
-    ...boat,
-    x: (boatCatch.homeX ?? boat.x) + ((boatCatch.x ?? boat.x) - (boatCatch.homeX ?? boat.x)) * eased,
-    y: (boatCatch.homeY ?? boat.y) + ((boatCatch.y ?? boat.y) - (boatCatch.homeY ?? boat.y)) * eased,
-    catchAngle: boatCatch.catchAngle,
-    rowPhase: elapsedSeconds * 12 + boat.id,
-    hasReachedCatch: travelProgress >= 0.98
-  };
-}
-
-function drawHyperOceanBeyondOutfield() {
-  if (!getCurrentStadium().hasOcean) return;
-  const center = getFenceCenter();
-  const top = center.y - defenseField.fenceDistance - 780;
-  ctx.save();
-  const oceanLeft = field.plateX - defenseField.fenceDistance - 1600;
-  const oceanWidth = defenseField.fenceDistance * 2 + 3200;
-  const oceanHeight = 1180;
-  ctx.beginPath();
-  ctx.rect(oceanLeft, top, oceanWidth, oceanHeight);
-  ctx.arc(center.x, center.y, defenseField.fenceDistance + 6, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip("evenodd");
-  const gradient = ctx.createLinearGradient(field.plateX, top, field.plateX, center.y - defenseField.fenceDistance + 190);
-  if (gradient?.addColorStop) {
-    gradient.addColorStop(0, "#4eb3d3");
-    gradient.addColorStop(1, "#156b91");
-    ctx.fillStyle = gradient;
-  } else {
-    ctx.fillStyle = "#2f91b7";
-  }
-  ctx.fillRect(oceanLeft, top, oceanWidth, oceanHeight);
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 9; i += 1) {
-    const y = top + 90 + i * 76;
-    drawLine(oceanLeft + 80, y, oceanLeft + oceanWidth - 80, y + Math.sin(i) * 18);
-  }
-  const boatCatch = defenseState.homeRunFireworks?.boatCatch;
-  const elapsedSeconds = defenseState.active ? (gameNow() - defenseState.startTime) / 1000 : 0;
-  const oceanBoats = defenseState.homeRunFireworks?.oceanBoats || [];
-  if (!oceanBoats.length) {
-    getHyperOceanBoats().forEach((boat) => {
-      drawBoat(boat, false, 0.76);
-    });
-  }
-  oceanBoats.forEach((boat) => {
-    const isCaughtBoat = boatCatch?.boatId === boat.id;
-    const displayBoat = isCaughtBoat
-      ? getAnimatedBoatForCatch(boat, boatCatch, elapsedSeconds)
-      : getDriftingBoat(boat, elapsedSeconds);
-    drawBoat(displayBoat, isCaughtBoat, isCaughtBoat ? 1 : 0.88);
-  });
-  ctx.restore();
-}
-
-function drawNextDomeBeyondOutfield() {
-  if (!getCurrentStadium().hasDome) return;
-  const center = getFenceCenter();
-  const standY = center.y - defenseField.fenceDistance - 210;
-  ctx.save();
-  const roof = ctx.createLinearGradient(field.plateX, standY - 720, field.plateX, standY + 150);
-  if (roof?.addColorStop) {
-    roof.addColorStop(0, "#f5f7fb");
-    roof.addColorStop(0.56, "#c6d0d9");
-    roof.addColorStop(1, "#87939e");
-    ctx.fillStyle = roof;
-  } else {
-    ctx.fillStyle = "#c6d0d9";
-  }
-  ctx.fillRect(field.plateX - defenseField.fenceDistance - 760, standY - 760, defenseField.fenceDistance * 2 + 1520, 840);
-  drawNextDomeRoofHighlights(field.plateX, standY - 650, 1.45);
-  for (let tier = 0; tier < 4; tier += 1) {
-    ctx.fillStyle = tier % 2 === 0 ? "rgba(35, 48, 71, 0.68)" : "rgba(48, 74, 95, 0.62)";
-    roundRect(field.plateX - 680 + tier * 34, standY - tier * 38, 1360 - tier * 68, 42, 10);
-    ctx.fill();
-    ctx.fillStyle = tier % 2 === 0 ? "rgba(255, 235, 137, 0.82)" : "rgba(214, 242, 223, 0.82)";
-    roundRect(field.plateX - 620 + tier * 34, standY + 11 - tier * 38, 1240 - tier * 68, 8, 4);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawSpaceStadiumStars(left, top, width, height, count = 90) {
-  for (let i = 0; i < count; i += 1) {
-    const x = left + ((i * 97 + (i % 11) * 23) % Math.max(1, width));
-    const y = top + ((i * 53 + (i % 7) * 19) % Math.max(1, height));
-    const alpha = 0.56 + (i % 5) * 0.1;
-    ctx.fillStyle = `rgba(235, 252, 255, ${alpha})`;
-    ctx.beginPath();
-    ctx.arc(x, y, i % 9 === 0 ? 3.2 : i % 4 === 0 ? 1.9 : 1.35, 0, Math.PI * 2);
-    ctx.fill();
-    if (i % 11 === 0) {
-      ctx.strokeStyle = `rgba(160, 255, 250, ${alpha * 0.58})`;
-      ctx.lineWidth = 1;
-      drawLine(x - 9, y, x + 9, y);
-      drawLine(x, y - 9, x, y + 9);
-    }
-  }
-}
-
-function drawSpaceStadiumMoon(x, y, radius) {
-  const glow = ctx.createRadialGradient(x, y, radius * 0.3, x, y, radius * 2.6);
-  if (glow?.addColorStop) {
-    glow.addColorStop(0, "rgba(230, 248, 255, 0.72)");
-    glow.addColorStop(0.36, "rgba(112, 222, 255, 0.22)");
-    glow.addColorStop(1, "rgba(112, 222, 255, 0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(x, y, radius * 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#e8f8ff";
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(7, 18, 31, 0.22)";
-  ctx.beginPath();
-  ctx.arc(x + radius * 0.35, y - radius * 0.12, radius * 0.92, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawSpaceStadiumFieldLights(centerX, homeY, radius) {
-  if (!getCurrentStadium().hasSpaceStadium) return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(centerX, homeY, radius, Math.PI, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-  const shine = ctx.createLinearGradient(centerX - radius, homeY - radius, centerX + radius, homeY);
-  if (shine?.addColorStop) {
-    shine.addColorStop(0, "rgba(255, 255, 255, 0.012)");
-    shine.addColorStop(0.38, "rgba(125, 155, 180, 0.06)");
-    shine.addColorStop(0.55, "rgba(72, 210, 218, 0.055)");
-    shine.addColorStop(1, "rgba(255, 255, 255, 0.008)");
-    ctx.fillStyle = shine;
-    ctx.fillRect(centerX - radius, homeY - radius, radius * 2, radius);
-  }
-  ctx.fillStyle = "rgba(16, 24, 32, 0.18)";
-  ctx.fillRect(centerX - radius, homeY - radius, radius * 2, radius);
-  ctx.globalCompositeOperation = "lighter";
-  for (let ring = 0.28; ring <= 0.96; ring += 0.17) {
-    ctx.strokeStyle = ring > 0.75 ? "rgba(181, 148, 80, 0.075)" : "rgba(82, 205, 214, 0.07)";
-    ctx.lineWidth = ring > 0.75 ? 2 : 1.4;
-    ctx.beginPath();
-    ctx.arc(centerX, homeY, radius * ring, Math.PI + 0.05, Math.PI * 2 - 0.05);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 105; i += 1) {
-    const angle = Math.PI + ((i * 29) % 180) * Math.PI / 180;
-    const distance = radius * (0.18 + ((i * 37) % 78) / 100);
-    const x = centerX + Math.cos(angle) * distance;
-    const y = homeY + Math.sin(angle) * distance;
-    ctx.fillStyle = i % 4 === 0 ? "rgba(195, 166, 88, 0.22)" : "rgba(96, 215, 220, 0.2)";
-    ctx.beginPath();
-    ctx.arc(x, y, i % 6 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function getSpaceInfieldFill(centerX, topY, bottomY) {
-  const fill = ctx.createLinearGradient(centerX, topY, centerX, bottomY);
-  if (fill?.addColorStop) {
-    fill.addColorStop(0, "#030409");
-    fill.addColorStop(0.35, "#080b11");
-    fill.addColorStop(0.68, "#151a22");
-    fill.addColorStop(1, "#05070c");
-    return fill;
-  }
-  return "#080b11";
-}
-
-function getSpaceOutfieldFill(centerX, homeY, radius) {
-  const fill = ctx.createRadialGradient(centerX, homeY - radius * 0.3, radius * 0.08, centerX, homeY, radius);
-  if (fill?.addColorStop) {
-    fill.addColorStop(0, "rgba(22, 30, 40, 0.98)");
-    fill.addColorStop(0.45, "rgba(9, 14, 22, 0.96)");
-    fill.addColorStop(0.78, "rgba(18, 24, 32, 0.94)");
-    fill.addColorStop(1, "rgba(3, 5, 10, 0.96)");
-    return fill;
-  }
-  return "rgba(9, 14, 22, 0.96)";
-}
-
-function getObsidianFieldFill(centerX, topY, bottomY) {
-  const fill = ctx.createLinearGradient(centerX, topY, centerX, bottomY);
-  if (fill?.addColorStop) {
-    fill.addColorStop(0, "#090811");
-    fill.addColorStop(0.36, "#191428");
-    fill.addColorStop(0.68, "#050509");
-    fill.addColorStop(1, "#221a32");
-    return fill;
-  }
-  return "#100d19";
-}
-
-function drawMStadiumBeyondOutfield() {
-  if (!getCurrentStadium().hasMStadium) return;
-  const center = getFenceCenter();
-  const innerRadius = defenseField.fenceDistance + 34;
-  const outerRadius = innerRadius + 270;
-  ctx.save();
-  if (traceRiversideOutfieldAnnulus(innerRadius, outerRadius, 182, 358, 18)) {
-    const seats = ctx.createRadialGradient(center.x, center.y, innerRadius, center.x, center.y, outerRadius);
-    if (seats?.addColorStop) {
-      seats.addColorStop(0, "rgba(38, 34, 52, 0.96)");
-      seats.addColorStop(0.55, "rgba(74, 61, 92, 0.94)");
-      seats.addColorStop(1, "rgba(26, 24, 35, 0.96)");
-      ctx.fillStyle = seats;
-    } else {
-      ctx.fillStyle = "rgba(52, 45, 67, 0.95)";
-    }
-    ctx.fill();
-  }
-  for (let radius = innerRadius + 26; radius < outerRadius; radius += 42) {
-    ctx.strokeStyle = radius % 84 === 0 ? "rgba(185, 160, 215, 0.42)" : "rgba(125, 106, 154, 0.36)";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radius, Math.PI + 0.08, Math.PI * 2 - 0.08);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#ece8ff";
-  ctx.font = "bold 30px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Mスタジアムです。", center.x, center.y - outerRadius + 72);
-  ctx.restore();
-}
-
-function drawSpaceStadiumBeyondOutfield() {
-  if (!getCurrentStadium().hasSpaceStadium) return;
-  const center = getFenceCenter();
-  const innerRadius = defenseField.fenceDistance + 18;
-  const standsOuterRadius = innerRadius + 440;
-  const skyOuterRadius = standsOuterRadius + 680;
-  const left = center.x - skyOuterRadius - 260;
-  const top = center.y - skyOuterRadius - 430;
-  const width = skyOuterRadius * 2 + 520;
-  const height = skyOuterRadius + 620;
-  ctx.save();
-
-  ctx.beginPath();
-  ctx.rect(left, top, width, height);
-  ctx.arc(center.x, center.y, defenseField.fenceDistance + 4, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip("evenodd");
-
-  const sky = ctx.createLinearGradient(center.x, top, center.x, center.y - defenseField.fenceDistance);
-  if (sky?.addColorStop) {
-    sky.addColorStop(0, "#01020a");
-    sky.addColorStop(0.62, "#04101e");
-    sky.addColorStop(1, "#082033");
-    ctx.fillStyle = sky;
-  } else {
-    ctx.fillStyle = "#04101e";
-  }
-  ctx.fillRect(left, top, width, height);
-  drawSpaceStadiumStars(left, top + 40, width, Math.max(120, height * 0.62), 300);
-  drawSpaceStadiumMoon(center.x + defenseField.fenceDistance * 0.64, center.y - defenseField.fenceDistance - 360, 42);
-
-  traceRiversideOutfieldAnnulus(innerRadius, standsOuterRadius, 177, 363, 18);
-  ctx.fillStyle = "rgba(5, 12, 24, 0.92)";
-  ctx.fill();
-  for (let row = 0; row < 11; row += 1) {
-    const radius = innerRadius + 34 + row * 45;
-    ctx.strokeStyle = row % 2 === 0 ? "rgba(24, 54, 73, 0.92)" : "rgba(9, 22, 39, 0.96)";
-    ctx.lineWidth = 34;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radius, Math.PI, Math.PI * 2);
-    ctx.stroke();
-    for (let angle = 181; angle <= 359; angle += 2) {
-      const rad = degreesToRadians(angle + (row % 2) * 1.5);
-      const palette = ["#fff2a8", "#aee7ff", "#ff8dc7", "#d6f2df", "#bca7ff", "#ff6f61"];
-      ctx.fillStyle = palette[(row + Math.floor(angle / 2)) % palette.length];
-      ctx.beginPath();
-      ctx.arc(center.x + Math.cos(rad) * radius, center.y + Math.sin(rad) * radius, angle % 8 === 0 ? 5.6 : 3.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.globalCompositeOperation = "lighter";
-  for (let radius = innerRadius + 26; radius < standsOuterRadius; radius += 54) {
-    ctx.strokeStyle = radius % 108 < 54 ? "rgba(124, 255, 246, 0.26)" : "rgba(255, 238, 120, 0.24)";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radius, Math.PI + 0.01, Math.PI * 2 - 0.01);
-    ctx.stroke();
-  }
-  for (let angle = 188; angle <= 352; angle += 18) {
-    const rad = degreesToRadians(angle);
-    const x = center.x + Math.cos(rad) * (standsOuterRadius + 16);
-    const y = center.y + Math.sin(rad) * (standsOuterRadius + 16);
-    ctx.strokeStyle = "rgba(119, 255, 247, 0.28)";
-    ctx.lineWidth = 7;
-    drawLine(x, y, center.x + Math.cos(rad) * innerRadius, center.y + Math.sin(rad) * innerRadius);
-  }
-  ctx.restore();
-}
-
-function drawHomeRunVisionBeyondOutfield() {
-  if (!getCurrentStadium().hasHomeRunVision) return;
-  const focus = getHomeRunVisionScreenFocusPoint();
-  const centerX = focus.x;
-  const screenY = focus.y;
-  const screenWidth = 1120;
-  const screenHeight = 360;
-  const panelWidth = 1010;
-  const panelHeight = 248;
-  ctx.save();
-  ctx.fillStyle = "rgba(22, 33, 42, 0.8)";
-  roundRect(centerX - screenWidth / 2, screenY - screenHeight / 2, screenWidth, screenHeight, 22);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 242, 168, 0.82)";
-  ctx.lineWidth = 10;
-  ctx.stroke();
-  const glow = ctx.createLinearGradient(centerX - panelWidth / 2, screenY - 118, centerX + panelWidth / 2, screenY + 112);
-  glow.addColorStop(0, "rgba(64,184,216,0.94)");
-  glow.addColorStop(0.5, "rgba(255,242,168,0.98)");
-  glow.addColorStop(1, "rgba(255,111,97,0.92)");
-  ctx.fillStyle = glow;
-  roundRect(centerX - panelWidth / 2, screenY - 122, panelWidth, panelHeight, 14);
-  ctx.fill();
-  ctx.fillStyle = "rgba(20, 28, 40, 0.86)";
-  ctx.font = "bold 42px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("ホームランヴィジョン", centerX, screenY - 88);
-  ctx.font = "bold 22px sans-serif";
-  ctx.fillText("無観客・スイング解析中", centerX, screenY - 48);
-  drawHomeRunVisionAdviceText(centerX - 460, screenY - 10, 920, homeRunVisionDisplay.advice || "打球結果のあと、ここにアドバイスを表示します。");
-  ctx.strokeStyle = "rgba(35, 48, 71, 0.58)";
-  ctx.lineWidth = 12;
-  drawLine(centerX - 370, screenY + screenHeight / 2, centerX - 370, screenY + screenHeight / 2 + 150);
-  drawLine(centerX + 370, screenY + screenHeight / 2, centerX + 370, screenY + screenHeight / 2 + 150);
-  ctx.strokeStyle = "rgba(255,255,255,0.24)";
-  ctx.lineWidth = 2;
-  for (let x = centerX - 480; x <= centerX + 480; x += 80) {
-    drawLine(x, screenY - 112, x, screenY + 112);
-  }
-  ctx.restore();
-}
-
-function getHomeRunVisionScreenFocusPoint() {
-  return {
-    x: field.plateX,
-    y: field.plateY + 42 - defenseField.fenceDistance - 250
-  };
-}
-
-function drawHomeRunVisionAdviceText(x, y, maxWidth, text) {
-  ctx.save();
-  ctx.fillStyle = "rgba(20, 28, 40, 0.9)";
-  ctx.font = "bold 25px sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  const cleanText = String(text || "").replace(/^アドバイス:\s*/, "");
-  const lines = wrapJapaneseTextForCanvas(cleanText, maxWidth, 4);
-  lines.forEach((line, index) => {
-    ctx.fillText(index === 0 ? `アドバイス: ${line}` : line, x, y + index * 34);
-  });
-  ctx.restore();
-}
-
-function wrapJapaneseTextForCanvas(text, maxWidth, maxLines = 4) {
-  const chars = [...String(text || "")];
-  const lines = [];
-  let line = "";
-  chars.forEach((char) => {
-    const next = line + char;
-    if (line && ctx.measureText(next).width > maxWidth) {
-      lines.push(line);
-      line = char;
-      return;
-    }
-    line = next;
-  });
-  if (line) lines.push(line);
-  if (lines.length <= maxLines) return lines;
-  const trimmed = lines.slice(0, maxLines);
-  let last = trimmed[maxLines - 1];
-  while (ctx.measureText(`${last}…`).width > maxWidth && last.length > 0) {
-    last = last.slice(0, -1);
-  }
-  trimmed[maxLines - 1] = `${last}…`;
-  return trimmed;
-}
-
-function drawAmericanRoyalBeyondOutfield() {
-  if (!getCurrentStadium().royalEnclosed) return;
-  const center = getFenceCenter();
-  const innerRadius = defenseField.fenceDistance + 26;
-  const standsOuterRadius = innerRadius + 430;
-  const wallOuterRadius = standsOuterRadius + 520;
-  const left = center.x - wallOuterRadius - 360;
-  const top = center.y - wallOuterRadius - 520;
-  const width = wallOuterRadius * 2 + 720;
-  const height = wallOuterRadius + 760;
-  ctx.save();
-
-  ctx.beginPath();
-  ctx.rect(left, top, width, height);
-  ctx.arc(center.x, center.y, defenseField.fenceDistance + 4, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip("evenodd");
-
-  const wall = ctx.createLinearGradient(center.x, top, center.x, center.y - defenseField.fenceDistance);
-  if (wall?.addColorStop) {
-    wall.addColorStop(0, "#111816");
-    wall.addColorStop(0.58, "#26372f");
-    wall.addColorStop(1, "#4a3d2b");
-    ctx.fillStyle = wall;
-  } else {
-    ctx.fillStyle = "#26372f";
-  }
-  ctx.fillRect(left, top, width, height);
-
-  traceRiversideOutfieldAnnulus(standsOuterRadius, wallOuterRadius, 176, 364);
-  ctx.fillStyle = "#18231f";
-  ctx.fill();
-  for (let radius = standsOuterRadius + 48; radius < wallOuterRadius; radius += 74) {
-    ctx.strokeStyle = radius % 148 < 74 ? "rgba(107,91,63,0.34)" : "rgba(10,18,15,0.42)";
-    ctx.lineWidth = 42;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radius, Math.PI, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  traceRiversideOutfieldAnnulus(innerRadius, standsOuterRadius, 177, 363);
-  ctx.fillStyle = "#2a3931";
-  ctx.fill();
-  for (let row = 0; row < 8; row += 1) {
-    const radius = innerRadius + 32 + row * 48;
-    ctx.strokeStyle = row % 2 === 0 ? "#182923" : "#3a4b3f";
-    ctx.lineWidth = 34;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radius, Math.PI, Math.PI * 2);
-    ctx.stroke();
-    for (let angle = 182; angle <= 358; angle += 3) {
-      const rad = degreesToRadians(angle + (row % 2) * 1.4);
-      const palette = ["#efd494", "#d9e6d7", "#a94c49", "#7196aa", "#f4eee0"];
-      ctx.fillStyle = palette[(row + Math.floor(angle / 3)) % palette.length];
-      ctx.beginPath();
-      ctx.arc(center.x + Math.cos(rad) * radius, center.y + Math.sin(rad) * radius, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.strokeStyle = "#c99b4c";
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(center.x, center.y, standsOuterRadius + 8, Math.PI, Math.PI * 2);
-  ctx.stroke();
-  for (let angle = 180; angle <= 360; angle += 10) {
-    const rad = degreesToRadians(angle);
-    const innerX = center.x + Math.cos(rad) * innerRadius;
-    const innerY = center.y + Math.sin(rad) * innerRadius;
-    const outerX = center.x + Math.cos(rad) * wallOuterRadius;
-    const outerY = center.y + Math.sin(rad) * wallOuterRadius;
-    ctx.strokeStyle = "rgba(12,20,16,0.5)";
-    ctx.lineWidth = 7;
-    drawLine(innerX, innerY, outerX, outerY);
-  }
-  ctx.restore();
-}
-
-function drawAozoraRuralBeyondOutfield() {
-  if (getCurrentStadium().id !== "aozora") return;
-  const center = getFenceCenter();
-  const innerRadius = defenseField.fenceDistance + 18;
-  const fieldOuterRadius = innerRadius + 780;
-  const left = center.x - fieldOuterRadius - 1260;
-  const top = center.y - fieldOuterRadius - 360;
-  const width = fieldOuterRadius * 2 + 2520;
-  const height = fieldOuterRadius + 620;
-  ctx.save();
-
-  ctx.beginPath();
-  ctx.rect(left, top, width, height);
-  ctx.arc(center.x, center.y, defenseField.fenceDistance + 4, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip("evenodd");
-
-  const sky = ctx.createLinearGradient(center.x, top, center.x, center.y - defenseField.fenceDistance);
-  if (sky?.addColorStop) {
-    sky.addColorStop(0, "#bfe9ff");
-    sky.addColorStop(0.58, "#dff4ff");
-    sky.addColorStop(1, "#f7fbef");
-    ctx.fillStyle = sky;
-  } else {
-    ctx.fillStyle = "#dff4ff";
-  }
-  ctx.fillRect(left, top, width, height);
-
-  const rural = ctx.createLinearGradient(center.x, top, center.x, top + height);
-  if (rural?.addColorStop) {
-    rural.addColorStop(0, "#cfe878");
-    rural.addColorStop(0.45, "#bfe36a");
-    rural.addColorStop(1, "#a9d957");
-    ctx.fillStyle = rural;
-  } else {
-    ctx.fillStyle = "#bfe36a";
-  }
-  ctx.fillRect(left, top, width, height);
-
-  ctx.strokeStyle = "rgba(245, 255, 190, 0.28)";
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 18; i += 1) {
-    const x = left + (i / 17) * width;
-    drawLine(x, top, x + 140, top + height);
-  }
-
-  const flowers = ["#fff7a8", "#ff8fb3", "#f2f6ff", "#b687ff"];
-  for (let i = 0; i < 160; i += 1) {
-    const angle = degreesToRadians(184 + ((i * 37) % 172));
-    const radius = innerRadius + 70 + ((i * 53) % Math.max(1, fieldOuterRadius - innerRadius - 140));
-    const x = center.x + Math.cos(angle) * radius;
-    const y = center.y + Math.sin(angle) * radius;
-    ctx.fillStyle = flowers[i % flowers.length];
-    ctx.beginPath();
-    ctx.arc(x, y, i % 5 === 0 ? 3.2 : 2.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  drawAozoraLargeTree(center.x - fieldOuterRadius * 0.58, center.y - fieldOuterRadius * 0.62, 1.08);
-  drawAozoraLargeTree(center.x + fieldOuterRadius * 0.02, center.y - fieldOuterRadius * 0.78, 1.24);
-  drawAozoraLargeTree(center.x + fieldOuterRadius * 0.56, center.y - fieldOuterRadius * 0.58, 1.02);
-  ctx.restore();
-}
-
-function drawAozoraLargeTree(x, y, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#815530";
-  roundRect(-10, -8, 20, 78, 8);
-  ctx.fill();
-  const leaves = [
-    { x: -28, y: -18, r: 38, c: "#4f9a43" },
-    { x: 18, y: -22, r: 42, c: "#5cad4f" },
-    { x: 0, y: -52, r: 45, c: "#68b85d" },
-    { x: 36, y: 0, r: 34, c: "#3f8738" },
-    { x: -42, y: 4, r: 32, c: "#5aa84d" }
-  ];
-  leaves.forEach((leaf) => {
-    ctx.fillStyle = leaf.c;
-    ctx.beginPath();
-    ctx.arc(leaf.x, leaf.y, leaf.r, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.restore();
-}
-
-function drawShiokazeParkBeyondOutfield() {
-  if (!isShiokazeStadium()) return;
-  const center = getFenceCenter();
-  const parkWidth = getShiokazeParkWidthUnits();
-  const parkDepth = getShiokazeParkDepthUnits();
-  const left = field.plateX - parkWidth / 2;
-  const top = center.y - defenseField.fenceDistance - parkDepth * 0.92;
-  ctx.save();
-  drawShiokazeParkScene(left, top, parkWidth, parkDepth, 1);
-  drawShiokazeOutfieldSeats(center.x, center.y, defenseField.fenceDistance + 120);
-  ctx.restore();
-}
-
-function getShiokazeParkWidthUnits() {
-  return getFieldUnitsFromMeters(getCurrentStadium().seaBreezeParkMeters?.width ?? 1024);
-}
-
-function getShiokazeParkDepthUnits() {
-  return getFieldUnitsFromMeters(getCurrentStadium().seaBreezeParkMeters?.depth ?? 256);
-}
-
-function drawShiokazeParkScene(left, top, width, height, detailScale = 1) {
-  const waterY = top + height * 0.18;
-  const grass = ctx.createLinearGradient(left, top, left, top + height);
-  grass.addColorStop(0, "#9bdd63");
-  grass.addColorStop(0.48, "#7fce5a");
-  grass.addColorStop(1, "#63b94f");
-  ctx.fillStyle = grass;
-  ctx.fillRect(left, top, width, height);
-  drawShiokazeGrassTexture(left, top, width, height, detailScale);
-
-  ctx.fillStyle = "#65bdda";
-  ctx.beginPath();
-  ctx.moveTo(left, top);
-  for (let i = 0; i <= 32; i += 1) {
-    const t = i / 32;
-    const x = left + width * t;
-    const y = waterY + Math.sin(t * Math.PI * 5.5) * 34 + Math.sin(t * Math.PI * 11) * 13;
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(left + width, top - height * 0.35);
-  ctx.lineTo(left, top - height * 0.35);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(245,255,255,0.62)";
-  ctx.lineWidth = 5 * detailScale;
-  for (let i = 0; i < 5; i += 1) {
-    const waveY = waterY - 68 - i * 42;
-    drawLine(left + 80 + i * 140, waveY, left + width - 120, waveY + Math.sin(i) * 18);
-  }
-
-  ctx.strokeStyle = "#d8c18a";
-  ctx.lineWidth = 28 * detailScale;
-  ctx.beginPath();
-  for (let i = 0; i <= 30; i += 1) {
-    const t = i / 30;
-    const x = left + width * t;
-    const y = waterY + 72 + Math.sin(t * Math.PI * 4) * 22;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-
-  drawShiokazeTetrapods(left, waterY, width, detailScale);
-  drawShiokazeParkDetails(left, top, width, height, detailScale);
-  drawShiokazeAreaFeatures(left, top, width, height, detailScale);
-  drawShiokazeShelters(left, top, width, height, detailScale);
-}
-
-function drawShiokazeTetrapods(left, waterY, width, detailScale = 1) {
-  ctx.save();
-  ctx.strokeStyle = "rgba(100, 112, 118, 0.72)";
-  ctx.lineWidth = 5 * detailScale;
-  for (let i = 0; i < 18; i += 1) {
-    if (i % 4 === 2) continue;
-    const x = left + 90 + i * (width - 180) / 17;
-    const y = waterY + 18 + Math.sin(i * 1.7) * 22;
-    drawLine(x - 14, y, x + 14, y);
-    drawLine(x, y - 14, x, y + 14);
-    drawLine(x - 10, y + 10, x + 10, y - 10);
-  }
-  ctx.restore();
-}
-
-function drawShiokazeParkDetails(left, top, width, height, detailScale = 1) {
-  const flowers = ["#fff5a6", "#ff9abd", "#e8f7ff", "#c9a6ff"];
-  for (let i = 0; i < 90; i += 1) {
-    const x = left + ((i * 73) % Math.max(1, width - 140)) + 70;
-    const y = top + height * 0.36 + ((i * 47) % Math.max(1, height * 0.48));
-    ctx.fillStyle = flowers[i % flowers.length];
-    ctx.beginPath();
-    ctx.arc(x, y, (i % 3 === 0 ? 3.2 : 2.2) * detailScale, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 0; i < 22; i += 1) {
-    const x = left + 120 + ((i * 211) % Math.max(1, width - 240));
-    const y = top + height * (0.34 + ((i * 37) % 52) / 100);
-    drawShiokazeTree(x, y, (0.75 + (i % 4) * 0.12) * detailScale);
-  }
-  for (let i = 0; i < 12; i += 1) {
-    const x = left + 160 + i * (width - 320) / 11;
-    const y = top + height * 0.48 + Math.sin(i * 1.1) * 54;
-    drawShiokazeBench(x, y, detailScale);
-    drawShiokazeLamp(x + 58, y - 30, detailScale);
-  }
-}
-
-function drawShiokazeGrassTexture(left, top, width, height, detailScale = 1) {
-  ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
-  ctx.lineWidth = Math.max(1, 1.2 * detailScale);
-  for (let i = 0; i < 90; i += 1) {
-    const x = left + ((i * 97) % Math.max(1, width));
-    const y = top + ((i * 53) % Math.max(1, height));
-    drawLine(x, y, x + 22 + (i % 5) * 6, y - 7 + (i % 3) * 4);
-  }
-  ctx.strokeStyle = "rgba(34,112,53,0.16)";
-  for (let i = 0; i < 70; i += 1) {
-    const x = left + ((i * 131) % Math.max(1, width));
-    const y = top + ((i * 71) % Math.max(1, height));
-    drawLine(x, y, x + 18, y + 5);
-  }
-  ctx.restore();
-}
-
-function getShiokazeAreas(left, top, width, height) {
-  const names = ["東海岸エリア", "遊歩道エリア", "球場エリア", "魚釣りエリア", "潮風エリア"];
-  return names.map((name, index) => ({
-    name,
-    index,
-    left: left + (width * index) / 5,
-    right: left + (width * (index + 1)) / 5,
-    centerX: left + width * (index + 0.5) / 5,
-    top,
-    bottom: top + height
-  }));
-}
-
-function drawShiokazeAreaFeatures(left, top, width, height, detailScale = 1) {
-  const areas = getShiokazeAreas(left, top, width, height);
-  const waterY = top + height * 0.18;
-  drawShiokazeParkSign(left + width * 0.5, top + height * 0.31, "潮風公園", 1.25 * detailScale);
-  areas.forEach((area) => {
-    drawShiokazeParkSign(area.centerX, top + height * 0.42, area.name, 0.82 * detailScale);
-    drawShiokazeDirectionalSign(area.centerX - width * 0.055, top + height * 0.58, area.index, detailScale);
-  });
-  drawShiokazeCoastRocks(areas[0].left, waterY + 52, width / 5, detailScale);
-  drawShiokazePromenadeShade(areas[1].left, top + height * 0.52, width / 5, detailScale);
-  drawShiokazeBallparkGate(areas[2].centerX, top + height * 0.64, detailScale);
-  drawShiokazeFishingPiers(areas[3].left, waterY + 40, width / 5, detailScale);
-  drawShiokazeWindFlags(areas[4].left, top + height * 0.44, width / 5, detailScale);
-}
-
-function drawShiokazeParkSign(x, y, text, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#7a5632";
-  roundRect(-82, -32, 164, 48, 7);
-  ctx.fill();
-  ctx.fillStyle = "#f8f3d8";
-  roundRect(-72, -24, 144, 28, 4);
-  ctx.fill();
-  ctx.fillStyle = "#23422c";
-  ctx.font = "bold 15px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, 0, -10);
-  ctx.strokeStyle = "#5d4635";
-  ctx.lineWidth = 4;
-  drawLine(-44, 16, -44, 46);
-  drawLine(44, 16, 44, 46);
-  ctx.restore();
-}
-
-function drawShiokazeDirectionalSign(x, y, areaIndex, scale = 1) {
-  const labels = ["←東海岸", "遊歩道→", "球場入口", "釣り場→", "潮風広場→"];
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#ffffff";
-  roundRect(-54, -20, 108, 30, 4);
-  ctx.fill();
-  ctx.strokeStyle = "#3f5c48";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = "#2d4c39";
-  ctx.font = "bold 11px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(labels[areaIndex] || "案内", 0, -2);
-  ctx.strokeStyle = "#5d4635";
-  ctx.lineWidth = 3;
-  drawLine(0, 10, 0, 38);
-  ctx.restore();
-}
-
-function drawShiokazeShelters(left, top, width, height, detailScale = 1) {
-  for (let i = 0; i < 16; i += 1) {
-    const area = i % 5;
-    const row = Math.floor(i / 5);
-    const x = left + width * (area + 0.18 + ((i * 17) % 48) / 100) / 5;
-    const y = top + height * (0.5 + row * 0.12 + ((i * 13) % 18) / 100);
-    drawShiokazeShelter(x, y, i + 1, 0.8 * detailScale);
-  }
-}
-
-function drawShiokazeShelter(x, y, number, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#f7fbff";
-  roundRect(-24, -18, 48, 36, 3);
-  ctx.fill();
-  ctx.strokeStyle = "#9aa7b2";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#334155";
-  ctx.font = "7px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(String(number), 0, 0);
-  ctx.restore();
-}
-
-function drawShiokazeCoastRocks(left, y, width, detailScale = 1) {
-  ctx.save();
-  ctx.fillStyle = "rgba(114, 124, 128, 0.7)";
-  for (let i = 0; i < 12; i += 1) {
-    ctx.beginPath();
-    ctx.ellipse(left + 35 + i * width / 12, y + Math.sin(i) * 20, 16 * detailScale, 9 * detailScale, i * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawShiokazePromenadeShade(left, y, width, detailScale = 1) {
-  for (let i = 0; i < 7; i += 1) {
-    drawShiokazeTree(left + 35 + i * width / 7, y + Math.sin(i * 1.2) * 26, 0.95 * detailScale);
-  }
-}
-
-function drawShiokazeBallparkGate(x, y, detailScale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(detailScale, detailScale);
-  ctx.strokeStyle = "#34513a";
-  ctx.lineWidth = 8;
-  drawLine(-72, 36, -72, -32);
-  drawLine(72, 36, 72, -32);
-  drawLine(-82, -32, 82, -32);
-  ctx.fillStyle = "#f8f3d8";
-  roundRect(-68, -64, 136, 28, 5);
-  ctx.fill();
-  ctx.fillStyle = "#24432e";
-  ctx.font = "bold 13px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("潮風球場入口", 0, -46);
-  ctx.restore();
-}
-
-function drawShiokazeFishingPiers(left, y, width, detailScale = 1) {
-  ctx.save();
-  ctx.strokeStyle = "#8b6b45";
-  ctx.lineWidth = 8 * detailScale;
-  for (let i = 0; i < 3; i += 1) {
-    const x = left + width * (0.22 + i * 0.24);
-    drawLine(x, y + 36, x + 70, y - 64);
-    ctx.strokeStyle = "#3b5561";
-    ctx.lineWidth = 2 * detailScale;
-    drawLine(x + 70, y - 64, x + 84, y - 38);
-    ctx.strokeStyle = "#8b6b45";
-    ctx.lineWidth = 8 * detailScale;
-  }
-  ctx.restore();
-}
-
-function drawShiokazeWindFlags(left, y, width, detailScale = 1) {
-  ctx.save();
-  for (let i = 0; i < 8; i += 1) {
-    const x = left + 34 + i * width / 8;
-    ctx.strokeStyle = "#405061";
-    ctx.lineWidth = 4 * detailScale;
-    drawLine(x, y + 64, x, y);
-    ctx.fillStyle = i % 2 ? "#7ec8e3" : "#fff2a8";
-    ctx.beginPath();
-    ctx.moveTo(x, y + 4);
-    ctx.quadraticCurveTo(x + 38, y + 8 + Math.sin(i) * 8, x + 58, y + 22);
-    ctx.lineTo(x, y + 30);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawShiokazeOutfieldSeats(cx, cy, radius) {
-  ctx.save();
-  for (let row = 0; row < 4; row += 1) {
-    ctx.strokeStyle = row % 2 === 0 ? "rgba(255, 237, 153, 0.82)" : "rgba(114, 181, 210, 0.78)";
-    ctx.lineWidth = 18;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + row * 32, degreesToRadians(205), degreesToRadians(335));
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "rgba(80, 105, 82, 0.48)";
-  ctx.lineWidth = 5;
-  for (let angle = 210; angle <= 330; angle += 15) {
-    const rad = degreesToRadians(angle);
-    drawLine(
-      cx + Math.cos(rad) * (radius - 20),
-      cy + Math.sin(rad) * (radius - 20),
-      cx + Math.cos(rad) * (radius + 132),
-      cy + Math.sin(rad) * (radius + 132)
-    );
-  }
-  ctx.restore();
-}
-
-function drawShiokazeTree(x, y, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#8a6339";
-  roundRect(-7, 0, 14, 48, 6);
-  ctx.fill();
-  ["#7fbd4b", "#8dcc56", "#a2d967"].forEach((color, index) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc((index - 1) * 17, -8 - index * 6, 29 - index * 2, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.restore();
-}
-
-function drawShiokazeBench(x, y, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = "#9a6a3e";
-  roundRect(-34, -8, 68, 10, 4);
-  ctx.fill();
-  roundRect(-30, 7, 60, 8, 4);
-  ctx.fill();
-  ctx.strokeStyle = "#5d4635";
-  ctx.lineWidth = 3;
-  drawLine(-24, 15, -24, 27);
-  drawLine(24, 15, 24, 27);
-  ctx.restore();
-}
-
-function drawShiokazeLamp(x, y, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.strokeStyle = "#405061";
-  ctx.lineWidth = 4;
-  drawLine(0, 0, 0, 58);
-  ctx.fillStyle = "rgba(255, 242, 168, 0.72)";
-  ctx.beginPath();
-  ctx.arc(0, -4, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawRiversideBeyondOutfield() {
-  if (!getCurrentStadium().hasRiver) return;
-  const center = getFenceCenter();
-  const stadium = getCurrentStadium();
-  const bankWidth = getRiversideRiverDistanceForMeters(stadium.riverBankMeters ?? 24);
-  const riverWidth = getRiversideRiverDistanceForMeters(stadium.riverWidthMeters ?? 40);
-  const nearBankInner = defenseField.fenceDistance + 24;
-  const nearBankOuter = nearBankInner + bankWidth;
-  const riverOuter = nearBankOuter + riverWidth;
-  const farBankOuter = riverOuter + bankWidth;
-  ctx.save();
-
-  if (traceRiversideOutfieldAnnulus(nearBankInner, nearBankOuter, 178, 362, 16)) {
-    ctx.fillStyle = "#a77b4f";
-    ctx.fill();
-  }
-  if (traceRiversideOutfieldAnnulus(nearBankOuter, riverOuter, 178, 362, 22)) {
-    const water = ctx.createLinearGradient(field.plateX, center.y - nearBankOuter, field.plateX, center.y - riverOuter);
-    if (water?.addColorStop) {
-      water.addColorStop(0, "#2f93bd");
-      water.addColorStop(0.52, "#58bbd3");
-      water.addColorStop(1, "#1f719f");
-      ctx.fillStyle = water;
-    } else {
-      ctx.fillStyle = "#399bc1";
-    }
-    ctx.fill();
-  }
-  if (traceRiversideOutfieldAnnulus(riverOuter, farBankOuter, 178, 362, 18)) {
-    ctx.fillStyle = "#b58a5a";
-    ctx.fill();
-  }
-
-  drawRiversideRiverFlowLines(nearBankOuter, riverOuter);
-  drawRiversideKoi(nearBankOuter, riverOuter);
-  drawRiversideRiverbankDetails(nearBankInner, nearBankOuter, riverOuter, farBankOuter);
-
-  ctx.restore();
-}
-
-function traceRiversideOutfieldAnnulus(innerRadius, outerRadius, startDegrees = 180, endDegrees = 360, curve = 0) {
-  const center = getFenceCenter();
-  const samples = 48;
-  ctx.beginPath();
-  for (let i = 0; i <= samples; i += 1) {
-    const t = i / samples;
-    const angle = degreesToRadians(startDegrees + (endDegrees - startDegrees) * t);
-    const wobble = Math.sin(t * Math.PI * 3.1) * curve;
-    const x = center.x + Math.cos(angle) * (innerRadius + wobble);
-    const y = center.y + Math.sin(angle) * (innerRadius + wobble);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  for (let i = samples; i >= 0; i -= 1) {
-    const t = i / samples;
-    const angle = degreesToRadians(startDegrees + (endDegrees - startDegrees) * t);
-    const wobble = Math.sin(t * Math.PI * 2.4 + 0.7) * curve;
-    const x = center.x + Math.cos(angle) * (outerRadius + wobble);
-    const y = center.y + Math.sin(angle) * (outerRadius + wobble);
-    ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  return true;
-}
-
-function getRiversideArcPoint(radius, t, curve = 0) {
-  const center = getFenceCenter();
-  const angle = degreesToRadians(180 + 180 * t);
-  const wobble = Math.sin(t * Math.PI * 2.7) * curve;
-  return {
-    x: center.x + Math.cos(angle) * (radius + wobble),
-    y: center.y + Math.sin(angle) * (radius + wobble)
-  };
-}
-
-function drawRiversideRiverFlowLines(innerRadius, outerRadius) {
-  ctx.save();
-  ctx.strokeStyle = "rgba(235, 252, 255, 0.36)";
-  ctx.lineWidth = 4;
-  for (let lane = 0.18; lane <= 0.84; lane += 0.22) {
-    const radius = innerRadius + (outerRadius - innerRadius) * lane;
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i += 1) {
-      const t = i / 40;
-      const point = getRiversideArcPoint(radius, t, 18);
-      point.y += Math.sin(t * Math.PI * 8 + lane * 5) * 5;
-      if (i === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function getRiversideKoiVariant(index) {
-  const palettes = [
-    ["#f8f5e8", "#d94831"],
-    ["#fff7d6", "#111827"],
-    ["#f7f7f2", "#e69f2e"],
-    ["#1f2937", "#f8f5e8"],
-    ["#f97316", "#ffffff"],
-    ["#f8fafc", "#b91c1c"],
-    ["#fde68a", "#7c2d12"],
-    ["#e5e7eb", "#2563eb"]
-  ];
-  const palette = palettes[index % palettes.length];
-  return {
-    body: palette[0],
-    spot: palette[1],
-    size: 0.72 + ((index * 7) % 8) * 0.055,
-    speed: 0.8 + ((index * 11) % 9) * 0.12,
-    wiggle: 0.12 + ((index * 5) % 7) * 0.035,
-    spotCount: 1 + (index % 4),
-    direction: index % 2 === 0 ? 1 : -1
-  };
-}
-
-function getRiversideKoiSchool(innerRadius, outerRadius, elapsedSeconds = 0) {
-  return Array.from({ length: getCurrentStadium().koiVariants ?? 64 }, (_, index) => {
-    const variant = getRiversideKoiVariant(index);
-    const lane = ((index * 13) % 61) / 60;
-    const baseT = ((index * 17) % 64) / 64;
-    const motion = elapsedSeconds * 0.007 * variant.speed * variant.direction;
-    const t = ((baseT + motion) % 1 + 1) % 1;
-    const radius = innerRadius + (outerRadius - innerRadius) * (0.12 + lane * 0.76);
-    const point = getRiversideArcPoint(radius, t, 14);
-    return {
-      ...variant,
-      id: index,
-      x: point.x,
-      y: point.y + Math.sin(elapsedSeconds * variant.speed + index) * 8,
-      angle: degreesToRadians(180 + 180 * t) + (variant.direction > 0 ? Math.PI / 2 : -Math.PI / 2)
-    };
-  });
-}
-
-function drawRiversideKoi(innerRadius, outerRadius) {
-  const elapsedSeconds = defenseState.active ? (gameNow() - defenseState.startTime) / 1000 : gameNow() / 1000;
-  const koiSchool = getRiversideKoiSchool(innerRadius, outerRadius, elapsedSeconds);
-  koiSchool.forEach((koi) => drawRiversideKoiFish(koi));
-}
-
-function drawRiversideKoiFish(koi) {
-  ctx.save();
-  ctx.translate(koi.x, koi.y);
-  ctx.rotate(koi.angle);
-  ctx.scale(koi.size, koi.size);
-  ctx.globalAlpha = 0.84;
-  ctx.fillStyle = "rgba(4, 28, 42, 0.22)";
-  ctx.beginPath();
-  ctx.ellipse(3, 5, 18, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = koi.body;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 18, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = koi.spot;
-  for (let i = 0; i < koi.spotCount; i += 1) {
-    ctx.beginPath();
-    ctx.ellipse(-8 + i * 6, Math.sin(i + koi.id) * 2, 4, 3, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = koi.body;
-  ctx.beginPath();
-  ctx.moveTo(18, 0);
-  ctx.lineTo(30, -7);
-  ctx.lineTo(27, 0);
-  ctx.lineTo(30, 7);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.72)";
-  ctx.beginPath();
-  ctx.ellipse(-12, -5, 4, 2, -0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawRiversideRiverbankDetails(nearInner, nearOuter, riverOuter, farOuter) {
-  ctx.save();
-  const detailRadii = [nearInner + (nearOuter - nearInner) * 0.55, riverOuter + (farOuter - riverOuter) * 0.48];
-  detailRadii.forEach((radius, bankIndex) => {
-    for (let i = 0; i < 22; i += 1) {
-      const t = (i + bankIndex * 0.37) / 22;
-      const point = getRiversideArcPoint(radius + ((i % 4) - 1.5) * 9, t, 14);
-      if (i % 5 === 0) {
-        ctx.fillStyle = "rgba(60, 105, 57, 0.86)";
-        ctx.beginPath();
-        ctx.arc(point.x, point.y, 14 + (i % 3) * 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#6d4e2f";
-        ctx.fillRect(point.x - 2, point.y + 10, 4, 16);
-      } else {
-        ctx.fillStyle = "rgba(185, 173, 132, 0.76)";
-        ctx.beginPath();
-        ctx.ellipse(point.x, point.y, 6, 4, 0.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  });
-  ctx.restore();
 }
 
 function drawField() {
@@ -23412,36 +20978,19 @@ function drawField() {
   const stadium = getCurrentStadium();
   if(metricPark() && parkArt().matchup(ctx))return;
   if (drawMatchupFieldBackground(stadium)) return;
-  drawStadiumTurfPattern(stadium);
-  drawNextDomeRoofScreen();
-  drawStadiumFoulGroundDetails(field.plateY + 42);
-  drawNextDomeFoulGroundDetails(field.plateY + 42);
-  ctx.fillStyle = stadium.surface === "obsidian" ? getObsidianFieldFill(field.centerX, 70, 836) : stadium.surface === "seaBreezeGrass" ? "#82cf5c" : stadium.surface === "spaceGlow" ? getSpaceInfieldFill(field.centerX, 70, 836) : "#d89548";
+  drawStadiumTurfPattern();
+  ctx.fillStyle = "#d89548";
   ctx.beginPath();
   ctx.moveTo(field.centerX, 70);
   ctx.lineTo(24, 836);
   ctx.lineTo(1256, 836);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = stadium.surface === "dirt"
-    ? "rgba(255, 232, 170, 0.16)"
-    : stadium.surface === "obsidian"
-      ? getObsidianFieldFill(field.centerX, 754, 405)
-    : stadium.surface === "seaBreezeGrass"
-      ? "#82cf5c"
-    : stadium.surface === "spaceGlow"
-      ? getSpaceOutfieldFill(field.centerX, 754, 405)
-    : stadium.surface === "royalGrass"
-      ? "rgba(47, 119, 70, 0.94)"
-      : "#68b560";
+  ctx.fillStyle = "#68b560";
   ctx.beginPath();
   ctx.arc(field.centerX, 754, 405, Math.PI, Math.PI * 2);
   ctx.fill();
-  if (!["obsidian", "spaceGlow"].includes(stadium.surface)) {
-    drawSurfaceFinish(field.centerX - 405, 349, 810, 405, stadium.surface === "dirt" ? "dirt" : "grass");
-  }
-  drawAmericanRoyalGrassDetails(field.centerX, 754, 405);
-  drawSpaceStadiumFieldLights(field.centerX, 754, 405);
+    drawSurfaceFinish(field.centerX - 405, 349, 810, 405, "grass");
   ctx.strokeStyle = "rgba(255,255,255,0.76)";
   ctx.lineWidth = 5;
   const [plateCorner] = getHomePlatePoints();
@@ -23449,20 +20998,13 @@ function drawField() {
   const plateHalfTop = field.plateX - plateCorner.x;
   const lineEndY = 92;
   const lineDx = Math.tan(55 * Math.PI / 180) * (plateTopY - lineEndY);
-  if (stadium.hasSpaceStadium) {
-    drawSpaceElectricLine(field.plateX - plateHalfTop, plateTopY, field.plateX - plateHalfTop - lineDx, lineEndY, "#74fff5");
-    drawSpaceElectricLine(field.plateX + plateHalfTop, plateTopY, field.plateX + plateHalfTop + lineDx, lineEndY, "#ff7ec8");
-  } else {
     drawLine(field.plateX - plateHalfTop, plateTopY, field.plateX - plateHalfTop - lineDx, lineEndY);
     drawLine(field.plateX + plateHalfTop, plateTopY, field.plateX + plateHalfTop + lineDx, lineEndY);
-  }
-  ctx.fillStyle = stadium.surface === "obsidian" ? "rgba(10, 9, 16, 0.94)" : stadium.surface === "seaBreezeGrass" ? "#73bd51" : stadium.surface === "spaceGlow" ? "rgba(28, 34, 42, 0.92)" : "#c8793b";
+  ctx.fillStyle = "#c8793b";
   ctx.beginPath();
   ctx.ellipse(pitcher.x, pitcher.y + 18, 68, 30, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (!["obsidian", "spaceGlow", "seaBreezeGrass"].includes(stadium.surface)) {
     drawSurfaceFinish(pitcher.x - 68, pitcher.y - 12, 136, 60, "dirt");
-  }
   ctx.fillStyle = "#f8f3d8";
   ctx.fillRect(field.centerX - 96, pitcher.y + 13, 192, 8);
   ctx.fillStyle = "#233047";
@@ -23967,8 +21509,7 @@ function drawDefenseView() {
   const hasPaintedField = metricPark() || stadium.id === "fireworks"
     && fireworksDefenseBackground.complete && fireworksDefenseBackground.naturalWidth > 0;
   if (!hasPaintedField) {
-    drawStadiumTurfPattern(stadium);
-    drawNextDomeRoofScreen();
+    drawStadiumTurfPattern();
   }
 
   const camera = matchView?.camera() ?? getDefenseCameraOffset();
@@ -23985,18 +21526,7 @@ function drawDefenseView() {
     fireworksFoulEnds ??= getFireworksFoulEnds();
     for (const end of fireworksFoulEnds) drawFireworksChalk(defenseField.bases.home, end, 5);
   } else {
-    drawHyperOceanBeyondOutfield();
-    drawNextDomeBeyondOutfield();
-    drawRiversideBeyondOutfield();
-    drawSpaceStadiumBeyondOutfield();
-    drawHomeRunVisionBeyondOutfield();
-    drawMStadiumBeyondOutfield();
-    drawShiokazeParkBeyondOutfield();
-    drawAozoraRuralBeyondOutfield();
-    drawStadiumFoulGroundDetails(field.plateY + 42);
-    drawNextDomeFoulGroundDetails(field.plateY + 42);
-
-    ctx.fillStyle = stadium.surface === "obsidian" ? getObsidianFieldFill(field.plateX, defenseField.foulLineTopY, field.plateY + 42) : stadium.surface === "seaBreezeGrass" ? "#82cf5c" : stadium.surface === "spaceGlow" ? getSpaceInfieldFill(field.plateX, defenseField.foulLineTopY, field.plateY + 42) : "#d89548";
+    ctx.fillStyle = "#d89548";
     ctx.beginPath();
     ctx.moveTo(field.plateX, field.plateY + 42);
     ctx.lineTo(defenseField.foulLineInset, defenseField.foulLineTopY);
@@ -24004,28 +21534,13 @@ function drawDefenseView() {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = stadium.surface === "dirt"
-      ? "rgba(255, 235, 174, 0.14)"
-      : stadium.surface === "obsidian"
-        ? getObsidianFieldFill(field.plateX, field.plateY + 42, defenseField.grassRadius)
-      : stadium.surface === "seaBreezeGrass"
-        ? "#82cf5c"
-      : stadium.surface === "spaceGlow"
-        ? getSpaceOutfieldFill(field.plateX, field.plateY + 42, defenseField.grassRadius)
-      : stadium.surface === "royalGrass"
-        ? "rgba(45, 116, 67, 0.94)"
-        : "#6ebf69";
+    ctx.fillStyle = "#6ebf69";
     ctx.beginPath();
     ctx.arc(field.plateX, field.plateY + 42, defenseField.grassRadius, Math.PI, Math.PI * 2);
     ctx.fill();
-    if (!["obsidian", "spaceGlow"].includes(stadium.surface)) {
       drawSurfaceFinish(field.plateX - defenseField.grassRadius, field.plateY + 42 - defenseField.grassRadius,
-        defenseField.grassRadius * 2, defenseField.grassRadius, stadium.surface === "dirt" ? "dirt" : "grass");
-    }
+        defenseField.grassRadius * 2, defenseField.grassRadius, "grass");
     drawRealisticFieldDetails(stadium, field.plateX, field.plateY + 42);
-    drawAmericanRoyalGrassDetails(field.plateX, field.plateY + 42, defenseField.grassRadius);
-    drawSpaceStadiumFieldLights(field.plateX, field.plateY + 42, defenseField.grassRadius);
-    drawAmericanRoyalBeyondOutfield();
 
     ctx.strokeStyle = "rgba(255,255,255,0.78)";
     ctx.lineWidth = 5;
@@ -24221,403 +21736,6 @@ function drawHomeRunFireworks() {
     ctx.arc(x, y, 18 + progress * 36, 0, Math.PI * 2);
     ctx.fill();
   });
-  drawSpaceHomeRunRockets(fireworks, elapsedSeconds);
-  drawMStadiumHomeRunRocket(fireworks, elapsedSeconds);
-  drawBoatCatchHomeRunEffect(fireworks, elapsedSeconds);
-  drawAozoraHomeRunTrains(fireworks, elapsedSeconds);
-  ctx.restore();
-}
-
-function drawAozoraHomeRunTrains(fireworks, elapsedSeconds) {
-  const trains = fireworks?.trains || [];
-  if (!trains.length) return;
-  trains.forEach((train) => {
-    const age = elapsedSeconds - train.delay;
-    if (age < 0 || age > train.duration + 0.4) return;
-    const progress = clamp(age / train.duration, 0, 1);
-    const ease = progress * progress * (3 - 2 * progress);
-    const x = train.startX + (train.endX - train.startX) * ease;
-    const alpha = age > train.duration ? 1 - clamp((age - train.duration) / 0.4, 0, 1) : 1;
-    drawAozoraColorTrain(x, train.y, train.direction, train.colors, alpha);
-  });
-}
-
-function drawAozoraColorTrain(x, y, direction = 1, colors = ["#ff6f61", "#fff07a", "#74fff5"], alpha = 1) {
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.translate(x, y);
-  ctx.scale(direction, 1);
-  ctx.strokeStyle = "rgba(92, 73, 48, 0.82)";
-  ctx.lineWidth = 5;
-  drawLine(-150, 34, 190, 34);
-  drawLine(-150, 46, 190, 46);
-  for (let car = 0; car < 4; car += 1) {
-    const cx = -132 + car * 78;
-    ctx.fillStyle = colors[car % colors.length];
-    roundRect(cx, -18, 70, 44, 9);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.72)";
-    for (let w = 0; w < 3; w += 1) {
-      roundRect(cx + 10 + w * 18, -8, 12, 13, 3);
-      ctx.fill();
-    }
-    ctx.fillStyle = "#3b3c42";
-    ctx.beginPath();
-    ctx.arc(cx + 14, 29, 7, 0, Math.PI * 2);
-    ctx.arc(cx + 54, 29, 7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#ffe28a";
-  ctx.beginPath();
-  ctx.arc(186, 2, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSpaceHomeRunRockets(fireworks, elapsedSeconds) {
-  const rockets = fireworks?.rockets || [];
-  if (!rockets.length) return;
-  rockets.forEach((rocket) => {
-    const age = elapsedSeconds - rocket.delay;
-    if (age < 0 || age > rocket.duration + 0.7) return;
-    const progress = clamp(age / rocket.duration, 0, 1);
-    const ease = 1 - Math.pow(1 - progress, 2.4);
-    const arc = Math.sin(progress * Math.PI) * rocket.wobble;
-    const x = rocket.start.x + (rocket.end.x - rocket.start.x) * ease + arc;
-    const y = rocket.start.y + (rocket.end.y - rocket.start.y) * ease - Math.sin(progress * Math.PI) * 120;
-    const prevProgress = clamp((age - 0.08) / rocket.duration, 0, 1);
-    const prevEase = 1 - Math.pow(1 - prevProgress, 2.4);
-    const prevArc = Math.sin(prevProgress * Math.PI) * rocket.wobble;
-    const px = rocket.start.x + (rocket.end.x - rocket.start.x) * prevEase + prevArc;
-    const py = rocket.start.y + (rocket.end.y - rocket.start.y) * prevEase - Math.sin(prevProgress * Math.PI) * 120;
-    const alpha = age > rocket.duration ? 1 - clamp((age - rocket.duration) / 0.7, 0, 1) : 1;
-    const angle = Math.atan2(y - py, x - px);
-
-    ctx.strokeStyle = hexToRgba(rocket.color, 0.72 * alpha);
-    ctx.lineWidth = 8;
-    drawLine(px, py, x, y);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 * alpha})`;
-    ctx.lineWidth = 3;
-    drawLine(px - Math.cos(angle) * 18, py - Math.sin(angle) * 18, x, y);
-
-    drawSpaceCartoonRocket(x, y, angle, alpha, rocket.size ?? 1);
-
-    if (progress >= 0.98) {
-      const burstAge = age - rocket.duration;
-      const burstAlpha = 1 - clamp(burstAge / 0.7, 0, 1);
-      ctx.strokeStyle = hexToRgba(rocket.color, 0.86 * burstAlpha);
-      ctx.lineWidth = 4;
-      for (let i = 0; i < 8; i += 1) {
-        const burstAngle = (Math.PI * 2 * i) / 8 + burstAge;
-        const length = 30 + burstAge * 96;
-        drawLine(x, y, x + Math.cos(burstAngle) * length, y + Math.sin(burstAngle) * length);
-      }
-    }
-  });
-}
-
-function drawSpaceCartoonRocket(x, y, angle, alpha = 1, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(scale, scale);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  ctx.globalAlpha = alpha;
-
-  const flame = ctx.createLinearGradient(-74, 0, -130, 0);
-  if (flame?.addColorStop) {
-    flame.addColorStop(0, "#fff36d");
-    flame.addColorStop(0.5, "#ff9f3a");
-    flame.addColorStop(1, "#ff6f2c");
-    ctx.fillStyle = flame;
-  } else {
-    ctx.fillStyle = "#ff9f3a";
-  }
-  ctx.beginPath();
-  ctx.moveTo(-64, -18);
-  ctx.lineTo(-118, -36);
-  ctx.lineTo(-101, -14);
-  ctx.lineTo(-136, 0);
-  ctx.lineTo(-101, 14);
-  ctx.lineTo(-118, 36);
-  ctx.lineTo(-64, 18);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#d8d5cb";
-  ctx.strokeStyle = "#703221";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(-52, -20);
-  ctx.lineTo(-84, -36);
-  ctx.lineTo(-74, -6);
-  ctx.lineTo(-52, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-52, 20);
-  ctx.lineTo(-84, 36);
-  ctx.lineTo(-74, 6);
-  ctx.lineTo(-52, -4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#ef5757";
-  ctx.beginPath();
-  ctx.moveTo(-12, -34);
-  ctx.quadraticCurveTo(-62, -62, -78, -18);
-  ctx.lineTo(-35, -10);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-12, 34);
-  ctx.quadraticCurveTo(-62, 62, -78, 18);
-  ctx.lineTo(-35, 10);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#fff5e6";
-  ctx.beginPath();
-  ctx.moveTo(-64, -28);
-  ctx.quadraticCurveTo(-10, -68, 58, -28);
-  ctx.quadraticCurveTo(92, -8, 98, 0);
-  ctx.quadraticCurveTo(92, 8, 58, 28);
-  ctx.quadraticCurveTo(-10, 68, -64, 28);
-  ctx.quadraticCurveTo(-38, 0, -64, -28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#f45b5b";
-  ctx.beginPath();
-  ctx.moveTo(58, -28);
-  ctx.quadraticCurveTo(92, -8, 98, 0);
-  ctx.quadraticCurveTo(92, 8, 58, 28);
-  ctx.quadraticCurveTo(72, 0, 58, -28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#aee7ff";
-  ctx.strokeStyle = "#703221";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(16, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,0.75)";
-  ctx.beginPath();
-  ctx.arc(9, -6, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = "rgba(255, 242, 168, 0.64)";
-  ctx.lineWidth = 8;
-  drawLine(-116, 0, -174, 0);
-  ctx.restore();
-}
-
-function drawMStadiumHomeRunRocket(fireworks, elapsedSeconds) {
-  const rocket = fireworks?.mStadiumRocket;
-  if (!rocket) return;
-  const age = elapsedSeconds - rocket.delay;
-  if (age < 0 || age > rocket.duration + rocket.endingDuration) return;
-  drawMStadiumLaunchPad(rocket.start.x, rocket.start.y, clamp(1 - age / 4.2, 0, 1));
-  if (age <= rocket.duration + 0.25) {
-    const progress = clamp(age / rocket.duration, 0, 1);
-    const ease = 1 - Math.pow(1 - progress, 2.1);
-    const drift = Math.sin(progress * Math.PI * 2.2 + rocket.smokeSeed) * (1 - progress) * 9;
-    const x = rocket.start.x + (rocket.end.x - rocket.start.x) * ease + drift;
-    const y = rocket.start.y + (rocket.end.y - rocket.start.y) * ease;
-    const alpha = age > rocket.duration ? 1 - clamp((age - rocket.duration) / 0.25, 0, 1) : 1;
-    drawMStadiumRocketPlume(x, y, rocket.start.y, progress, alpha);
-    drawMStadiumPhotoRocket(x, y, alpha, 1 + progress * 0.12);
-  }
-  const endingAge = age - rocket.duration;
-  if (endingAge >= 0) drawMStadiumHomeRunEnding(rocket, endingAge);
-}
-
-function drawMStadiumLaunchPad(x, y, alpha = 1) {
-  if (alpha <= 0) return;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.strokeStyle = "rgba(22, 22, 28, 0.88)";
-  ctx.lineWidth = 6;
-  drawLine(x - 88, y + 12, x + 88, y + 12);
-  drawLine(x - 58, y + 12, x - 28, y - 94);
-  drawLine(x + 58, y + 12, x + 28, y - 94);
-  drawLine(x - 28, y - 94, x + 28, y - 94);
-  ctx.strokeStyle = "rgba(188, 180, 205, 0.34)";
-  ctx.lineWidth = 3;
-  drawLine(x - 44, y - 34, x + 44, y - 34);
-  drawLine(x - 36, y - 64, x + 36, y - 64);
-  ctx.restore();
-}
-
-function drawMStadiumRocketPlume(x, y, groundY, progress, alpha = 1) {
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  const flameLength = 92 + progress * 72;
-  const flame = ctx.createLinearGradient(x, y + 34, x, y + flameLength);
-  if (flame?.addColorStop) {
-    flame.addColorStop(0, `rgba(255, 255, 248, ${0.96 * alpha})`);
-    flame.addColorStop(0.32, `rgba(255, 220, 97, ${0.9 * alpha})`);
-    flame.addColorStop(0.72, `rgba(255, 123, 48, ${0.72 * alpha})`);
-    flame.addColorStop(1, `rgba(255, 87, 35, ${0.05 * alpha})`);
-    ctx.fillStyle = flame;
-  } else {
-    ctx.fillStyle = `rgba(255, 202, 84, ${0.86 * alpha})`;
-  }
-  ctx.beginPath();
-  ctx.moveTo(x - 20, y + 36);
-  ctx.quadraticCurveTo(x - 34, y + flameLength * 0.48, x - 10, y + flameLength);
-  ctx.lineTo(x + 10, y + flameLength);
-  ctx.quadraticCurveTo(x + 34, y + flameLength * 0.48, x + 20, y + 36);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalCompositeOperation = "source-over";
-  for (let i = 0; i < 18; i += 1) {
-    const spread = 34 + progress * 120 + (i % 5) * 12;
-    const sx = x + Math.cos(i * 1.7) * spread * (0.34 + (i % 4) * 0.12);
-    const sy = groundY + 18 + Math.sin(i * 1.15) * 18 + (i % 3) * 8;
-    const radius = 24 + progress * 42 + (i % 6) * 5;
-    ctx.fillStyle = `rgba(238, 236, 229, ${0.34 * alpha * (1 - progress * 0.28)})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawMStadiumPhotoRocket(x, y, alpha = 1, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.globalAlpha *= alpha;
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  ctx.fillStyle = "#f1f0eb";
-  ctx.strokeStyle = "rgba(28, 30, 36, 0.78)";
-  ctx.lineWidth = 3.5;
-  roundRect(-12, -116, 24, 144, 9);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#d9dde2";
-  ctx.beginPath();
-  ctx.moveTo(-11, -112);
-  ctx.quadraticCurveTo(0, -148, 11, -112);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#14151b";
-  roundRect(-13, -46, 26, 42, 3);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-  roundRect(-9, -88, 18, 28, 4);
-  ctx.fill();
-
-  ctx.fillStyle = "#e8e4da";
-  ctx.beginPath();
-  ctx.moveTo(-12, 18);
-  ctx.lineTo(-30, 46);
-  ctx.lineTo(-14, 44);
-  ctx.lineTo(-4, 24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(12, 18);
-  ctx.lineTo(30, 46);
-  ctx.lineTo(14, 44);
-  ctx.lineTo(4, 24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.globalCompositeOperation = "lighter";
-  ctx.fillStyle = `rgba(255, 245, 170, ${0.7 * alpha})`;
-  ctx.beginPath();
-  ctx.arc(0, 42, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawMStadiumHomeRunEnding(rocket, endingAge) {
-  const duration = rocket.endingDuration ?? 3.4;
-  const progress = clamp(endingAge / duration, 0, 1);
-  const fadeIn = clamp(endingAge / 0.55, 0, 1);
-  const fadeOut = 1 - clamp((endingAge - duration + 0.7) / 0.7, 0, 1);
-  const alpha = Math.min(fadeIn, fadeOut);
-  if (alpha <= 0) return;
-  const camera = getDefenseCameraOffset();
-  const screenCenterX = canvas.width / 2 - camera.x;
-  const screenBaseY = canvas.height * 0.76 - camera.y;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.fillStyle = "rgba(5, 5, 10, 0.58)";
-  roundRect(screenCenterX - 410, screenBaseY - 136, 820, 188, 12);
-  ctx.fill();
-  ctx.fillStyle = "#f3f0ff";
-  ctx.strokeStyle = "rgba(18, 16, 28, 0.88)";
-  ctx.lineWidth = 4;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const yOffset = 42 - progress * 74;
-  (rocket.lines || []).forEach((line, index) => {
-    const y = screenBaseY - 66 + index * 45 + yOffset;
-    ctx.font = index === 0 ? "bold 28px sans-serif" : "bold 23px sans-serif";
-    ctx.strokeText(line, screenCenterX, y);
-    ctx.fillText(line, screenCenterX, y);
-  });
-  ctx.restore();
-}
-
-function drawBoatCatchHomeRunEffect(fireworks, elapsedSeconds) {
-  const boatCatch = fireworks?.boatCatch;
-  if (!boatCatch) return;
-  const catchMoment = (boatCatch.startTime ?? 0.8) + (boatCatch.travelDuration ?? 1.2);
-  const age = elapsedSeconds - catchMoment;
-  if (age < 0 || age > 2.6) return;
-  const alpha = 1 - age / 2.6;
-  const x = boatCatch.x ?? boatCatch.ballX;
-  const y = boatCatch.y ?? boatCatch.ballY;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.strokeStyle = `rgba(174, 231, 255, ${0.9 * alpha})`;
-  ctx.lineWidth = 7;
-  for (let i = 0; i < 10; i += 1) {
-    const angle = (Math.PI * 2 * i) / 10 + age * 1.6;
-    const inner = 18 + age * 22;
-    const outer = 64 + age * 82 + (i % 2) * 24;
-    drawLine(
-      x + Math.cos(angle) * inner,
-      y + Math.sin(angle) * inner,
-      x + Math.cos(angle) * outer,
-      y + Math.sin(angle) * outer
-    );
-  }
-  ctx.strokeStyle = `rgba(255, 242, 168, ${0.9 * alpha})`;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(x, y, 40 + age * 78, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = `rgba(255, 255, 255, ${0.38 * alpha})`;
-  ctx.beginPath();
-  ctx.arc(x, y, 24 + age * 58, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * alpha})`;
-  ctx.font = "bold 26px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("CATCH!", x, y - 96 - age * 18);
   ctx.restore();
 }
 
@@ -24985,10 +22103,6 @@ function drawFireworksHomePlate(points) {
 
 function drawDefenseBases() {
   const { home, first, second, third } = defenseField.bases;
-  if (getCurrentStadium().hasSpaceStadium) {
-    drawSpaceStadiumBases(home, first, second, third);
-    return;
-  }
   ctx.save();
   if (getCurrentStadium().id === "fireworks") {
     drawFireworksChalk(first, second, 4);
@@ -25005,92 +22119,6 @@ function drawDefenseBases() {
   drawBaseDiamond(second.x, second.y, "2", "#fff8df");
   drawBaseDiamond(third.x, third.y, "3", "#fff8df");
   ctx.restore();
-}
-
-function drawSpaceElectricLine(x1, y1, x2, y2, color = "#74fff5") {
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = hexToRgba(color, 0.065);
-  ctx.lineWidth = 13;
-  drawLine(x1, y1, x2, y2);
-  ctx.strokeStyle = hexToRgba(color, 0.3);
-  ctx.lineWidth = 4;
-  drawLine(x1, y1, x2, y2);
-  ctx.strokeStyle = "rgba(210, 235, 245, 0.36)";
-  ctx.lineWidth = 1.2;
-  drawLine(x1, y1, x2, y2);
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.max(1, Math.hypot(dx, dy));
-  const nx = -dy / length;
-  const ny = dx / length;
-  const palette = ["#74fff5", "#fff07a", "#ff7ec8", "#9f83ff"];
-  for (let i = 0; i <= length; i += 46) {
-    const t = i / length;
-    const x = x1 + dx * t + nx * ((i / 46) % 2 === 0 ? 7 : -7);
-    const y = y1 + dy * t + ny * ((i / 46) % 2 === 0 ? 7 : -7);
-    ctx.fillStyle = hexToRgba(palette[Math.floor(i / 46) % palette.length], 0.28);
-    ctx.beginPath();
-    ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawSpaceStadiumBases(home, first, second, third) {
-  ctx.save();
-  [
-    [home, first],
-    [first, second],
-    [second, third],
-    [third, home]
-  ].forEach(([from, to], index) => {
-    const colors = ["#74fff5", "#fff07a", "#ff7ec8", "#9f83ff"];
-    drawSpaceElectricLine(from.x, from.y, to.x, to.y, colors[index % colors.length]);
-  });
-  drawSpaceBaseDiamond(home.x, home.y, "H", 0);
-  drawSpaceBaseDiamond(first.x, first.y, "1", 1);
-  drawSpaceBaseDiamond(second.x, second.y, "2", 2);
-  drawSpaceBaseDiamond(third.x, third.y, "3", 3);
-  ctx.restore();
-}
-
-function drawSpaceBaseDiamond(x, y, label, index) {
-  const colors = ["#74fff5", "#fff07a", "#ff7ec8", "#9f83ff", "#ff6f61"];
-  ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-  colors.forEach((color, colorIndex) => {
-    const angle = (Math.PI * 2 * colorIndex) / colors.length + index * 0.45;
-    ctx.fillStyle = hexToRgba(color, 0.22);
-    ctx.beginPath();
-    ctx.arc(x + Math.cos(angle) * 20, y + Math.sin(angle) * 20, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.translate(x, y);
-  ctx.rotate(Math.PI / 4);
-  const glow = ctx.createLinearGradient(-18, -18, 18, 18);
-  if (glow?.addColorStop) {
-    glow.addColorStop(0, "#27303c");
-    glow.addColorStop(0.36, hexToRgba(colors[index % colors.length], 0.44));
-    glow.addColorStop(0.72, "#111821");
-    glow.addColorStop(1, "#303846");
-    ctx.fillStyle = glow;
-  } else {
-    ctx.fillStyle = "#1b2430";
-  }
-  ctx.shadowColor = colors[index % colors.length];
-  ctx.shadowBlur = 7;
-  ctx.fillRect(-17, -17, 34, 34);
-  ctx.strokeStyle = "rgba(210, 232, 242, 0.55)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(-17, -17, 34, 34);
-  ctx.restore();
-
-  ctx.fillStyle = "#d7edf4";
-  ctx.font = "bold 15px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, x, y + 1);
 }
 
 function drawBaseDiamond(x, y, label, color) {
@@ -25126,57 +22154,43 @@ function drawBaseDiamond(x, y, label, color) {
 function drawOutfieldWall() {
   const homeY = field.plateY + 42;
   const wallHeight = defenseField.fenceHeight;
-  const stadium = getCurrentStadium();
-  const lowFence = stadium.id === "aozora" || stadium.id === "riverside";
-  const royalWall = stadium.royalEnclosed === true;
-  const spaceWall = stadium.hasSpaceStadium === true;
-  if (!lowFence && !spaceWall) drawBallparkSeating(homeY, wallHeight);
+  drawBallparkSeating(homeY, wallHeight);
   ctx.save();
 
-  ctx.strokeStyle = royalWall ? "rgba(5, 14, 20, 0.58)" : spaceWall ? "rgba(1, 8, 20, 0.72)" : "rgba(18, 34, 47, 0.32)";
-  ctx.lineWidth = lowFence ? 36 : royalWall ? 94 : spaceWall ? 82 : 70;
+  ctx.strokeStyle = "rgba(18, 34, 47, 0.32)";
+  ctx.lineWidth = 70;
   ctx.beginPath();
   ctx.arc(field.plateX, homeY + 18, defenseField.fenceDistance + 12, Math.PI, Math.PI * 2);
   ctx.stroke();
 
-  if (royalWall) {
-    drawAmericanRoyalWoodFence(homeY, wallHeight);
-    ctx.restore();
-    return;
-  }
-
-  ctx.strokeStyle = lowFence ? "#587b5e" : royalWall ? "#183d38" : spaceWall ? "#092332" : "#254b55";
-  ctx.lineWidth = lowFence ? 28 : royalWall ? 78 : spaceWall ? 66 : 58;
+  ctx.strokeStyle = "#254b55";
+  ctx.lineWidth = 58;
   ctx.beginPath();
   ctx.arc(field.plateX, homeY, defenseField.fenceDistance, Math.PI, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = lowFence ? "#33543e" : royalWall ? "#0c2928" : spaceWall ? "#061423" : "#173340";
-  ctx.lineWidth = lowFence ? 10 : royalWall ? 30 : spaceWall ? 24 : 22;
+  ctx.strokeStyle = "#173340";
+  ctx.lineWidth = 22;
   ctx.beginPath();
   ctx.arc(field.plateX, homeY + 18, defenseField.fenceDistance, Math.PI, Math.PI * 2);
   ctx.stroke();
 
   for (let layer = 0; layer <= 5; layer += 1) {
     const t = layer / 5;
-    ctx.strokeStyle = royalWall
-      ? `rgba(30, 79, 67, ${0.5 - t * 0.045})`
-      : spaceWall
-        ? `rgba(106, 255, 247, ${0.28 - t * 0.025})`
-      : `rgba(37, 75, 85, ${0.34 - t * 0.035})`;
-    ctx.lineWidth = royalWall ? 18 : 12;
+    ctx.strokeStyle = `rgba(37, 75, 85, ${0.34 - t * 0.035})`;
+    ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.arc(field.plateX, homeY - wallHeight * t, defenseField.fenceDistance, Math.PI, Math.PI * 2);
     ctx.stroke();
   }
 
-  ctx.strokeStyle = lowFence ? "#f4dc7b" : royalWall ? "#d8bb68" : spaceWall ? "#7dfff2" : "#7fc7b0";
-  ctx.lineWidth = lowFence ? 6 : royalWall ? 13 : spaceWall ? 11 : 9;
+  ctx.strokeStyle = "#7fc7b0";
+  ctx.lineWidth = 9;
   ctx.beginPath();
   ctx.arc(field.plateX, homeY - wallHeight, defenseField.fenceDistance, Math.PI, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = royalWall ? "rgba(255, 232, 157, 0.94)" : spaceWall ? "rgba(255, 230, 120, 0.9)" : "rgba(255, 240, 184, 0.8)";
+  ctx.strokeStyle = "rgba(255, 240, 184, 0.8)";
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(field.plateX, homeY - wallHeight - 10, defenseField.fenceDistance - 2, Math.PI, Math.PI * 2);
@@ -25197,8 +22211,8 @@ function drawOutfieldWall() {
     const rad = degreesToRadians(angle);
     const x = field.plateX + Math.cos(rad) * defenseField.fenceDistance;
     const y = homeY + Math.sin(rad) * defenseField.fenceDistance;
-    ctx.strokeStyle = lowFence ? "#38563f" : royalWall ? "#071d1e" : spaceWall ? "#03101f" : "#102833";
-    ctx.lineWidth = lowFence ? 5 : royalWall ? 11 : spaceWall ? 9 : 8;
+    ctx.strokeStyle = "#102833";
+    ctx.lineWidth = 8;
     drawLine(x, y - wallHeight - 14, x, y + 24);
     ctx.strokeStyle = "rgba(255, 240, 184, 0.55)";
     ctx.lineWidth = 2;
@@ -25235,88 +22249,6 @@ function drawBallparkSeating(homeY, wallHeight) {
       ctx.arc(x, y - 7 + wave, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-  ctx.restore();
-}
-
-function drawAmericanRoyalWoodFence(homeY, wallHeight) {
-  const radius = defenseField.fenceDistance;
-  const baseY = homeY;
-  const topY = homeY - wallHeight;
-  const woodLayers = [
-    { t: 0.08, color: "#3b2415", width: 78 },
-    { t: 0.28, color: "#5b351c", width: 74 },
-    { t: 0.48, color: "#6e4324", width: 70 },
-    { t: 0.68, color: "#4f2e19", width: 66 },
-    { t: 0.88, color: "#7a4b28", width: 62 }
-  ];
-
-  ctx.save();
-  for (const layer of woodLayers) {
-    const y = baseY - wallHeight * layer.t;
-    ctx.strokeStyle = layer.color;
-    ctx.lineWidth = layer.width;
-    ctx.beginPath();
-    ctx.arc(field.plateX, y, radius, Math.PI, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  for (let grain = 0; grain < 7; grain += 1) {
-    const t = 0.1 + grain * 0.13;
-    const y = baseY - wallHeight * t;
-    ctx.strokeStyle = grain % 2 === 0 ? "rgba(235, 169, 88, 0.34)" : "rgba(42, 22, 12, 0.28)";
-    ctx.lineWidth = grain % 2 === 0 ? 4 : 3;
-    ctx.beginPath();
-    ctx.arc(field.plateX, y + Math.sin(grain) * 5, radius + (grain % 3) * 3 - 3, Math.PI, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = "#2c190f";
-  ctx.lineWidth = 14;
-  ctx.beginPath();
-  ctx.arc(field.plateX, baseY + 18, radius, Math.PI, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#d8ad5a";
-  ctx.lineWidth = 15;
-  ctx.beginPath();
-  ctx.arc(field.plateX, topY, radius, Math.PI, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(255, 237, 177, 0.88)";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(field.plateX, topY - 10, radius - 2, Math.PI, Math.PI * 2);
-  ctx.stroke();
-
-  for (let angle = 184; angle <= 356; angle += 12) {
-    const rad = degreesToRadians(angle);
-    const x = field.plateX + Math.cos(rad) * radius;
-    const y = homeY + Math.sin(rad) * radius;
-    const postGradient = ctx.createLinearGradient(x - 8, y - wallHeight - 20, x + 12, y + 20);
-    if (postGradient?.addColorStop) {
-      postGradient.addColorStop(0, "#2c170c");
-      postGradient.addColorStop(0.45, "#8a552b");
-      postGradient.addColorStop(1, "#32190d");
-      ctx.strokeStyle = postGradient;
-    } else {
-      ctx.strokeStyle = "#6b3d20";
-    }
-    ctx.lineWidth = 12;
-    drawLine(x, y - wallHeight - 16, x, y + 25);
-    ctx.strokeStyle = "rgba(255, 226, 143, 0.58)";
-    ctx.lineWidth = 2.5;
-    drawLine(x - 4, y - wallHeight - 8, x - 4, y + 16);
-  }
-
-  for (let angle = 188; angle <= 352; angle += 28) {
-    const rad = degreesToRadians(angle);
-    const x = field.plateX + Math.cos(rad) * radius;
-    const y = homeY + Math.sin(rad) * radius - wallHeight * 0.52;
-    ctx.fillStyle = "rgba(226, 182, 91, 0.38)";
-    ctx.beginPath();
-    ctx.ellipse(x, y, 22, 5, rad, 0, Math.PI * 2);
-    ctx.fill();
   }
   ctx.restore();
 }
@@ -25545,15 +22477,6 @@ function getDefenseCameraOffset() {
     ? getFenceTravelDistanceForDirection({ x: 0, y: -1 }) : defenseField.fenceDistance;
   let minY = homeY - centerDepth - fieldTuning.wallMargin;
   const maxY = homeY + 120;
-  if (isHomeRunVisionField()) {
-    const vision = getHomeRunVisionScreenFocusPoint();
-    const visionWeight = clamp((elapsedSeconds - Math.max(0.8, defenseState.battedBall?.ballTime ?? 0.8)) / 1.05, 0, 1);
-    focusX = focusX * (1 - visionWeight) + vision.x * visionWeight;
-    focusY = focusY * (1 - visionWeight) + vision.y * visionWeight;
-    minX = Math.min(minX, vision.x - 560);
-    maxX = Math.max(maxX, vision.x + 560);
-    minY = Math.min(minY, vision.y - 210);
-  }
   const cameraX = clamp(canvas.width / 2 - focusX, canvas.width - maxX, -minX);
   const cameraY = clamp(canvas.height / 2 - focusY, canvas.height - maxY, -minY);
   return { x: cameraX, y: cameraY };
@@ -25562,7 +22485,6 @@ function getDefenseCameraOffset() {
 function getHomeRunCameraOffset() {
   if(defenseState.bayLanding)return parkArt().camera(defenseState.bayLanding,(gameNow()-defenseState.startTime)/1000);
   const battedBall = defenseState.battedBall;
-  const fireworks = defenseState.homeRunFireworks;
   const center = getFenceCenter();
   const elapsedSeconds = defenseState.active ? (gameNow() - defenseState.startTime) / 1000 : 0;
   const landing=defenseState.standLanding;
@@ -25634,46 +22556,10 @@ function getHomeRunCameraOffset() {
 }
 
 function getHomeRunStandFocusPoint() {
-  const fireworks = defenseState.homeRunFireworks;
-  if (fireworks?.boatCatch) {
-    return {
-      x: fireworks.boatCatch.x ?? fireworks.boatCatch.ballX,
-      y: (fireworks.boatCatch.y ?? fireworks.boatCatch.ballY) - 60
-    };
-  }
-  if (fireworks?.rockets?.length) {
-    const rocket = fireworks.rockets[0];
-    return {
-      x: (rocket.start.x + rocket.end.x) / 2,
-      y: Math.min(rocket.start.y, rocket.end.y) - 70
-    };
-  }
-  if (fireworks?.mStadiumRocket) {
-    const rocket = fireworks.mStadiumRocket;
-    return {
-      x: (rocket.start.x + rocket.end.x) / 2,
-      y: rocket.start.y - 360
-    };
-  }
-  if (fireworks?.trains?.length) {
-    const train = fireworks.trains[0];
-    return {
-      x: (train.startX + train.endX) / 2,
-      y: train.y
-    };
-  }
   const target = defenseState.battedBall?.target || {
     x: field.plateX,
     y: getFenceCenter().y - defenseField.fenceDistance - 260
   };
-  if (isHomeRunVisionField()) {
-    const vision = getHomeRunVisionScreenFocusPoint();
-    return { x: vision.x, y: vision.y - 12 };
-  }
-  if (getCurrentStadium().hasOcean && defenseState.battedBall?.fenceOver) {
-    const water = getHomeRunWaterLandingPoint(defenseState.battedBall);
-    return { x: water.x, y: water.y - 62 };
-  }
   return { x: target.x, y: target.y - 86 };
 }
 
@@ -26205,80 +23091,8 @@ function getDefenseVisibleWorldBounds() {
 }
 
 function drawPlateAndZone() {
-  if (getCurrentStadium().hasSpaceStadium) {
-    drawSpaceHomePlate();
-    return;
-  }
   const points = getHomePlatePoints();
-  if (getCurrentStadium().id === "fireworks" || metricPark()) return drawFireworksHomePlate(points);
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  points.forEach((point, index) => {
-    if (index === 0) ctx.moveTo(point.x, point.y);
-    else ctx.lineTo(point.x, point.y);
-  });
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawSpaceHomePlate() {
-  const points = getHomePlatePoints();
-  const palette = ["#74fff5", "#fff07a", "#ff7ec8", "#9f83ff", "#ff6f61"];
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  points.forEach((point, index) => {
-    const next = points[(index + 1) % points.length];
-    ctx.strokeStyle = hexToRgba(palette[index % palette.length], 0.07);
-    ctx.lineWidth = 13;
-    drawLine(point.x, point.y, next.x, next.y);
-    ctx.strokeStyle = hexToRgba(palette[index % palette.length], 0.34);
-    ctx.lineWidth = 3.8;
-    drawLine(point.x, point.y, next.x, next.y);
-  });
-
-  const plateGlow = ctx.createRadialGradient(field.plateX, field.plateY + 16, 8, field.plateX, field.plateY + 16, 92);
-  if (plateGlow?.addColorStop) {
-    plateGlow.addColorStop(0, "rgba(180, 220, 230, 0.2)");
-    plateGlow.addColorStop(0.36, "rgba(76, 190, 205, 0.09)");
-    plateGlow.addColorStop(1, "rgba(116,255,245,0)");
-    ctx.fillStyle = plateGlow;
-    ctx.beginPath();
-    ctx.arc(field.plateX, field.plateY + 16, 72, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.beginPath();
-  points.forEach((point, index) => {
-    if (index === 0) ctx.moveTo(point.x, point.y);
-    else ctx.lineTo(point.x, point.y);
-  });
-  ctx.closePath();
-  const fill = ctx.createLinearGradient(field.plateX - 48, field.plateY - 18, field.plateX + 48, field.plateY + 52);
-  if (fill?.addColorStop) {
-    fill.addColorStop(0, "#303745");
-    fill.addColorStop(0.34, "#4a4930");
-    fill.addColorStop(0.58, "#24464e");
-    fill.addColorStop(0.78, "#3a2f4a");
-    fill.addColorStop(1, "#202833");
-    ctx.fillStyle = fill;
-  } else {
-    ctx.fillStyle = "#26313c";
-  }
-  ctx.fill();
-  ctx.strokeStyle = "rgba(220, 240, 242, 0.48)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  for (let i = 0; i < 14; i += 1) {
-    const angle = -Math.PI * 0.1 + (Math.PI * 1.2 * i) / 17;
-    const x = field.plateX + Math.cos(angle) * 58;
-    const y = field.plateY + 18 + Math.sin(angle) * 46;
-    ctx.fillStyle = hexToRgba(palette[i % palette.length], 0.34);
-    ctx.beginPath();
-    ctx.arc(x, y, i % 3 === 0 ? 3.2 : 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
+  drawFireworksHomePlate(points);
 }
 
 function drawGoodContactZone() {
@@ -26334,89 +23148,6 @@ function drawPitcher() {
         label: getReliefPitcherBoostLabel(activePitcher)
       });
     }
-  }
-}
-
-function drawReliefCarEntrance() {
-  if (!reliefCarEffect.active || !getCurrentStadium().hasReliefCar) return;
-  const age = gameNow() - reliefCarEffect.startTime;
-  const progress = clamp(age / reliefCarEffect.duration, 0, 1);
-  if (progress >= 1) {
-    reliefCarEffect.active = false;
-    return;
-  }
-
-  const fromLeft = reliefCarEffect.team === "away";
-  const startX = fromLeft ? field.plateX - 820 : field.plateX + 820;
-  const endX = pitcher.x + (fromLeft ? -54 : 54);
-  const startY = field.plateY - 105;
-  const endY = pitcher.y + 58;
-  const ease = 1 - Math.pow(1 - progress, 2.8);
-  const x = startX + (endX - startX) * ease;
-  const y = startY + (endY - startY) * ease;
-  const facing = fromLeft ? 1 : -1;
-
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(facing, 1);
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(0, 31, 96, 18, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const silver = ctx.createLinearGradient(-82, -36, 82, 26);
-  silver.addColorStop(0, "#f8fbff");
-  silver.addColorStop(0.38, "#b7c2cb");
-  silver.addColorStop(0.72, "#eef3f7");
-  silver.addColorStop(1, "#8c98a3");
-  ctx.fillStyle = silver;
-  roundRect(-82, -28, 164, 54, 12);
-  ctx.fill();
-  ctx.strokeStyle = "#233047";
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = "rgba(90, 179, 213, 0.62)";
-  roundRect(-48, -54, 96, 39, 12);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.72)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#f4d0a6";
-  ctx.beginPath();
-  ctx.arc(-13, -35, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = uniforms?.team(reliefCarEffect.team).jersey || (reliefCarEffect.team === "away" ? "#2e73d2" : "#d94f42");
-  roundRect(-29, -25, 32, 28, 8);
-  ctx.fill();
-  ctx.fillStyle = "#e8f8ff";
-  roundRect(10, -45, 26, 18, 6);
-  ctx.fill();
-  ctx.fillStyle = "#ffcf70";
-  ctx.beginPath();
-  ctx.arc(86, -4, 8, 0, Math.PI * 2);
-  ctx.fill();
-  [-48, 48].forEach((wheelX) => {
-    ctx.fillStyle = "#233047";
-    ctx.beginPath();
-    ctx.arc(wheelX, 28, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#d7e5ef";
-    ctx.beginPath();
-    ctx.arc(wheelX, 28, 6, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.restore();
-
-  if (reliefCarEffect.pitcherName) {
-    ctx.save();
-    ctx.font = "bold 15px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(20, 28, 40, 0.82)";
-    roundRect(x - 96, y - 92, 192, 30, 8);
-    ctx.fill();
-    ctx.fillStyle = "#fff2a8";
-    ctx.fillText(`${reliefCarEffect.pitcherName} 登場`, x, y - 77);
-    ctx.restore();
   }
 }
 
@@ -28361,7 +25092,7 @@ function gameNow() {
 }
 
 function matchInProgress() {
-  return gamePhase === "playing" || gamePhase === "defense" || gamePhase === "xStadiumPrompt";
+  return gamePhase === "playing" || gamePhase === "defense";
 }
 
 function clearMatchInput() {
@@ -28644,12 +25375,6 @@ canvas.addEventListener("mousedown", (event) => {
   if (ppEntry && (gamePhase === "gameover" || pauseMenuState.mode === "activity")) {
     event.preventDefault();
     openPpDetail(ppEntry);
-    return;
-  }
-  if (gamePhase === "xStadiumPrompt") {
-    event.preventDefault();
-    if (isPointInRect(point, xStadiumPrompt.goRect)) handleXStadiumPromptChoice(true);
-    else if (isPointInRect(point, xStadiumPrompt.dontRect)) handleXStadiumPromptChoice(false);
     return;
   }
   if (gamePhase !== "playing" || !isPlayerBatting()) return;

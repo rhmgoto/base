@@ -231,112 +231,21 @@ assertIncludesAll(
   "script.js visible catch-range result alignment"
 );
 
-assertIncludesAll(
-  script,
-  [
-    "stuff: -64",
-    "id: \"homeRunVision\"",
-    "name: \"ホームランヴィジョンフィールド\"",
-    "suppressFoulGroundStands: true",
-    "hasReliefCar: true",
-    "function getHomeRunVisionAdvice",
-    "const homeRunVisionAdvicePatterns = buildHomeRunVisionAdvicePatterns()",
-    "patterns.length !== 256",
-    "return patterns",
-    "function drawHomeRunVisionBeyondOutfield",
-    "ホームランヴィジョン",
-    "無観客・スイング解析中",
-    "function drawHomeRunVisionAdviceText",
-    "function wrapJapaneseTextForCanvas",
-    "homeRunVisionDisplay.advice",
-    "function drawReliefCarEntrance",
-    "duration: 3600",
-    "const silver = ctx.createLinearGradient",
-    "isHomeRunVisionField() ? Math.max(6400, duration) : duration",
-    "function getHomeRunVisionScreenFocusPoint",
-    "const visionWeight = clamp"
-  ],
-  "script.js home run vision field"
-);
-
+assert(script.includes("stuff: -64"), "preserve practice pitcher stuff");
 assertIncludesAll(
   html,
   [
     "<option value=\"fireworks\" selected>大花火スタジアム</option>",
-    "<option value=\"hyperOcean\">ハイパーオーシャンパーク</option>",
-    "<option value=\"riverside\">リバーサイドパーク</option>",
-    "<option value=\"spaceStadium\">スペーススタジアム</option>",
-    "<option value=\"nextDome\">ネクストドーム</option>"
+    '<option value="bayside">ベイサイド・ボールパーク</option>',
+    '<option value="palace">グランドパレス・スタジアム</option>'
   ],
   "index.html visible stadium options"
 );
 
 assert(!html.includes("spectatorModeButton"), "index.html should no longer expose spectator mode");
-assert(!html.includes("value=\"xStadium\""), "X Stadium should stay hidden from the normal stadium selector");
-assert(!html.includes("value=\"homeRunVision\""), "Home Run Vision Field should stay hidden from the normal stadium selector");
-assert(!html.includes("value=\"mStadium\""), "M Stadium should stay hidden from the normal stadium selector");
-assert(!html.includes("value=\"aozora\""), "Aozora Ground should stay hidden from the normal stadium selector");
-assert(!html.includes("value=\"shiokaze\""), "Shiokaze Stadium should stay hidden from the normal stadium selector");
-assert(!html.includes("value=\"americanRoyal\""), "American Royal Park should stay hidden from the normal stadium selector");
+require("node:assert/strict").deepEqual([...html.match(/<select id="stadiumSelect"[\s\S]*?<\/select>/)[0].matchAll(/option value="([^"]+)"/g)].map(m=>m[1]),["fireworks","bayside","palace"]);
 assert(!script.includes("startSpectatorMode"), "script.js should no longer include spectator mode startup");
 assert(!script.includes('gamePhase === "spectator"'), "script.js should no longer route through spectator mode");
-
-assertIncludesAll(
-  script,
-  [
-    "id: \"mStadium\"",
-    "name: \"Mスタジアムです。\"",
-    "surface: \"obsidian\"",
-    "centerFenceMeters: 118",
-    "lineFenceMeters: 118",
-    "hasMStadium: true",
-    "function getObsidianFieldFill",
-    "function drawMStadiumBeyondOutfield",
-    "drawMStadiumBeyondOutfield();",
-    "function createMStadiumHomeRunRocket",
-    "function drawMStadiumHomeRunRocket",
-    "function drawMStadiumPhotoRocket",
-    "function drawMStadiumHomeRunEnding",
-    "Mスタジアムです。ここからまた、新しい勝負が始まります。",
-    "drawMStadiumHomeRunRocket(fireworks, elapsedSeconds);"
-  ],
-  "script.js M stadium"
-);
-
-assertIncludesAll(
-  script,
-  [
-    "id: \"xStadium\"",
-    "name: \"Xスタジアム\"",
-    "hasXStadium: true",
-    "gamePhase = \"xStadiumPrompt\"",
-    "XスタジアムにGOしますか？",
-    "applyStadiumPreset(\"xStadium\")",
-    "duration: stadium.hasXStadium ? 64",
-    "64秒間、白いロケットが打球の余韻を運びます。",
-    "試合状況はそのまま、球場だけが切り替わります。"
-  ],
-  "script.js X stadium hidden transition"
-);
-
-assertIncludesAll(
-  script,
-  [
-    "id: \"shiokaze\"",
-    "name: \"潮風球場\"",
-    "surface: \"seaBreezeGrass\"",
-    "hasSeaBreeze: true",
-    "seaBreezeParkMeters: { width: 1024, depth: 256 }",
-    "function applySeaBreezeToBattedBallDirection",
-    "function drawShiokazeParkBeyondOutfield",
-    "function drawShiokazeAreaFeatures",
-    "function drawShiokazeShelters",
-    "潮風公園",
-    "東海岸エリア",
-    "魚釣りエリア"
-  ],
-  "script.js shiokaze stadium"
-);
 
 const defenseDrawSection = script.slice(
   script.indexOf("function drawDefenseView()"),

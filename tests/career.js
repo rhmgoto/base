@@ -207,6 +207,7 @@ async function main(){
   assert.deepEqual(await reload.load(g.id),g);
   assert.equal((await reload.save(g)).status,"duplicate");
   const r=match("match-2");
+  r.stadium="潮風球場";r.stadiumId="shiokaze";
   r.maxInnings=5;r.mode="versus";
   r.players[0].pp.total=2.09;r.players[1].pp.total=-4.67;
   r.players[0].bat={...r.players[0].bat,atBats:4,plateAppearances:5,hits:0,totalBases:0,homeRuns:0,walks:0,sacrificeFlies:1};
@@ -222,6 +223,10 @@ async function main(){
   payload.games[0].players[0].name="差し替え";
   assert.deepEqual(await copy.restore(JSON.stringify(payload)),{added:0,skipped:3});
   assert.equal((await copy.load(g.id)).players[0].name,"同名");
+  const legacy=await copy.load(r.id);
+  assert.equal(legacy.stadium,"潮風球場");
+  assert.equal(legacy.stadiumId,"shiokaze");
+  assert.deepEqual(legacy.players,r.players);
   const archived=JSON.parse(await copy.backup()).games;
   assert.equal(archived.length,2);
   const rows=copy.aggregate(archived.concat([archived[0]]));

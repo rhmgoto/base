@@ -54,7 +54,7 @@ function league({start,n,innings,parks}){
     const lv=1+i%5,match=Math.floor(i/5)%12,away=clubs[match%4],home=clubs[(match%4+1+Math.floor(match/4))%4];
     rng=321745+i*9391;gameClock.sampled=now=10000;
     g={i,lv,away,home,turns:[]};last=c=play=null;
-    const park=parks?["fireworks","hyperOcean","riverside","spaceStadium","nextDome"][i%5]:"fireworks";
+    const park=parks?["fireworks","bayside","palace"][i%3]:"fireworks";
     modeSelect.value="watch";inningsSelect.value=String(innings);firstBatSelect.value="away";stadiumSelect.value=park;
     awayPresetSelect.value=away;homePresetSelect.value=home;
     applyTeamPresetMenuSelection("away",away);applyTeamPresetMenuSelection("home",home);
