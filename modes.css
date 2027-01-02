@@ -232,7 +232,7 @@
 #startMenu .setup-panel:not(.hidden) {
   display: grid;
   grid-template-columns: 100%;
-  gap: 1.3em;
+  gap: 1.1em;
 }
 #startMenu .setup-title {
   display: flex;
@@ -402,8 +402,22 @@
 #startMenu .setup-options .setup-select select { font-size: 1.57em; }
 #startMenu .setup-options label:has(:disabled) { opacity: .58; }
 #startMenu .setup-options label:has(:disabled) select { cursor: not-allowed; }
+#startMenu.menu-mode-practice .setup-options { grid-template-columns: 13em 1fr; }
 #startMenu.menu-mode-pitchPractice .setup-options { grid-template-columns: 1fr; }
-#startMenu.menu-mode-pitchPractice .setup-options label:not(.hidden) { grid-template-columns: 16em 1fr; align-items: center; }
+#startMenu.menu-mode-pitchPractice .setup-options label:not(.hidden),
+#startMenu .setup-options label.setup-stadium:not(.hidden) {
+  grid-column: 1 / -1;
+  grid-template-columns: 13em 1fr;
+  align-items: center;
+  cursor: pointer;
+}
+#startMenu .setup-stadium > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+}
+#startMenu .setup-stadium .lineup-icon { width: 1.55em; color: #ffdf31; }
 #startMenu .derby-rule { display: grid; place-content: center; gap: .4em; text-align: center; font-size: 1.43em; }
 #startMenu .derby-rule strong { color: #ffe521; font: 900 1.42em/1 var(--round); text-shadow: 0 .1em #021755; }
 #startMenu:not(.menu-mode-versus,.menu-root-mode) .menu-actions { display: grid; justify-items: center; }

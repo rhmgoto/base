@@ -652,6 +652,10 @@ const FieldMotion = (() => {
   function ground(g,s,m) {
     const x=s.shadowX||0,y=s.shadowY||0,r=1-s.air/325;
     g.save();g.globalAlpha*=r;
+    if(typeof inPalace==="function"&&inPalace()){
+      oval(g,x-46,y+5,173*r*s.shadow,29,"#07103124");
+      oval(g,x+49,y+6,171*r*s.shadow,27,"#08133024");
+    }
     oval(g,x+5,y,160*r*s.shadow,30,"#1720331a");
     oval(g,x,y,137*r*s.shadow,22,"#1c112731");
     for(const foot of s.feet) {

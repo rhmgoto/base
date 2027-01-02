@@ -77,10 +77,10 @@ function series(paint) {
     ["manual","grounder",-.56,.5,0,false],
     ["loaded","grounder",-.56,.5,0,true],
     ["popup","popup",0,.55,0,true],
-    ["jump","fly",.4,.92,.74,true],
+    ["pickup","fly",.4,.92,.74,true],
     ["dive","fly",.17,.35,.72,true],
     ["drop","fly",0,.93,.8,true],
-    ["fumble","grounder",-.37,1.3,0,true],
+    ["misplay","grounder",-.37,1.3,0,true],
     ["liner","outfieldLiner",-.68,.64,.35,true],
     ["long","lineEdgeGrounder",-.79,1.1,0,false],
     ["home","fly",.25,.72,0,true],
@@ -88,12 +88,15 @@ function series(paint) {
     ["foul","foul",2.2,.58,0,false],
     ["reverse","grounder",-.79,.65,0,false],
     // These seeds cause infrequent actions through the original catch logic.
-    ["direct","scorchingGrounder",-.36,.89,0,true,568],
+    ["direct","outfieldLiner",-.414,.952,.401,true,9024],
     ["reach","outfieldLiner",-.26,.45,.66,true,781691],
-    ["misplay","grounder",0,.96,0,true,294052],
+    ["running","fly",-.702,.965,.504,true,9017],
+    ["line","outfieldLiner",-.718,.434,.648,true,9066],
+    ["jump","outfieldLiner",-.795,.832,.725,true,9009],
+    ["fumble","grounder",-.701,1.151,0,true,9397],
     ["toss","hardGrounder",-.21,.84,0,true,4914],
-    ["fly","chaseFly",-.85,.75,.8,true,28099],
-    ["miss","outfieldLiner",-.546,.51,.59,true,998049],
+    ["shortLine","outfieldLiner",-.181,.576,.789,true,9069],
+    ["miss","outfieldLiner",-.796,.554,.78,true,998049],
     ["high","frontDrop",-.35,.92,.78,true,32089],
     // Reuse the old trajectories. These names describe historical fixtures.
     ["highLiner","outfieldLiner",-.438,.45,.53,true,781691]
@@ -122,7 +125,7 @@ function series(paint) {
       clock=play.startTime+i*1000/60;
       updateDefensePlay(clock);
       if(title==="manual" && play.throw?.manualWait && play.unifiedCircleCatchComplete &&
-          i/60>play.outcome.fieldingTime+.56) {
+          i/60>play.outcome.fieldingTime+getAutoThrowSetSeconds(play.chosenFielder,play.outcome)+.05) {
         handleDefenseThrowCommand("first");
         if(Math.abs(play.throw.startTime-i/60)>1e-6)errors.push("delayed manual input");
         manual=true;
@@ -184,10 +187,11 @@ function series(paint) {
     }
     if(paint && cell) images[title+"-frames"]=strip.toDataURL().split(",")[1];
     if(title==="manual"&&!manual)errors.push("manual throw not exercised");
-    const expected={direct:"groundCatch",reach:"linerCatch",highLiner:"reachCatch",misplay:"misplay",toss:"toss",
-      popup:"overheadCatch",high:"runningCatch",miss:"missDive",jump:"runningCatch",dive:"scoopCatch",drop:"drop",fumble:"fumble"};
-    if(title==="fly" && (play.outcome.kind!=="out" || fieldScene.presentation(play)?.action!=="diveCatch"))
-      errors.push("expected a low diving catch along the line");
+    const expected={direct:"groundCatch",reach:"reachCatch",line:"linerCatch",highLiner:"diveCatch",misplay:"misplay",toss:"toss",
+      popup:"overheadCatch",high:"diveCatch",miss:"missDive",jump:"jumpCatch",running:"runningCatch",dive:"scoopCatch",
+      drop:"drop",fumble:"fumble",loaded:"runnerSlide",liner:"diveCatch"};
+    if(title==="liner" && (play.outcome.kind!=="out" || fieldScene.presentation(play)?.action!=="diveCatch"))
+      errors.push("expected a low diving catch in the outfield");
     if(paint && expected[title] && !seen.has(expected[title]))errors.push(title+" did not show "+expected[title]);
     results.push({title,team:battingTeam,kind:play.outcome.kind,throwTo:play.throw?.targetBase,
       start:play.throw?.startTime,end:play.throw?.endTime,catch:play.catchVisual?.startTime,
@@ -216,7 +220,7 @@ async function run() {
   assert(message.includes("Game ready: "+url));
   console.log(message.trim());
   fs.mkdirSync(out,{recursive:true});
-  const executablePath=process.argv[2]||"C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const executablePath=process.argv.slice(2).find(arg=>!arg.startsWith("--"))||"C:/Program Files/Google/Chrome/Application/chrome.exe";
   const browser=await chromium.launch({executablePath,headless:true});
   try {
     const page=await browser.newPage();
@@ -240,7 +244,7 @@ async function run() {
     const perf={total:stats(result.samples),loaded:stats(result.samples.filter(r=>r[0]==="loaded")),
       outfield:stats(result.samples.filter(r=>r[1]==="field"))};
     const report={version:browser.version(),perf,actions:result.actions,runDirections:result.runDirections,
-      results:result.results,errors:result.errors.slice(0,5)};
+      results:result.results,errors:result.errors};
     const available=await page.evaluate(()=>Object.keys(FieldMotion.motions));
     console.log(JSON.stringify(report,null,2));
     fs.writeFileSync(path.join(out,"report.json"),JSON.stringify(report,null,2));

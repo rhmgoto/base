@@ -346,12 +346,13 @@ gameShow=(()=>{
   }
   function render(s){
     const start=performance.now(),t=s.t;
-    g.save();g.drawImage(s.park.bg,0,0);
-    fire(s);g.drawImage(s.park.park,0,0);
-    particles(s);
-    if(s.kind==="opening")opening(s);
+    g.save();
+    if(s.bay)s.park.bases=parkArt().overview(g,s);
+    else {g.drawImage(s.park.bg,0,0);fire(s);g.drawImage(s.park.park,0,0);}
+    if(!s.bay||s.kind!=="opening")particles(s);
+    if(s.kind==="opening"){if(!s.bay)opening(s)}
     else if(s.kind==="mvp")mvp(s);
-    else if(s.kind!=="flower"){
+    else if(s.kind!=="flower"&&!(inPalace()&&s.kind==="hr"&&t<1.08)){
       top(s);
       teamScene(s);
       const ending=s.kind==="end",e=s.e;
@@ -424,7 +425,8 @@ gameShow=(()=>{
     const winner=kind==="end"?(draw?null:score.away>score.home?"away":"home"):e.team||firstBatTeam;
     const lost=kind==="end"&&gameMode==="single"&&winner&&winner!==playerTeam;
     const compact=kind==="end"&&e.walkoff,night=getCurrentStadium().id==="fireworks";
-    const duration=length(kind,e,compact,lost);
+    const bay=metricPark();
+    const duration=bay && kind==="opening"?4.45:bay&&kind==="hr"?Math.min(length(kind,e,compact,lost),3.32):length(kind,e,compact,lost);
     const players=winner?[getTeamActivePitcher(winner),...selected[winner].batters
       .filter(r=>kind!=="end"||r.role!=="DH").map(r=>r.player)].filter(Boolean):[];
     const key=kind==="end"?(e.fielder||getTeamActivePitcher(winner||"away")?.name):
@@ -432,11 +434,11 @@ gameShow=(()=>{
     const names=[...new Set([key,...players.map(r=>r.name)].filter(Boolean))];
     const goal=kind==="end"?0:duration*(e.hr?.696:.48);
     const s={kind,t:0,e,duration,goal,slow:0,density:1,score,winner,names,draw,compact,lost,night,close:Math.abs(score.home-score.away)===1,
-      park:backgrounds[night]??=stadium(night),mvp:options.mvp||gameMvpResult,cues:[],options};
+      bay,park:bay?{}:(backgrounds[night]??=stadium(night)),mvp:options.mvp||gameMvpResult,cues:[],options};
     s.bursts=plan(s,options);
     function add(time,id,opts){s.cues.push({time,id,opts})}
     if(kind==="opening"){
-      add(0,"lift");add(.28,"clap",{vol:.62});add(1.8,"call_playball");add(1.96,"stamp");
+      add(0,"lift");add(.28,"clap",{vol:.62});add(bay?3.56:1.8,"call_playball");add(bay?3.01:1.96,"stamp");
     }else if(kind==="mvp"){
       add(0,"lift");add(.28,"shine");add(.54,"clap");
     }else if(kind!=="flower"){

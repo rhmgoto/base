@@ -817,6 +817,127 @@ function getFoulLineInsetForTopY(topY, home = defenseField.bases.home) {
 
 defenseField.foulLineInset = getFoulLineInsetForTopY(defenseField.foulLineTopY);
 
+// Bayside uses the actual baselines as the two diagonals of the projected diamond.
+// Keep metres, world units and camera pixels separate. Positive Y points to CF in metres.
+const Bayside = (() => {
+  const home=defenseField.bases.home, side=90*.3048, half=side/Math.SQRT2;
+  const X=(defenseField.bases.first.x-home.x)/half;
+  const Y=(home.y-defenseField.bases.second.y)/(2*half);
+  const Z=Y, slope=X/Y;
+  const project=(x,y)=>({x:home.x+x*X,y:home.y-y*Y});
+  const metric=p=>({x:(p.x-home.x)/X,y:(home.y-p.y)/Y});
+  const metres=d=>Math.hypot(d.x/X,d.y/Y);
+  const polar=(a,m)=>project(Math.sin(a*Math.PI/180)*m,Math.cos(a*Math.PI/180)*m);
+  const mound=project(0,60.5*.3048);
+  // Each vertex owns the segment on its right. Narrow breaks mark changes of height.
+  const markers=[[-45,339,2.5],[-30,354,2.5],[-16,399,2.5],[0,391,2.5],
+    [16,415,2.5],[30,365,3.5],[45,309,7.5]];
+  const points=markers.map(([angle,ft,h])=>({...polar(angle,ft*.3048),angle,ft,fenceHeight:h*Z}));
+  for(const [i,q,h] of [[5,.76,7.5],[5,.47,6],[5,.22,4.5],[4,.55,3.5]]){
+    const a=points[i];
+    // For repeated splits use the original endpoints.
+    const end=points.find(p=>p.ft===markers[i+1][1]);
+    points.splice(i+1,0,{x:a.x+(end.x-a.x)*q,y:a.y+(end.y-a.y)*q,fenceHeight:h*Z});
+  }
+  const seaStart=points.findIndex(p=>p.angle===16);
+  const deck=3.2;
+  function offset(p,m){
+    const v=metric(p),k=1+m/Math.hypot(v.x,v.y);
+    return project(v.x*k,v.y*k);
+  }
+  const shore=points.map(p=>offset(p,deck));
+  function crossing(o,d,line=points){
+    let hit=null;
+    for(let i=0;i<line.length-1;i++){
+      const a=line[i],b=line[i+1],dx=b.x-a.x,dy=b.y-a.y;
+      const det=d.x*dy-d.y*dx;
+      if(Math.abs(det)<1e-10)continue;
+      const u=((a.x-o.x)*d.y-(a.y-o.y)*d.x)/det;
+      const t=((a.x-o.x)*dy-(a.y-o.y)*dx)/det;
+      if(u< -1e-9 || u>1+1e-9 || t<=1e-7 || (hit && t>hit.travelDistance+1e-7))continue;
+      const len=Math.hypot(dx/X,dy/Y);
+      const normal={x:-dy/Y/len,y:dx/X/len};
+      hit={point:{x:o.x+d.x*t,y:o.y+d.y*t},travelDistance:t,segmentIndex:i,segmentRatio:u,
+        normal,fenceHeight:line[i].fenceHeight??points[i].fenceHeight};
+    }
+    return hit;
+  }
+  function reflect(v,hit,r,k){
+    const n=hit.normal, x=v.x/X,y=v.y/Y, impulse=(r+k)*(x*n.x+y*n.y);
+    return {x:X*(k*x-impulse*n.x),y:Y*(k*y-impulse*n.y)};
+  }
+  // The walk is a horizontal platform at the top of each wall section.
+  // Compare the same descending flight curve at its back edge, not the HR label.
+  function landing(h,path){
+    const wall=path?.fence;
+    if(!wall || !h.fenceOver || h.wallHit || h.groundRuleDouble || h.isFoulBall || !isFairDirection(h.direction))return null;
+    const wet=wall.segmentIndex>=seaStart;
+    const rim=wall.fenceHeight, range=h.flightDistance, start=path.wallTime;
+    const edge=crossing(h.origin,h.direction,shore);
+    const z=u=>getBattedBallFlightHeight(u,h);
+    const gp=inPalace()?Palace.impact(h,wall,z):null;
+    const splash=!gp&&!!(wet && edge && range>edge.travelDistance && z(edge.travelDistance/range)>rim+1e-8);
+    const kind=splash?"sea":wet?"walk":Math.abs(wall.point.x-home.x)<500?"board":"stands";
+    const at=u=>({x:h.origin.x+h.direction.x*u*range,y:h.origin.y+h.direction.y*u*range});
+    const surface=u=>splash?0:rim+(wet?0:Math.min(265,(u*range-wall.travelDistance)*.48));
+    let lo=wall.travelDistance/range,hi=1;
+    if(gp)hi=gp.u;else if(!splash)for(let j=0;j<34;j++){
+      const mid=(lo+hi)/2;
+      if(z(mid)>surface(mid))lo=mid;else hi=mid;
+    }
+    const end=at(hi),dest={x:end.x,y:end.y-z(hi)};
+    const contact=h.ballTime*timeAtFraction(hi,flightFraction);
+    const duration=Math.max(.001,contact-start);
+    const extra=splash||gp?.water?Math.min(.38,duration*1.25):0;
+    const time=start+duration+extra;
+    function pointAt(t){
+      // Smooth time stretch on descent, continuous velocity where the ball crosses the wall.
+      const age=clamp(t-start,0,duration+extra);
+      const tau=t<start?t:start+age-extra*Math.pow(age/(duration+extra),1.7);
+      const u=Math.min(hi,flightFraction(tau/h.ballTime)),p=at(u);
+      return {x:p.x,y:p.y-z(u)};
+    }
+    return {...dest,kind,...gp,splash,time,start,pointAt};
+  }
+  return {X,Y,Z,slope,project,metric,metres,mound,polar,points,offset,shore,seaStart,crossing,reflect,landing};
+})();
+function inBayside(){return currentStadiumId==="bayside";}
+function inPalace(){return currentStadiumId==="palace";}
+function metricPark(){return inBayside()||inPalace()}
+function parkArt(){return inPalace()?PalaceArt:BayArt}
+const Palace=(()=>{
+  const points=Array.from({length:91},(_,i)=>{
+    const a=i-45,u=(a/22.5)**2;
+    return {...Bayside.polar(a,112-u*(37-u)/6),fenceHeight:3*Bayside.Z};
+  });
+  function grass(p){
+    return p&&!isFieldDirt(p)&&getFenceBoundaryDistanceForPoint(p)-getFenceDistance(p)>104;
+  }
+  function impact(h,wall,z){
+    const v=Bayside.metric(wall.point),a=Math.atan2(v.x,v.y)*180/Math.PI,r=Math.hypot(v.x,v.y);
+    const range=h.flightDistance*Bayside.metres(h.direction);
+    const high=m=>z(m/range)/Bayside.Z;
+    let lo=r,hi=range;
+    for(let i=0;i<36;i++){const m=(lo+hi)/2;if(high(m)>3)lo=m;else hi=m}
+    let kind="garden";
+    const side=Math.abs(a);
+    if(side<6 && hi>=114 && high(114)<=14){hi=114;kind="screen"}
+    else if(side>=14&&side<=35&&hi>=124&&high(124)<=45){
+      hi=124;kind=(high(124)-3)%5<1.6?"balcony":"hotel";
+    }else if(a<=-23&&a>=-43&&hi>=105&&hi<=120)kind="pool";
+    else if(a>=23&&a<=43&&hi>=106&&hi<=121)kind="terrace";
+    else if(side>=7&&side<=13&&hi>=115&&hi<=124)kind="fountain";
+    const title={pool:"POOL SPLASH!",terrace:"TERRACE HOME RUN!",hotel:"PALACE SHOT!",balcony:"BALCONY HOME RUN!",fountain:"FOUNTAIN SHOT!"}[kind];
+    return {kind,title,water:kind==="pool"||kind==="fountain",u:hi/range};
+  }
+  return {points,impact,grass,turf:"D"};
+})();
+function skipBayFlight(){
+  if(gamePhase!=="defense" || !defenseState.clearedFence || !defenseState.bayLanding)return false;
+  defenseState.bayLanding.skipped=true;
+  return true;
+}
+
 const stadiumPresets = {
   fireworks: {
     id: "fireworks",
@@ -833,6 +954,12 @@ const stadiumPresets = {
     hasMountains: false,
     hasDome: false,
     airCarryScale: 1
+  },
+  palace:{id:"palace",name:"グランドパレス・スタジアム",surface:"palaceTurf",centerFenceMeters:112,lineFenceMeters:90,fenceHeight:3*Bayside.Z,airCarryScale:1},
+  bayside: {
+    id:"bayside", name:"ベイサイド・ボールパーク", surface:"grass",
+    centerFenceMeters:391*.3048, lineFenceMeters:309*.3048,
+    fenceHeight:2.5*Bayside.Z, airCarryScale:1
   },
   homeRunVision: {
     id: "homeRunVision",
@@ -1011,12 +1138,14 @@ function isShiokazeStadium() {
 }
 
 function getStadiumFenceDistance(stadium) {
+  if(stadium?.id==="bayside"||stadium?.id==="palace")return stadium.centerFenceMeters*Bayside.Y;
   const fenceMeters = Number.isFinite(stadium?.centerFenceMeters) ? stadium.centerFenceMeters : realFieldMetrics.centerFieldFenceMeters;
   return baseDefenseField.fenceDistance * (fenceMeters / realFieldMetrics.centerFieldFenceMeters);
 }
 
 function applyStadiumPreset(stadiumId = currentStadiumId) {
   const stadium = stadiumPresets[stadiumId] || stadiumPresets.fireworks;
+  if(metricPark() && stadium.id!==currentStadiumId){(inPalace()?window.PalaceArt:window.BayArt)?.release();stadiumSound?.endBay?.()}
   currentStadiumId = stadium.id;
   const fenceDistance = getStadiumFenceDistance(stadium);
   const distanceRatio = fenceDistance / baseDefenseField.fenceDistance;
@@ -1377,6 +1506,7 @@ function getFieldUnitsForMeters(meters, direction = { x: 0, y: -1 }) {
 const pitcherDefenseStartAdvanceMeters = 6.5;
 
 function getPitcherDefenseStartPoint(baseFielder) {
+  if(metricPark())return {...baseFielder,...Bayside.mound,y:Bayside.mound.y+pitcherDefenseStartAdvanceMeters*Bayside.Y};
   return {
     ...baseFielder,
     y: baseFielder.y + getFieldUnitsForMeters(pitcherDefenseStartAdvanceMeters, { x: 0, y: -1 })
@@ -3280,13 +3410,24 @@ function getScoreLead(team, scoreState = scores) {
   return (scoreState?.[team] ?? 0) - (scoreState?.[opponent] ?? 0);
 }
 
+function pitcherSituation(team) {
+  const runners = team === fieldingTeam() ? baseNames.filter(b => bases[b]).map(base => {
+    const r = bases[base];
+    return { base, id:r.id, pitcherId:getRunnerResponsiblePitcherId(r), unearned:!!r.unearnedRun, automatic:!!r.automatic };
+  }) : [];
+  return { inning, half, outs:count.outs, scores:{...scores}, runners };
+}
+
 function ensurePitcherGameRecord(team, pitcherInfo = getTeamActivePitcher(team)) {
   if (isAnyPracticeMode() || !team || !pitcherInfo) return null;
   const teamRecords = pitcherGameRecords[team] || (pitcherGameRecords[team] = {});
+  if (teamRecords[pitcherInfo.id]) return teamRecords[pitcherInfo.id];
   const existingCount = Object.keys(teamRecords).length;
   const entryLead = getScoreLead(team);
-  const entryRunnersOn = baseNames.reduce((total, base) => total + (bases?.[base] ? 1 : 0), 0);
-  const record = teamRecords[pitcherInfo.id] || {
+  const entry = pitcherSituation(team);
+  const record = {
+    team, entry, runsDuring:0, inheritedScored:0, bequeathedScored:0,
+    lostLead:false, fellBehind:false, bequeathedLeadLost:false, scoreEvents:[],
     id: pitcherInfo.id,
     name: pitcherInfo.name,
     outs: 0,
@@ -3303,12 +3444,13 @@ function ensurePitcherGameRecord(team, pitcherInfo = getTeamActivePitcher(team))
     holdCandidate: false,
     started: existingCount === 0,
     entryLead,
-    entryRunnersOn,
+    entryRunnersOn:entry.runners.length,
     entryScores: { away: scores.away, home: scores.home },
     exitLead: null,
     order: existingCount
   };
-  record.name = pitcherInfo.name;
+  // 先攻チームは初めてマウンドに上がる前に先制している場合がある。
+  if (record.started) record.scoreEvents = pitcherDecisionEvents.filter(e => e.team===team && e.scoringPitcherId===record.id);
   teamRecords[pitcherInfo.id] = record;
   return record;
 }
@@ -3379,63 +3521,77 @@ function formatPitcherDecisionLabels(record) {
   return labels.length ? ` / ${labels.join(" / ")}` : "";
 }
 
-function isSaveSituationForRecord(record) {
-  if (!record || record.started || record.outs < 1 || record.entryLead <= 0) return false;
-  const threeRunLeadSave = record.entryLead <= 3 && record.outs >= 3;
-  const tyingRunThreatSave = record.entryLead <= (record.entryRunnersOn || 0) + 2;
-  return threeRunLeadSave || tyingRunThreatSave;
+function getStarterWinMinimumOuts() {
+  return 3 * Math.ceil(maxInnings / 2);
+}
+
+function reliefCondition(r) {
+  if (r.started || r.outs < 1 || r.entryLead <= 0) return "";
+  if (r.entryLead <= r.entryRunnersOn + 2) return "次打者までに同点の可能性";
+  if (r.entryLead <= 3 && r.outs >= 3) return "3点差以内で1回以上";
+  const long = maxInnings <= 2 ? Infinity : maxInnings <= 5 ? 6 : 9;
+  return r.outs >= long ? "ロングリリーフ（" + long / 3 + "回以上）" : "";
 }
 
 function finalizePitcherAppearance(team, pitcherInfo = getTeamActivePitcher(team)) {
-  const record = ensurePitcherGameRecord(team, pitcherInfo);
-  if (!record || record.finalized) return record;
-  record.exitLead = getScoreLead(team);
-  const leadHeld = record.exitLead >= 0;
-  const leadEntryHold = record.entryLead > 0
-    && leadHeld
-    && (
-      (record.entryLead <= 3 && record.outs >= 3)
-      || record.entryLead <= (record.entryRunnersOn || 0) + 2
-      || record.outs >= 9
-    );
-  const tieEntryHold = record.entryLead === 0 && leadHeld && (record.runsAllowed || 0) === 0 && record.outs > 0;
-  record.holdCandidate = !record.started && record.outs > 0 && !record.save && (leadEntryHold || tieEntryHold);
-  record.finalized = true;
-  return record;
+  const r = ensurePitcherGameRecord(team, pitcherInfo);
+  if (!r || r.finalized) return r;
+  r.exitLead = getScoreLead(team);
+  r.exit = team === fieldingTeam() ? pitcherSituation(team) : r.lastDefense || pitcherSituation(team);
+  if (r.exit.outs >= 3) r.exit.runners = [];
+  r.finalized = true;
+  return r;
 }
 
-function recordPitcherDecisionEvent(team, runs, beforeScores, afterScores, responsiblePitcherIds = []) {
+function recordPitcherDecisionEvent(team, runs, beforeScores, afterScores, responsiblePitcherIds = [], options = {}) {
   if (isAnyPracticeMode() || !runs || runs <= 0) return;
   const fielding = team === "away" ? "home" : "away";
-  const scoringPitcher = getTeamActivePitcher(team);
-  const allowingPitcher = getTeamActivePitcher(fielding);
-  for (let offset = 1; offset <= runs; offset += 1) {
-    pitcherDecisionEvents.push({
-      team,
-      runNumber: (beforeScores?.[team] ?? 0) + offset,
-      scoresBefore: { ...beforeScores },
-      scoresAfter: {
-        ...beforeScores,
-        [team]: (beforeScores?.[team] ?? 0) + offset
-      },
-      scoringPitcherId: scoringPitcher?.id,
-      allowingPitcherId: responsiblePitcherIds[offset - 1] || allowingPitcher?.id,
-      fieldingTeam: fielding,
-      inning,
-      half
-    });
+  const current = ensurePitcherGameRecord(fielding);
+  if (!current) return;
+  const own = getTeamActivePitcher(team);
+  const offense = getPitcherRecordById(team, own?.id);
+  // 初回表の先制も、まだ投球数のない先発の権利として残す。
+  for (let i = 0; i < runs; i++) {
+    const runNumber = beforeScores[team] + i + 1;
+    const allowingPitcherId = responsiblePitcherIds[i] || current.id;
+    const runner = options.runners?.[i];
+    const event = {
+      team, fieldingTeam:fielding, inning, half, runNumber,
+      scoresBefore:{...beforeScores,[team]:runNumber-1},
+      scoresAfter:{...afterScores,[team]:runNumber},
+      scoringPitcherId:own?.id, fieldingPitcherId:current.id, allowingPitcherId,
+      runnerId:runner?.id ?? null, automatic:!!runner?.automatic, earned:options.earnedRunFlags?.[i] !== false
+    };
+    pitcherDecisionEvents.push(event);
+    offense?.scoreEvents.push(event);
+    current.scoreEvents.push(event);
+    current.runsDuring++;
+    const lead = getScoreLead(fielding,event.scoresAfter);
+    if (lead === 0) current.lostLead = true;
+    if (lead === -1) current.fellBehind = true;
+    if (allowingPitcherId !== current.id) {
+      current.inheritedScored++;
+      const former = getPitcherRecordById(fielding,allowingPitcherId);
+      if (former) {
+        former.bequeathedScored++;
+        if (lead <= 0) former.bequeathedLeadLost = true;
+      }
+    }
   }
 }
 
-function recordResponsiblePitcherRunsAllowed(fielding, runs, responsiblePitcherIds = [], staminaPenaltyPerRun = staminaTuning.runPenalty, earnedRunFlags = []) {
+function recordResponsiblePitcherRunsAllowed(fielding, runs, responsiblePitcherIds = [], staminaPenaltyPerRun = staminaTuning.runPenalty, earnedRunFlags = [], runners = []) {
   if (isAnyPracticeMode() || !runs || runs <= 0) return;
   const fallbackPitcher = getTeamActivePitcher(fielding);
   const totals = new Map();
   const earnedTotals = new Map();
+  const workloads = new Map();
   for (let index = 0; index < runs; index += 1) {
     const pitcherId = responsiblePitcherIds[index] || fallbackPitcher?.id;
     if (!pitcherId) continue;
     totals.set(pitcherId, (totals.get(pitcherId) || 0) + 1);
+    const original = runners?.[index]?.workloadPitcherId || pitcherId;
+    workloads.set(original, (workloads.get(original) || 0) + 1);
     if (earnedRunFlags[index] !== false) {
       earnedTotals.set(pitcherId, (earnedTotals.get(pitcherId) || 0) + 1);
     }
@@ -3445,78 +3601,156 @@ function recordResponsiblePitcherRunsAllowed(fielding, runs, responsiblePitcherI
     recordPitcherStat(fielding, pitcherInfo, "runsAllowed", amount);
     const earnedAmount = earnedTotals.get(pitcherId) || 0;
     if (earnedAmount > 0) recordPitcherStat(fielding, pitcherInfo, "earnedRunsAllowed", earnedAmount);
-    applyPitcherEventStaminaPenalty(pitcherInfo, staminaPenaltyPerRun * amount);
   });
-}
-
-function markPitcherSaveIfEligible() {
-  if (isAnyPracticeMode() || scores.away === scores.home) return null;
-  const winner = scores.away > scores.home ? "away" : "home";
-  const loser = winner === "away" ? "home" : "away";
-  const finalPitcher = getTeamActivePitcher(winner);
-  const record = ensurePitcherGameRecord(winner, finalPitcher);
-  if (!record || record.started || record.outs < 1) return null;
-  const finalLead = scores[winner] - scores[loser];
-  if (finalLead <= 0 || record.entryLead <= 0) return null;
-  if (!isSaveSituationForRecord(record)) return null;
-  record.save = true;
-  return record;
+  workloads.forEach((amount, id) => {
+    const player = selected[fielding].pitchers.find(p => p.id === id) || fallbackPitcher;
+    recordPitcherStat(fielding, player, "workloadRuns", amount);
+    applyPitcherEventStaminaPenalty(player, staminaPenaltyPerRun * amount);
+  });
 }
 
 function getPitcherRecordById(team, pitcherId) {
   return pitcherGameRecords?.[team]?.[pitcherId] || null;
 }
 
-function chooseWinningPitcherRecord(winner, preferredPitcherId) {
-  const preferred = getPitcherRecordById(winner, preferredPitcherId);
-  const starterWinMinimumOuts = getStarterWinMinimumOuts();
-  if (preferred && (!preferred.started || preferred.outs >= starterWinMinimumOuts)) return preferred;
-  const entries = Object.values(pitcherGameRecords[winner] || {}).sort((a, b) => a.order - b.order);
-  return entries.find((record) => !record.started && record.outs > 0)
-    || entries.find((record) => record.started && record.outs >= starterWinMinimumOuts)
-    || null;
+function findFinalGoAheadEvent() {
+  if (scores.away === scores.home) return null;
+  const team = scores.away > scores.home ? "away" : "home";
+  return pitcherDecisionEvents.findLast(e => e.team === team &&
+    getScoreLead(team,e.scoresBefore) === 0 && getScoreLead(team,e.scoresAfter) === 1);
 }
 
-function getStarterWinMinimumOuts() {
-  if (maxInnings >= 9) return 15;
-  if (maxInnings >= 5) return 9;
-  return 3;
+// 記録員の裁量部分を固定。PP・乱数・画面の表示順に依存しない。
+function effectiveReliever(candidates) {
+  const list = candidates.filter(r => !r.started && r.outs > 0).sort((a,b) => b.outs-a.outs || a.order-b.order);
+  if (!list.length) return null;
+  if (list.length === 1) return {record:list[0], reason:"アウトを取った唯一の救援投手"};
+  if (list[0].outs >= list[1].outs + 3) return {record:list[0], reason:"他の救援より1回以上長く登板"};
+  const quality = r => 3*r.outs - 7*r.runsAllowed - 3*r.earnedRunsAllowed - 5*r.inheritedScored
+    - 2*r.hitsAllowed - 2*r.walksAllowed + Math.max(0,3-Math.abs(r.entryLead)) + r.entryRunnersOn;
+  list.sort((a,b) => quality(b)-quality(a) || a.order-b.order);
+  return {record:list[0], reason:quality(list[0]) === quality(list[1]) ?
+    "救援の投球評価が同点のため登板順を優先" : "救援の投球内容と登板時のピンチを比較して選出"};
 }
 
-function markPitcherWinLossAndHolds() {
+function chooseWinningPitcherRecord(list, preferred) {
+  if (!preferred) return null;
+  if (preferred.started) {
+    if (preferred.outs >= getStarterWinMinimumOuts()) return {record:preferred, reason:"規定を満たし、以降リードを維持"};
+    const relief = effectiveReliever(list);
+    if (relief) relief.reason = "先発が規定未満。" + relief.reason;
+    return relief;
+  }
+  if (preferred.outs < 3 && preferred.runsDuring > 0) {
+    const later = effectiveReliever(list.filter(r => r.order > preferred.order && !r.runsDuring && !r.runsAllowed));
+    if (later) return {record:later.record, reason:"勝ち越し時の救援が1回未満で失点。後続の無失点救援を選出"};
+  }
+  return {record:preferred, reason:"登板中または直後の味方攻撃で勝ち越し"};
+}
+
+function holdExclusion(r) {
+  if (r.started) return "先発登板";
+  if (!r.outs) return "アウト取得なし";
+  if (r.entryLead < 0) return "ビハインドで登板";
+  if (r.bequeathedLeadLost) return "降板後に責任走者が生還し、同点またはビハインド";
+  if (r.lostLead) return "登板中にリードを失った";
+  if (!r.entryLead && r.runsDuring) return "同点登板後に相手が得点（引継ぎ走者を含む）";
+  if (r.exitLead < 0) return "降板時にビハインド";
+  if (r.entryLead && !reliefCondition(r)) return "登板時の点差・走者数と投球回が条件外";
+  if (r.finished) return "最終守備投手";
+  return "";
+}
+
+const pitcherDecisionKeys = ["win","loss","hold","save"];
+function pitcherDecisionSummary(r) {
+  const lead = r.entryLead ? Math.abs(r.entryLead) + (r.entryLead>0 ? "点リード" : "点ビハインド") : "同点";
+  const split = r.outs % 3;
+  const ip = Math.floor(r.outs/3) + "回" + (split ? split+"/3" : "");
+  const entry = r.started ? "先発（必要"+getStarterWinMinimumOuts()/3+"回）" : lead+"・走者"+r.entryRunnersOn+"人で救援";
+  return entry+"。"+ip+"、"+r.runsAllowed+"失点。";
+}
+
+// 試合途中はコピーだけで候補を算出し、確定フラグもPPも動かさない。
+function decidePitchers(records, final) {
+  const all = teamIds.flatMap(t => Object.values(records[t]));
+  for (const r of all) {
+    for (const k of pitcherDecisionKeys) r[k] = false;
+    r.finished = final && r.id === getTeamActivePitcher(r.team)?.id;
+    r.holdCandidate = false;
+    r.decisionReason = "";
+  }
+  const event = findFinalGoAheadEvent();
+  if (event) {
+    const when = event.inning+"回"+(event.half==="top"?"表":"裏")+"の"+event.runNumber+"点目";
+    const loser = records[event.fieldingTeam][event.allowingPitcherId];
+    if (loser) {
+      loser.loss = true;
+      loser.decisionReason = when+(final?"が決勝点。":"で勝ち越される。") + (event.automatic ? "タイブレーク走者の責任。" : "") +
+        (event.fieldingPitcherId===loser.id ? "自身の責任走者が生還" : "降板後に自身の責任走者が生還");
+    }
+    const team = records[event.team];
+    const choice = chooseWinningPitcherRecord(Object.values(team),team[event.scoringPitcherId]);
+    if (choice) {
+      choice.record.win = true;
+      choice.record.decisionReason = when+"で勝ち越し。"+choice.reason;
+    }
+  }
+  // セーブの要件は最終守備と登板時の状況から判定する。
+  const leading = teamIds.find(t => getScoreLead(t)>0);
+  if (leading) {
+    const closer = records[leading][getTeamActivePitcher(leading)?.id];
+    if (closer && !closer.win && !closer.lostLead && reliefCondition(closer)) {
+      closer.save = true;
+      closer.decisionReason = reliefCondition(closer)+(final?"。リードを守り試合終了":"。リードを維持中");
+    }
+  }
+  for (const r of all) {
+    if (!r.decisionReason) {
+      const exclusion = holdExclusion(r);
+      if (r.started) {
+        const left = getStarterWinMinimumOuts()-r.outs;
+        r.decisionReason = left>0 ? (r.finalized?"先発勝利まで"+left+"アウト不足":"先発勝利条件まであと"+left+"アウト") :
+          "必要アウト数を達成。勝ち越しの権利なし";
+      } else if (!exclusion) {
+        r.hold = r.holdCandidate = true;
+        r.decisionReason = r.entryLead ? reliefCondition(r)+"。リードを維持" : "同点で登板し相手を無得点に抑えた";
+      } else r.decisionReason = exclusion;
+    }
+    if (!final) {
+      r.provisional = r.win?"勝利候補":r.loss?"敗戦候補":r.save?"セーブ候補":r.hold?"ホールド候補":"";
+      for (const k of pitcherDecisionKeys) r[k] = false;
+    }
+    r.decisionReason = pitcherDecisionSummary(r)+r.decisionReason;
+  }
+  return records;
+}
+
+function validatePitcherDecisions() {
+  const errors = [];
+  const rows = teamIds.flatMap(t => Object.values(pitcherGameRecords[t]));
+  const n = key => rows.filter(r => r[key]).length;
+  const decided = Number(scores.away !== scores.home);
+  if (n("win")!==decided || n("loss")!==decided || n("save")>decided) errors.push("勝敗・セーブ人数");
+  for (const t of teamIds) {
+    const against = scores[t==="away"?"home":"away"];
+    const runs = rows.filter(r=>r.team===t).reduce((sum,r)=>sum+r.runsAllowed,0);
+    if (runs !== against) errors.push(t+" 失点合計");
+  }
+  for (const r of rows) {
+    if (pitcherDecisionKeys.filter(k=>r[k]).length>1 || r.started && (r.hold || r.save || r.win && r.outs<getStarterWinMinimumOuts())
+      || (r.win || r.save) && getScoreLead(r.team)<=0 || r.loss && getScoreLead(r.team)>=0
+      || r.hold && holdExclusion(r) || r.save && (!r.finished || !reliefCondition(r) || r.lostLead))
+      errors.push(r.team+" "+r.id);
+  }
+  return errors;
+}
+
+function resolvePitcherDecisions() {
   if (isAnyPracticeMode()) return;
-  if (scores.away === scores.home) {
-    markPitcherHolds();
-    return;
-  }
-  const winner = scores.away > scores.home ? "away" : "home";
-  const loser = winner === "away" ? "home" : "away";
-  const decisiveRun = (scores[loser] || 0) + 1;
-  const decisiveEvent = pitcherDecisionEvents.find((event) => event.team === winner && event.runNumber === decisiveRun);
-  if (!decisiveEvent) {
-    markPitcherHolds();
-    return;
-  }
-  const winningRecord = chooseWinningPitcherRecord(winner, decisiveEvent?.scoringPitcherId);
-  const losingRecord = getPitcherRecordById(loser, decisiveEvent?.allowingPitcherId);
-  if (winningRecord) {
-    winningRecord.win = true;
-    winningRecord.save = false;
-  }
-  if (losingRecord) losingRecord.loss = true;
-  markPitcherHolds();
-}
-
-function markPitcherHolds() {
-  ["away", "home"].forEach((team) => {
-    Object.values(pitcherGameRecords[team] || {}).forEach((record) => {
-      if (record.holdCandidate && !record.win && !record.loss && !record.save) {
-        record.hold = true;
-      } else {
-        record.hold = false;
-      }
-    });
-  });
+  for (const team of teamIds) finalizePitcherAppearance(team);
+  decidePitchers(pitcherGameRecords,true);
+  const errors = validatePitcherDecisions();
+  if (errors.length) console.warn("投手記録の不整合", errors);
 }
 
 function getTeamCatcher(team) {
@@ -3712,6 +3946,8 @@ function substituteRunner(team, baseName, benchPlayer) {
   if (!lineupEntry) return false;
   const nextRunner = makeBaseRunner(benchPlayer);
   nextRunner.responsiblePitcherId = oldRunner.responsiblePitcherId;
+  nextRunner.workloadPitcherId = oldRunner.workloadPitcherId;
+  nextRunner.automatic = oldRunner.automatic;
   nextRunner.responsibleTeam = oldRunner.responsibleTeam;
   nextRunner.unearnedRun = oldRunner.unearnedRun;
   bases[baseName] = nextRunner;
@@ -4808,6 +5044,7 @@ function showMenu() {
   if (pauseMenuState.active) closePauseMenu();
   hitEffect.active = hbpPose.active = reliefCarEffect.active = false;
   if (typeof scenarioStop === "function") scenarioStop();
+  if(metricPark())stadiumSound?.endBay?.();
   gamePhase = "menu";
   inputLockedUntil = 0;
   clearPendingGameEnd();
@@ -4906,7 +5143,7 @@ function applyExtraInningTiebreakRunner() {
   const runner = getTiebreakRunner(battingTeam);
   bases = createEmptyBases();
   if (runner) {
-    bases.second = makeBaseRunner({ ...runner, unearnedRun: true });
+    bases.second = makeBaseRunner({ ...runner, unearnedRun: true, automatic:true });
     automaticTiebreakRunnerUsed[battingTeam] = true;
   }
 }
@@ -7518,6 +7755,10 @@ function handleGamepadButtonPresses(gamepad, team, options = {}) {
   const newPresses = [...pressed].filter((index) => !previousButtons.has(index));
   if (newPresses.length) recordLastGamepadButton(team, newPresses[newPresses.length - 1]);
 
+  if(!pauseMenuState.active && justPressed(gamepadButtons.A) && skipBayFlight()){
+    gamepadState.previousButtons[team]=pressed;
+    return;
+  }
   if (handleSwitchBatterChoiceGamepad(gamepad, team, justPressed)) {
     gamepadState.previousButtons[team] = pressed;
     return;
@@ -8385,6 +8626,7 @@ function update(delta) {
   if (gameClock.suspended) return;
   const now = gameNow();
   matchEvents?.tick(now);
+  if(metricPark() && matchInProgress())stadiumSound?.bay?.(now);
   pollGamepadInput();
   if (gameClock.suspended) return;
   updateCurrentBgm();
@@ -11786,6 +12028,7 @@ function applyRunnerResults(results, options = {}) {
   gameRecords?.scoring(countedScoringRunners, countedResponsiblePitcherIds, countedEarnedRunFlags);
   recordScoringRunners(battingTeam, countedScoringRunners);
   addRunsToBattingTeam(scoredRuns, countedResponsiblePitcherIds, {
+    runners: countedScoringRunners,
     homer: Boolean(options.homer),
     earnedRunFlags: countedEarnedRunFlags
   });
@@ -11886,9 +12129,9 @@ function addRunsToBattingTeam(runs, responsiblePitcherIds = [], options = {}) {
   scores[battingTeam] += runs;
   const afterScores = { away: scores.away, home: scores.home };
   if (runs > 0) {
-    recordPitcherDecisionEvent(battingTeam, runs, beforeScores, afterScores, responsiblePitcherIds);
+    recordPitcherDecisionEvent(battingTeam, runs, beforeScores, afterScores, responsiblePitcherIds, options);
     const penaltyPerRun = options.homer ? staminaTuning.homerRunPenalty : staminaTuning.runPenalty;
-    recordResponsiblePitcherRunsAllowed(fieldingTeam(), runs, responsiblePitcherIds, penaltyPerRun, options.earnedRunFlags || []);
+    recordResponsiblePitcherRunsAllowed(fieldingTeam(), runs, responsiblePitcherIds, penaltyPerRun, options.earnedRunFlags || [], options.runners);
     endGameIfFinalBottomSecondBatTeamLeads();
   }
 }
@@ -12306,6 +12549,8 @@ function makeBaseRunner(player) {
     name: player.name,
     run: player.run ?? 5,
     unearnedRun: Boolean(player.unearnedRun),
+    automatic: Boolean(player.automatic),
+    workloadPitcherId: player.workloadPitcherId ?? player.responsiblePitcherId ?? (!isAnyPracticeMode() ? getTeamActivePitcher(fieldingTeam())?.id : null),
     responsiblePitcherId: player.responsiblePitcherId ?? (!isAnyPracticeMode() ? getTeamActivePitcher(fieldingTeam())?.id : null),
     responsibleTeam: player.responsibleTeam ?? (!isAnyPracticeMode() ? fieldingTeam() : null)
   };
@@ -12340,6 +12585,7 @@ function withBattedBallHighlight(baseMessage, battedBall = defenseState.battedBa
 }
 
 function createHomeRunFireworks(battedBall) {
+  if(metricPark())return null;
   if (!battedBall?.fenceOver) return null;
   const homerRuns = getPendingHomeRunRuns();
   const stadium = getCurrentStadium();
@@ -12606,6 +12852,8 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     startFairBattedBallFoulPlay(battedBall, battedBall.target);
     return;
   }
+  const bayPath=metricPark()?createLiveBallPath(battedBall):null;
+  if(bayPath?.overBounce)battedBall.groundRuleDouble=true;
   const fielders = initializeFielderCatchRanges(getDefensiveLineup(fieldingTeam()));
   let chosenFielder = battedBall.isBunt ? chooseBuntDefenseFielder(fielders, battedBall) : chooseDefenseFielder(fielders, battedBall);
   const runner = createBatterRunner(activeBatter);
@@ -12674,7 +12922,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
     baseRunner.forceBase = forceMapForPlay.get(baseRunner.startBase) || null;
     baseRunner.forceObligation = Boolean(baseRunner.forceBase);
   });
-  const livePath = createLiveBallPath(battedBall);
+  const livePath = metricPark()?(battedBall.groundRuleDouble?null:bayPath):createLiveBallPath(battedBall);
   // 通常は実際の捕球時に抽選する。バントなどの確定済みの送球だけここで選ぶ。
   const timing = !livePath && outcome.needsThrow ? cpuDefenseThrowTiming() : {};
   let throwState = createThrowState(chosenFielder, fieldingTarget, outcome, runner, {
@@ -12736,6 +12984,7 @@ function startDefensePlay(label, kind, power, timeDiff, hitDirection = null, bat
   };
   defenseState.flightRead = flightRead;
   defenseState.livePath = livePath;
+  if(metricPark() && battedBall.fenceOver)defenseState.bayLanding=Bayside.landing(battedBall,livePath);
   if (battedBall.fenceOver && livePath?.fence && getCurrentStadium().id === "fireworks") {
     defenseState.standLanding = getFireworksLanding(battedBall, livePath);
   }
@@ -15188,6 +15437,8 @@ function fireworksExpansion(x, depth) {
 }
 
 function getActiveFencePolyline(scale) {
+  if(inPalace())return Palace.points;
+  if(inBayside())return Bayside.points;
   if (getCurrentStadium().id !== "fireworks") return null;
   // 明示倍率の指定は比較用。1 は旧球場、1.07 は第4-G.2。
   const home=getFenceCenter(), distance=defenseField.fenceDistance, height=defenseField.fenceHeight;
@@ -15214,6 +15465,8 @@ function crossFenceVectors2d(a, b) {
 }
 
 function getPolylineFenceIntersection(origin, direction, points = getActiveFencePolyline()) {
+  if(points===Palace.points)return Bayside.crossing(origin,direction,points);
+  if(points===Bayside.points)return Bayside.crossing(origin,direction);
   if (!points || points.length < 2) return null;
   let nearest = null;
   for (let index = 0; index < points.length - 1; index += 1) {
@@ -15353,10 +15606,11 @@ function isPastOutfieldFence(point) {
 }
 
 function clampPointInsideFence(point, inset = 0) {
-  if (!isPastOutfieldFence(point)) return { ...point };
   const center = getFenceCenter();
+  if(point.y>=center.y)return {...point};
   const distance = getFenceDistance(point) || 1;
   const boundaryDistance = getFenceBoundaryDistanceForPoint(point);
+  if(distance<=boundaryDistance-(metricPark()?inset:0))return {...point};
   const scale = Math.max(0, boundaryDistance - inset) / distance;
   return {
     x: center.x + (point.x - center.x) * scale,
@@ -15371,7 +15625,7 @@ function clampFielderInsideFence(fielder) {
 
 function getFenceIntersectionFromPoint(origin, direction) {
   const polylineIntersection = getPolylineFenceIntersection(origin, direction);
-  if (polylineIntersection) return polylineIntersection;
+  if (polylineIntersection || metricPark()) return polylineIntersection;
   const center = getFenceCenter();
   const dx = direction.x;
   const dy = direction.y;
@@ -15395,7 +15649,7 @@ function getFenceIntersectionFromPoint(origin, direction) {
 }
 
 function buildBattedBall(power, direction, label, battedProfile = null) {
-  const origin = { x: field.plateX, y: field.plateY - 10 };
+  const origin = metricPark()?{...getFenceCenter()}:{ x: field.plateX, y: field.plateY - 10 };
   const batterHomeRunPower = getHomeRunPowerProfile(
     battedProfile?.batterPowerRating ?? getSwingAdjustedBatterPowerRating(activeBatter)
   );
@@ -15554,7 +15808,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
       / defenseField.fenceDistance / getOutfieldScale();
   }
   const activeFenceHeight = fenceIntersection?.fenceHeight ?? defenseField.fenceHeight;
-  const forceUnifiedWallHit = Boolean(battedProfile?.unifiedForceWallHit && fairDeepFlight && fenceIntersection);
+  const forceUnifiedWallHit = !metricPark() && Boolean(battedProfile?.unifiedForceWallHit && fairDeepFlight && fenceIntersection);
   let landingDistance = isLineLiner
     ? isHardOutfieldBounce
       ? distance * randomBetween(0.72, 0.84)
@@ -15705,7 +15959,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
   );
   // The older low-trajectory profile can shape the arc, but never extend its range.
   const possibleFenceOver = fairDeepFlight && fenceIntersection && possibleHomerFlightDistance > fenceTravelDistance;
-  let possibleHomerHeight = driveArc ? distance / flightScale * driveArc.heightRatio : isFenceEdgeFly
+  let possibleHomerHeight = driveArc ? (metricPark()?driveArc.rangeMeters*Bayside.Z:distance/flightScale)*driveArc.heightRatio : isFenceEdgeFly
     ? randomBetween(330, 450) * bigOutfieldFlyHeightScale
     : isToweringFly
     ? randomBetween(390, 540) * bigOutfieldFlyHeightScale
@@ -15823,7 +16077,7 @@ function buildBattedBall(power, direction, label, battedProfile = null) {
     direction,
     fenceTravelDistance: wallHit || fenceOver ? fenceTravelDistance : displayFence
   });
-  const maxHeightMeters = getBattedBallDistanceMeters(maxHeight, {
+  const maxHeightMeters = metricPark()?Math.round(maxHeight/Bayside.Z):getBattedBallDistanceMeters(maxHeight, {
     direction,
     fenceTravelDistance: referenceTravel
   });
@@ -16016,6 +16270,7 @@ function getBattedBallLaunchAngleDegrees({ trajectory = "liner", isGrounder = fa
 }
 
 function getMetersPerBattedBallFieldUnit({ direction = null, fenceTravelDistance = null } = {}) {
+  if(metricPark())return direction?Bayside.metres(normalize(direction)):1/Bayside.Z;
   const actualFenceMeters = getActualFenceDistanceMetersForDirection(direction);
   const fieldFenceUnits = Number.isFinite(fenceTravelDistance) && fenceTravelDistance > 0
     ? fenceTravelDistance
@@ -16024,6 +16279,10 @@ function getMetersPerBattedBallFieldUnit({ direction = null, fenceTravelDistance
 }
 
 function getActualFenceDistanceMetersForDirection(direction = null) {
+  if(metricPark() && direction){
+    const wall=getFenceBoundaryIntersectionForDirection(direction);
+    if(wall)return wall.travelDistance*Bayside.metres(normalize(direction));
+  }
   const stadium = getCurrentStadium();
   const centerMeters = Number.isFinite(stadium.centerFenceMeters) ? stadium.centerFenceMeters : realFieldMetrics.centerFieldFenceMeters;
   const lineMeters = Number.isFinite(stadium.lineFenceMeters) ? stadium.lineFenceMeters : realFieldMetrics.leftRightFieldFenceMeters;
@@ -17447,6 +17706,7 @@ function resolveLiveContact(t,previousTime,previousFielders) {
   if(time<path.wallTime && (h.wallHit||h.fenceOver)){
     // Retire only an intercepted prediction. Keep the sampled path intact.
     h.wallHit=false;h.fenceOver=false;p.homeRunFireworks=null;
+    if(p.bayLanding)p.bayLanding=null;
   }
   if (p.errorRecovery) return false;
   completeUnifiedCircleCatch(f,point,time,z);
@@ -17498,6 +17758,7 @@ function updateLiveBall(t,previousTime,previousFielders){
   }
   if(h.fenceOver && t>=path.wallTime && !p.clearedFence){
     p.clearedFence=true;
+    if(p.bayLanding?.splash)h.splash=true;
     message = `ホームラン！ / ${getBattedBallMetricText(h)}`;
     for(const r of p.baseRunners){
       if(!r.readingFly)continue;
@@ -18698,6 +18959,11 @@ function retargetCpuDefenseThrowToAdvancingRunner(elapsedSeconds = 0) {
 }
 
 function getHomeRunPlayFinishTime(battedBall, fireworks) {
+  const bay=defenseState.battedBall===battedBall && defenseState.bayLanding;
+  if(bay && defenseState.clearedFence){
+    if(bay.skipped)return bay.start;
+    return bay.time+(stadiumSound?.prefs?.shortHR?.36:bay.splash||bay.title?1.55:inPalace()?.39:.71);
+  }
   if (gameShow && !isAnyPracticeMode() && !fireworks?.boatCatch && !fireworks?.rockets?.length
       && !fireworks?.mStadiumRocket && !fireworks?.trains?.length) {
     const finish=(battedBall?.ballTime ?? .7) + .09;
@@ -19143,7 +19409,7 @@ function wallRebound(hit,intersection,speed,height) {
   const restitution=hit.wallHit ? liveBallTuning.wallNormalDirect : liveBallTuning.wallNormalAfterBounce;
   const normal=restitution*dot;
   const tangent=liveBallTuning.wallTangent;
-  const reflected={x:tangent*(v.x-dot*n.x)-normal*n.x,y:tangent*(v.y-dot*n.y)-normal*n.y};
+  const reflected=metricPark()?Bayside.reflect(v,intersection,restitution,tangent):{x:tangent*(v.x-dot*n.x)-normal*n.x,y:tangent*(v.y-dot*n.y)-normal*n.y};
   const dir=normalize(reflected);
   // 反発の非線形な減速は旧座標の速度で計算し、距離だけ新しい座標に戻す。
   const prior=hit.origin && priorFenceDistance(v,hit.origin);
@@ -19153,7 +19419,9 @@ function wallRebound(hit,intersection,speed,height) {
   // More time above the turf means less loss to rolling friction.
   const scale=hit.wallHit ? liveBallTuning.directReboundDistanceScale : 1;
   const carry=outgoing*clamp(.24+outgoing/projection/850+drop*.45,.24,1.35)*scale;
-  const end=clampPointInsideFence({x:point.x+dir.x*carry,y:point.y+dir.y*carry},0);
+  const next=metricPark() && Bayside.crossing(point,dir,getActiveFencePolyline());
+  const travel=next?Math.min(carry,Math.max(0,next.travelDistance-1)):carry;
+  const end=clampPointInsideFence({x:point.x+dir.x*travel,y:point.y+dir.y*travel},0);
   const distance=Math.hypot(end.x-point.x,end.y-point.y);
   // 直撃は減速の強さを保って反射速度を下げ、落下中に水平移動が止まらないようにする。
   const reboundSpeed=outgoing*Math.sqrt(scale);
@@ -19169,8 +19437,8 @@ function createLiveBallPath(hit) {
   const path={start:target,startTime:t,groundTime:t,end:target,duration:0,wallTime:Infinity,
     fence,ready:new Map(),reach:getLiveCircleCatchReachHeight(),
     warning:getFieldUnitsForMeters(liveBallTuning.warningTrackMeters,direction),
-    jumpReach:getFieldUnitsForMeters(liveBallTuning.jumpReachMeters,direction),
-    normalReach:getFieldUnitsForMeters(liveBallTuning.normalReachMeters,direction)};
+    jumpReach:metricPark()?Bayside.Z*liveBallTuning.jumpReachMeters:getFieldUnitsForMeters(liveBallTuning.jumpReachMeters,direction),
+    normalReach:metricPark()?Bayside.Z*liveBallTuning.normalReachMeters:getFieldUnitsForMeters(liveBallTuning.normalReachMeters,direction)};
   // A low ball descending into a waiting glove needs no jump.
   path.jumpNeeded=hit.fenceOver || (hit.wallHit && hit.wallImpactHeight>path.normalReach);
   path.nearFence=hit.fenceOver || hit.wallHit || (fence && fence.travelDistance-travel<path.warning);
@@ -19201,10 +19469,13 @@ function createLiveBallPath(hit) {
   const seconds=ground ? lerp(1.65,5.55,energy)
     : strong ? lerp(1.65,liveBallTuning.maxRollTime,energy) * (1 - .38 * (hit.battedProfile?.driveArc?.dip ?? 0))
     : lerp(1.05,2.65,energy);
-  const distance=speed*integral*seconds*patch;
+  const turf=inPalace()&&Palace.grass(target);
+  const retention=turf&&!ground&&Palace.turf==="D"?1.03:1;
+  const roll=turf&&["C","D"].includes(Palace.turf)?1/.9:1;
+  const distance=speed*integral*seconds*patch*roll*retention;
   path.start=ground?origin:target;
   path.startTime=ground?0:t;
-  path.duration=seconds*patch;
+  path.duration=seconds*patch*roll;
   path.shape=shape;
   path.end={x:path.start.x+direction.x*distance,y:path.start.y+direction.y*distance};
   // A landing exactly at a polygon edge can be a few ulps past it.
@@ -19212,10 +19483,11 @@ function createLiveBallPath(hit) {
   const room=fence ? Math.max(0,fence.travelDistance-(ground?0:travel)) : Infinity;
   if(distance>room){
     const fraction=room===0?0:timeAtFraction(room/distance,u=>getRollingDistanceIntegral(u,shape)/integral);
-    const impactSpeed=speed*(1-(1-shape)*fraction-shape*fraction**12);
+    const impactSpeed=speed*retention*(1-(1-shape)*fraction-shape*fraction**12);
     path.wallTime=path.startTime+fraction*path.duration;
     const height=getPostLandingBounceHeight(Math.max(0,path.wallTime-t),hit,path.duration);
-    path.rebound=wallRebound(hit,fence,impactSpeed,height);
+    if(metricPark() && height>fence.fenceHeight)path.overBounce=true;
+    else path.rebound=wallRebound(hit,fence,impactSpeed,height);
   }
   return path;
 }
@@ -19818,6 +20090,19 @@ function getDefensePlayOutStartBases(forceOutBases = [], outRunners = []) {
   return outStartBases;
 }
 
+function transferRunnerResponsibility(results) {
+  const order = results.filter(r => r?.runnerInfo).sort((a,b) => getRunnerResultStartIndex(b)-getRunnerResultStartIndex(a));
+  const owners = order.map(r => r.runnerInfo);
+  let index = 0;
+  for (const r of order) {
+    if (r.out) continue;
+    const source = owners[index++];
+    if (source === r.runnerInfo) continue;
+    r.runnerInfo = {...r.runnerInfo, responsiblePitcherId:getRunnerResponsiblePitcherId(source),
+      unearnedRun:!!(source.unearnedRun || r.runnerInfo.unearnedRun), automatic:!!source.automatic};
+  }
+}
+
 function resolveDefensePlayBaseState(options = {}) {
   const batterInfo = options.batterInfo;
   const forceOutBases = (options.forceOutBases || []).filter(Boolean);
@@ -19873,6 +20158,11 @@ function resolveDefensePlayBaseState(options = {}) {
     }));
   }
 
+  // 9.16(g) 打球処理で先行走者をアウトにしたときは、残る走者に先頭から責任を繰り越す。
+  // 牽制・盗塁死・捕球後の帰塁死には適用しない。元の走者の疲労計算は独立。
+  if (!options.batterOut && batterInfo && [...outStartBases].some(b => b !== "batter")) {
+    transferRunnerResponsibility(results);
+  }
   return applyRunnerResults(results, {
     allowRuns: options.allowRuns,
     scoringDeadline: options.scoringDeadline,
@@ -19941,7 +20231,7 @@ function getBatterPlayCredit(outs, fallback) {
 const hitCreditAdjustments = new WeakMap();
 function pitcherWorkloadRecord(record) {
   const correction = hitCreditAdjustments.get(record) || 0;
-  return correction ? { ...record, hitsAllowed:record.hitsAllowed - correction } : record;
+  return { ...record, hitsAllowed:record.hitsAllowed - correction, runsAllowed:record.workloadRuns ?? 0 };
 }
 
 function recordCreditedHit(type, pitcher, liveHit = false) {
@@ -20115,6 +20405,10 @@ function checkCountEnd() {
 }
 
 function changeSide() {
+  if (!isAnyPracticeMode()) {
+    const last = ensurePitcherGameRecord(fieldingTeam());
+    if (last) last.lastDefense = {...pitcherSituation(fieldingTeam()), runners:[]};
+  }
   gameRecords?.changeSide();
   matchEvents?.change();
   clearMatchInput();
@@ -20181,11 +20475,12 @@ function updatePendingGameEnd(now = gameNow()) {
 }
 
 function finishGameEnd(reasonLabel = "") {
+  if(metricPark())stadiumSound?.endBay?.();
+  if (gamePhase === "gameover") return;
   clearPendingGameEnd();
   ensurePitcherGameRecord("away", getTeamActivePitcher("away"));
   ensurePitcherGameRecord("home", getTeamActivePitcher("home"));
-  markPitcherSaveIfEligible();
-  markPitcherWinLossAndHolds();
+  resolvePitcherDecisions();
   gameMvpResult = calculateGameMVP(createGameMvpData({ final: true }));
   gamePhase = "gameover";
   matchEvents?.finalize();
@@ -20289,6 +20584,7 @@ function getRoutineFlyDirection(timeDiff) {
 }
 
 function isFairDirection(direction) {
+  if(metricPark())return direction.y<0 && Math.abs(direction.x)<=-direction.y*Bayside.slope+1e-10;
   if (direction.y >= -0.05) return false;
   return Math.abs(direction.x / direction.y) <= Math.tan(55 * Math.PI / 180);
 }
@@ -20298,7 +20594,7 @@ function isPointInFairTerritory(point, tolerance = 0) {
   const home = defenseField.bases.home || { x: field.plateX, y: field.plateY + 42 };
   const depth = home.y - point.y;
   if (depth < -tolerance) return false;
-  const fairLimit = Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)) * Math.max(0, depth);
+  const fairLimit = (metricPark()?Bayside.slope:Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees))) * Math.max(0, depth);
   return Math.abs(point.x - home.x) <= fairLimit + tolerance;
 }
 
@@ -20341,7 +20637,7 @@ function clampBuntDirectionInsideFairLines(direction) {
   if (!direction) return direction;
   const depth = Math.abs(direction.y);
   if (depth <= 0.0001) return direction;
-  const limit = Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees))
+  const limit = (metricPark()?Bayside.slope:Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)))
     * depth
     * buntTuning.fairAngleMargin;
   if (Math.abs(direction.x) <= limit) return direction;
@@ -20370,7 +20666,7 @@ function getFoulVisualTarget(point, direction = null) {
   const home = defenseField.bases.home || { x: field.plateX, y: field.plateY + 42 };
   const depth = Math.max(70, home.y - (point?.y ?? home.y - 160));
   const side = Math.sign(direction?.x ?? 0) || Math.sign((point?.x ?? home.x) - home.x) || (Math.random() < 0.5 ? -1 : 1);
-  const fairLimit = Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees)) * depth;
+  const fairLimit = (metricPark()?Bayside.slope:Math.tan(degreesToRadians(realFieldMetrics.fairLineAngleDegrees))) * depth;
   // 白線からの余白は深さに比例させる。固定の58pxだと、外野の深い位置では画面上ほとんど線に
   // 重なって見えて「フェアに落ちたのにファウル」と誤解されやすかった。
   const outsideMargin = 58 + depth * 0.06;
@@ -23114,6 +23410,7 @@ function drawRiversideRiverbankDetails(nearInner, nearOuter, riverOuter, farOute
 function drawField() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const stadium = getCurrentStadium();
+  if(metricPark() && parkArt().matchup(ctx))return;
   if (drawMatchupFieldBackground(stadium)) return;
   drawStadiumTurfPattern(stadium);
   drawNextDomeRoofScreen();
@@ -23667,7 +23964,7 @@ function getFireworksFoulEnds() {
 function drawDefenseView() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const stadium = getCurrentStadium();
-  const hasPaintedField = stadium.id === "fireworks"
+  const hasPaintedField = metricPark() || stadium.id === "fireworks"
     && fireworksDefenseBackground.complete && fireworksDefenseBackground.naturalWidth > 0;
   if (!hasPaintedField) {
     drawStadiumTurfPattern(stadium);
@@ -23679,7 +23976,11 @@ function drawDefenseView() {
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.scale ?? 1, camera.scale ?? 1);
 
-  if (hasPaintedField) {
+  const bay=defenseState.clearedFence && defenseState.bayLanding;
+  const elapsed=(gameNow()-defenseState.startTime)/1000;
+  if(metricPark()){
+    parkArt().paint(ctx,gameNow()/1000,bay||null,elapsed);
+  } else if (hasPaintedField) {
     drawFireworksDefenseBackground(camera);
     fireworksFoulEnds ??= getFireworksFoulEnds();
     for (const end of fireworksFoulEnds) drawFireworksChalk(defenseField.bases.home, end, 5);
@@ -23732,7 +24033,7 @@ function drawDefenseView() {
     drawLine(field.plateX, field.plateY + 42, canvas.width - defenseField.foulLineInset, defenseField.foulLineTopY);
     if (isInfieldOverviewActive()) drawInfieldSurfaceDetails();
   }
-  drawDefenseBases();
+  if(!metricPark())drawDefenseBases();
 
   if (!hasPaintedField) {
     ctx.strokeStyle = "rgba(35,48,71,0.28)";
@@ -23764,6 +24065,12 @@ function drawDefenseView() {
   fieldScene?.flush();
   if (!matchEvents) duelMotion?.impact();
   // 柵を越えた球が下降したとき、壁の手前へ戻って見えないようにする。
+  if(bay){
+    parkArt().flight(ctx,bay,elapsed);
+    ctx.restore();
+    parkArt().banner(ctx,bay,elapsed,defenseState.battedBall);
+    return;
+  }
   if (defenseState.clearedFence) {
     ctx.save();
     clipBeyondOutfieldFence();
@@ -25253,6 +25560,7 @@ function getDefenseCameraOffset() {
 }
 
 function getHomeRunCameraOffset() {
+  if(defenseState.bayLanding)return parkArt().camera(defenseState.bayLanding,(gameNow()-defenseState.startTime)/1000);
   const battedBall = defenseState.battedBall;
   const fireworks = defenseState.homeRunFireworks;
   const center = getFenceCenter();
@@ -25902,7 +26210,7 @@ function drawPlateAndZone() {
     return;
   }
   const points = getHomePlatePoints();
-  if (getCurrentStadium().id === "fireworks") return drawFireworksHomePlate(points);
+  if (getCurrentStadium().id === "fireworks" || metricPark()) return drawFireworksHomePlate(points);
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   points.forEach((point, index) => {
@@ -26711,6 +27019,7 @@ function getHighFlyVisualAmount(battedBall, heightOffset) {
 }
 
 function getDefenseBallVisualHeightOffset(heightOffset, battedBall) {
+  if(metricPark())return heightOffset;
   const highFlyAmount = getHighFlyVisualAmount(battedBall, heightOffset);
   // 壁の上端付近は衝突判定と同じ高さで描き、上空だけ高さを強調する。
   const rim = defenseState.livePath?.fence?.fenceHeight ?? defenseField.fenceHeight;
@@ -26863,7 +27172,7 @@ function getPostLandingBounceHeight(seconds, battedBall, rollTime = Infinity) {
   const height = battedBall?.isGrounder ? (isHardInfieldFirstBounceGrounder(battedBall) ? 5 : 3.5)
     : isDeepDriveFrontLandingBall(battedBall) ? 6.5 : isOutfieldFrontLandingBall(battedBall) ? 4.4
     : battedBall?.isLiner ? 7 : 9;
-  const surface=isFieldDirt(battedBall?.target)?1.08:.96;
+  const surface=isFieldDirt(battedBall?.target)?1.08:.96*(inPalace()&&["B","D"].includes(Palace.turf)&&Palace.grass(battedBall?.target)?1.05**2:1);
   return getPostLandingBouncePhase(seconds,battedBall,rollTime)*height*surface*(.88+.19*getBattedBallRollSpeedRatio(battedBall));
 }
 
@@ -28225,6 +28534,7 @@ window.addEventListener("keydown", (event) => {
   }
   unlockBgmAfterUserGesture();
   if (pauseMenuState.active) return;
+  if (!event.repeat && ["Space","Enter"].includes(event.code) && skipBayFlight()){event.preventDefault();return;}
   if (lineupUI?.key(event) || modeUI?.key(event)) return;
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
   if (event.repeat && (!keysDown.has(event.code) || !["7", "9"].includes(event.key))) return;

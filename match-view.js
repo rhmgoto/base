@@ -241,17 +241,18 @@ matchView = (() => {
     // 際どい打球は直撃・捕球と同じカメラで追い、実際に越えてからスタンドへ寄る。
     const contest=hit?.fenceOver && d.livePath?.fence && hit.heightAtFence<2.5*d.livePath.fence.fenceHeight;
     const stands=contest ? reliefSmooth(0,.5,t-d.livePath.wallTime) : 1;
-    if(!steal && d.clearedFence && d.standLanding){
-      const p=d.standLanding.pointAt(t);
+    const landing=d.bayLanding||d.standLanding;
+    if(!steal && d.clearedFence && landing){
+      const p=landing.pointAt(t);
       const target=getHomeRunCameraOffset();
       // 際どい球は越える瞬間の構図から移る。以降は仮想の芝への落下点を追わない。
       if(contest && cameraOwner===d && cam && current){
         cam.fenceFrame ??= {x:current.x,y:current.y,scale:current.scale};
-        const near=d.standLanding.time-d.standLanding.start<.24;
-        const blend=near && !d.standLanding.fan ? .32*reliefSmooth(.18,.63,t-d.livePath.wallTime) : stands;
+        const near=!d.bayLanding && landing.time-landing.start<.24;
+        const blend=near && !landing.fan ? .32*reliefSmooth(.18,.63,t-d.livePath.wallTime) : stands;
         for(const k of ["x","y","scale"])target[k]=lerp(cam.fenceFrame[k],target[k],blend);
       }
-      current={...target,mode:"本塁打",reason:"スタンド着弾",screen:project(target,p)};
+      current={...target,mode:"本塁打",reason:landing.splash?"着水":"スタンド着弾",screen:project(target,p)};
       return current;
     }
     if(steal || hit?.isFoulBall || (stands===1 && (hit?.fenceOver || isHomeRunVisionField()))) {

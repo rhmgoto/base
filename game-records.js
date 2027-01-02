@@ -395,7 +395,7 @@ const GameRecords = (() => {
     const bearing=h?.direction&&Math.atan2(h.direction.x,-h.direction.y)*180/Math.PI;
     const direction=Number.isFinite(bearing)?(bearing < -18?"左":bearing>18?"右":"中"):"";
     if(h){
-      play.contact={direction:direction||null,trajectory:h.isGrounder?"ゴロ":h.isLiner?"ライナー":"飛球",
+      play.contact={direct:!!h.wallHit,spray:Math.atan2(h.direction?.x/(metricPark()?Bayside.slope:Math.tan(55*Math.PI/180)),-h.direction?.y)*180/Math.PI,direction:direction||null,trajectory:h.isGrounder?"ゴロ":h.isLiner?"ライナー":"飛球",
         speed:h.exitSpeedKmh??null,angle:h.launchAngleDegrees??null,distance:h.flightDistanceMeters??null,
         timing:plateStart.contact?.timing??null,sweet:plateStart.contact?.sweet??null};
     }
@@ -429,6 +429,14 @@ const GameRecords = (() => {
     play.rbi=Math.max(0,options.rbi??options.runs??0);
     play.hand=activeBatterSide;
     play.code=notation(play,q);
+    if(result==="homer" && inPalace() && defenseState.clearedFence && defenseState.bayLanding?.title){
+      play.palace=defenseState.bayLanding.kind;
+      play.tags.push(defenseState.bayLanding.title+" "+play.contact.distance+"m");
+    }
+    if(result==="homer" && defenseState.battedBall?.splash && defenseState.clearedFence && inBayside()){
+      play.splash=true;
+      play.tags.push("SPLASH HIT！ "+play.contact.distance+"m");
+    }
     play.text=activeBatter.name+"　"+play.code;
     if(play.runs)play.text+="　＋"+play.runs+"点";
     if(play.intentional)play.title="申告敬遠";
@@ -463,13 +471,14 @@ const GameRecords = (() => {
     plateStart=flight=null;
     resetPlay();
   }
-  function player(row,pp,appearances){
+  function player(row,pp,appearances,records){
     const {team,id}=row,foe=other(team);
     const b={...zero("plateAppearances atBats runs hits rbi doubles triples homeRuns strikeouts walks hbp sacrificeBunts sacrificeFlies groundedIntoDoublePlays rispAtBats rispHits"),
       ...batterGameRecords[team]?.[id]};
+    b.splashHits=appearances.filter(a=>a.splash && a.team===team && a.batterId===id).length;
     b.singles=b.hits-b.doubles-b.triples-b.homeRuns;
     b.totalBases=b.hits+b.doubles+2*b.triples+3*b.homeRuns;
-    const original=pitcherGameRecords[team]?.[id];
+    const original=records[team]?.[id];
     const pitcher=selected[team].pitchers.find(p=>p.id===id);
     const p=original||row.roles.includes("P")?{
       ...zero("battersFaced atBats doubles triples homeRuns hbp rispAtBats rispHits pitchCount hitsAllowed walksAllowed strikeouts runsAllowed earnedRunsAllowed outs"),
@@ -511,11 +520,13 @@ const GameRecords = (() => {
     if(!game)return null;
     const points=new Map(PpRecords.rows(game.final).map(p=>[key(p.team,p.id),p]));
     const appearances=game.plays.filter(p=>p.kind==="pa");
-    const players=Array.from(registered,([k,row])=>player(row,points.get(k),appearances));
+    const records=game.final ? pitcherGameRecords : decidePitchers(each(t=>Object.fromEntries(
+      Object.entries(pitcherGameRecords[t]).map(([id,r])=>[id,{...r}]))),false);
+    const players=Array.from(registered,([k,row])=>player(row,points.get(k),appearances,records));
     // A caught stealing can call changeSide() before the engine checks that
     // the bottom half is unnecessary. Preserve the final play's actual half.
     const last=game.final&&game.plays.at(-1);
-    const data={...game,inning,half:last?.half??half,battingTeam:last?.team??battingTeam,players,scores:{...scores},
+    const data={...game,splashHits:players.reduce((sum,p)=>sum+p.bat.splashHits,0),pitcherDecisionEvents,inning,half:last?.half??half,battingTeam:last?.team??battingTeam,players,scores:{...scores},
       inningScores:each(t=>Array.from({length:inning},(_,i)=>inningScores[t]?.[i]??0)),
       automaticTiebreakRunnerUsed:{...automaticTiebreakRunnerUsed}};
     // Keep saved snapshots independent of screen revisits, substitutions and
@@ -556,6 +567,11 @@ const GameRecords = (() => {
   }
   return {start,clear,state,snapshot,substitution,prepare,ballInPlay,sample,contact,pitch,pitchPlan,foul,scoring,receive,
     plate,steal,pickoff,changeSide,flush,finish,
+    teamErrors(team){
+      let n=0;
+      for(const row of registered.values())if(row.team===team)n+=row.field.errors;
+      return n;
+    },
     error(f){if(active())misplay=f;},
     countThrows(outs){if(active())thrownOut=outs;}
   };

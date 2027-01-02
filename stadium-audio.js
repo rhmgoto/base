@@ -255,7 +255,49 @@ const StadiumAudio = (() => {
     if(!active.delete(h))return;
     try{ramp(h.g,0,.016);h.s.stop(ac.currentTime+.019)}catch{}
   }
+  // Local stadium recordings. Use the existing mixer and retire the coastal layer
+  // on pause/mute, leaving the standard effects and music untouched.
+  let crowdLoad, nextWash=0, nextStand=0;
+  const coast=new Set();
+  function endBay(){
+    for(const h of coast)retire(h);
+    coast.clear();nextWash=nextStand=0;
+  }
+  function bay(now){
+    if(!ac||silent||!audioSettings.soundEffects||!prefs.master||pauseMenuState.active||gameClock.suspended)return;
+    if(!crowdLoad){crowdLoad=replace("cheer",sounds.cheer.src);ready=Promise.all([ready,crowdLoad])}
+    const layer=(name,opts)=>{
+      const h=play(name,{...opts,bay:true});
+      if(h)coast.add(h);
+    };
+    for(const h of coast)if(!active.has(h))coast.delete(h);
+    if(now>=nextStand && samples.cheer){
+      layer("cheer",{bus:"ambience",vol:.093,rate:.82,filter:1250,attack:.45,fade:1.19});
+      nextStand=now+9500;
+    }
+    if(now>=nextWash){
+      const phase=Math.cos(now*.00046);
+      if(inPalace())layer("rush",{bus:"ambience",rate:.51,vol:.16,filter:850});
+      layer("swing",{bus:"ambience",vol:.115,rate:.24+.05*phase,filter:1360,attack:.24,fade:.35,pan:phase*.42});
+      nextWash=now+3850+phase*1340;
+    }
+    const d=defenseState,l=d.bayLanding;
+    if(gamePhase!=="defense"||!d.active||!(l?.splash||l?.title)||!d.clearedFence||l.skipped)return;
+    const age=(now-d.startTime)/1000-l.time;
+    if(age>=0&&!l.sound){
+      l.sound=true;
+      layer(l.kind==="terrace"?"toss":l.kind==="hotel"?"fence":"bound",{bus:"special",rate:.65,vol:1.2});
+      layer("swing",{bus:"special",rate:.48,vol:1.38,pan:.23});
+      layer("rush",{bus:"special",rate:1.34,vol:1.55,pan:-.22});
+      layer("cheer",{bus:"crowd",vol:1.1,rate:1.08,length:2.35,fade:.64});
+    }
+    if(age>.16&&!l.glint){
+      l.glint=true;layer("barrel",{bus:"special",rate:l.kind==="terrace"?1.94:l.kind==="hotel"?.82:1.35,vol:.44});
+      if(l.title)layer("rush",{bus:"crowd",rate:.73,vol:1.2});
+    }
+  }
   function stop(){
+    endBay();
     for(const h of active)retire(h);
     recent.clear();duckUntil=0;
     if(duck)ramp(duck,1,.04);
@@ -263,7 +305,7 @@ const StadiumAudio = (() => {
     if(directLevel!==1){directLevel=1;musicVolume()}
   }
   function play(id,opts={}){
-    if(!enabled.has(id))return;
+    if(!enabled.has(id)&&!(opts.bay && id==="cheer" && metricPark()))return;
     const d=bank[id], list=samples[id];
     if(!d||!list||!ac||silent||!audioSettings.soundEffects||gameClock.suspended||pauseMenuState.active)return;
     const [,,,,,gain,priority]=d, group=opts.bus??d[1], t=ac.currentTime;
@@ -309,6 +351,6 @@ const StadiumAudio = (() => {
     }catch{meter.missed++}
   }
   function reset(){stop()}
-  return {defaults,prefs,bank,calls,enabled,meter,history,mix,muteEffects,play,lower,unlock,reset,stop,pause,
+  return {bay,endBay,defaults,prefs,bank,calls,enabled,meter,history,mix,muteEffects,play,lower,unlock,reset,stop,pause,
     get ready(){return ready},get count(){return active.size},get context(){return ac},get buffers(){return samples}};
 })();

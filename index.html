@@ -152,7 +152,7 @@
               <button id="menuBackButton" class="menu-back-button" type="button"><span class="lineup-return"><svg aria-hidden="true" class="lineup-icon"><use href="#lineup-back"/></svg>戻る</span><span class="menu-return">メイン画面へ戻る</span></button>
               <p class="last-updated">
                 最終修正日時:
-                <time datetime="2027-01-02T11:53:00+09:00">2027年1月2日 11:53</time>
+                <time datetime="2027-01-02T15:35:00+09:00">2027年1月2日 15:35</time>
               </p>
             </div>
             <nav id="menuModeTabs" class="menu-mode-tabs" aria-label="モード選択">
@@ -229,6 +229,8 @@
                 <svg aria-hidden="true" class="lineup-icon"><use href="#lineup-park"/></svg>
                 <select id="stadiumSelect" aria-label="球場">
                   <option value="fireworks" selected>大花火スタジアム</option>
+                  <option value="palace">グランドパレス・スタジアム</option>
+                  <option value="bayside">ベイサイド・ボールパーク</option>
                   <option value="hyperOcean">ハイパーオーシャンパーク</option>
                   <option value="riverside">リバーサイドパーク</option>
                   <option value="spaceStadium">スペーススタジアム</option>
@@ -287,6 +289,10 @@
                       <option value="B">B：打ってくる</option>
                     </select>
                   </span>
+                </label>
+                <label class="setup-stadium">
+                  <span><svg class="lineup-icon" aria-hidden="true"><use href="#lineup-park"/></svg>球場</span>
+                  <span class="setup-select"></span>
                 </label>
               </div>
             </section>
@@ -689,6 +695,8 @@
 
   <script src="fireworks-stands.js"></script>
   <script src="script.js"></script>
+  <script src="bayside-stadium.js"></script>
+  <script src="palace.js"></script>
   <script src="uniforms.js"></script>
   <script src="cpu-strategy.js"></script>
   <script src="cpu-ai.js"></script>

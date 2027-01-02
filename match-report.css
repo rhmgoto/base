@@ -218,6 +218,13 @@
 .star small:last-child{background:#011541c9;text-align:center;align-self:stretch;color:#ffeab0;padding:.46em .24em;border-radius:.42em;font-size:.96em}
 .decisions{justify-content:space-evenly;flex-wrap:wrap;gap:.34em .8em;font-size:.93em;min-height:4.5dvh}
 .decisions b{padding:.12em .46em;border-radius:.4em;background:#0a438d;color:white}
+#recordPanel .pitchDecision{display:inline-block;white-space:nowrap;padding:.18em .42em;border-radius:.4em;color:white;font-size:.9em}
+#recordPanel .pitchDecision.win{background:#bb2730}
+#recordPanel .pitchDecision.loss{background:#515c70}
+#recordPanel .pitchDecision.hold{background:#00754e}
+#recordPanel .pitchDecision.save{background:#074cb9}
+#recordPanel .pendingDecision{color:#643e02;font-size:.76em;white-space:nowrap}
+#recordPanel .decisionReason{padding:.45em .8em;border-left:.3em solid #176bca;background:#e4f2ff;color:#112c58;font-size:.93em;line-height:1.4}
 #recordPanel .prizes{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:.46em}
 #recordPanel button.award{display:grid;grid-template-columns:2.6em 1fr;align-items:center;text-align:left;border:2px solid #abcae4;padding:.6em;border-radius:.8em;background-color:#fff;gap:.2em .45em;white-space:normal}
 .award svg{grid-row:1/3;width:100%;stroke:#91540a;fill:#ffda42;stroke-width:1.8;stroke-linejoin:round}
@@ -249,6 +256,8 @@
 #recordPanel .atBat small{grid-column:1/-1;color:#305986}
 #recordPanel .pitchMix{font-size:1em}
 #recordPanel .stats.pitchMix :is(td,th){height:4.45dvh;padding-block:.15em}
+#recordPanel:has(.decisionReason) .snapshot{min-height:2em;padding-block:.18em}
+#recordPanel:has(.decisionReason) .stats.pitchMix :is(td,th){height:4dvh;padding-block:.08em}
 #recordPanel .paper.split{font-size:.91em;padding-block-end:.1em}
 #recordPanel .filters{gap:.5em;flex-wrap:wrap}
 #recordPanel .usage{position:relative;isolation:isolate;min-width:7em}

@@ -3,7 +3,7 @@ const {root,simulateWith}=require("./audit-harness");
 const fs=require("node:fs"),path=require("node:path");
 const read=file=>fs.readFileSync(path.join(root,file+".js"),"utf8");
 const ext=[
-  'const FieldMotion={pt:(x,y)=>({x,y}),tracker:()=>({})};',
+  'const FieldMotion={sizes:{infield:100,field:90},pt:(x,y)=>({x,y}),direction:()=>1,cue:(m,k)=>m.action=k,tracker:()=>({reset(){},sample:()=>({}),commit:(key,m)=>FieldMotion.last=m})};',
   'const played=[],StadiumAudio={play:(id,o)=>played.push({id,...o}),reset(){},crowd(){}};',
   read("field-scene"),read("match-events"),require("./recorded-dodgers"),
   require("./field-fixture")(fs.readFileSync(path.join(__dirname,"../tools/effects-trials.js"),"utf8"),3)
@@ -20,7 +20,8 @@ simulateWith(ext,41,function manual(trace){
       for(let tick=1;tick<=500&&!d.catchVisual;tick++){__advanceTime(tickMs);update(tickMs)}
       assert(d.catchVisual&&canManualDefenseThrow("first"));
       const scoop=seed===1512529 || seed===42337;
-      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":scoop?"scoopCatch":"diveCatch");
+      // 42337 は見た目だけ横っ飛び。送球準備時間は従来のすくい捕りと同じ。
+      if(fieldScene.presentation)assert.equal(fieldScene.presentation(d).action,seed===55433?"groundCatch":seed===1512529?"scoopCatch":"diveCatch");
       const directions=new Set(["right"]);
       gamepadState.lastDirectionPress[team]={directions,time:gameNow()-(fast?0:500)};
       gamepadState.lastThrowButtonPress[team]=gameNow();
@@ -73,6 +74,8 @@ simulateWith(ext,42,function scenarios(){
   check(17,{...running,back:true,effort:.58},"backCatch",0,0);
   check(19,{h:.89,edge:.72,wait:.1,descending:false},"stretchCatch");
   check(20,{...liner,h:.58,edge:.82,lateral:-.75},"reachCatch");
+  check("high and wide",{...running,h:.88,edge:.94,lateral:.9},"jumpCatch",2,2);
+  check("forward",{...running,h:.51,forward:true,depth:.8,edge:.92},"diveCatch",2,2);
   // 21–27. Reaction liners and late over-the-shoulder plays at the wall.
   const jump=check(21,{...liner,role:"SS"},"jumpCatch",2,2);
   check(22,{...liner,role:"2B",descending:false},"jumpCatch",2,2);
@@ -161,6 +164,18 @@ simulateWith(ext,42,function scenarios(){
   for(const [gap,bottom] of [[1,false],[0,false],[0,true]])
     event(jump,gap,bottom,true,2);
   fieldScene.presentation=get;
+  startTrial(55433);
+  const d=defenseState;
+  d.startTime=gameNow()-1650;
+  d.unifiedCircleCatchComplete=true;
+  d.heldBallBase=null;
+  for(const [target,key,end,slide] of [["second","r",2.8,true],["home","r",2.8,true],["third","r",3.6,false],["first","batter",2,false]]){
+    d.throw={targetBase:target,startTime:1,endTime:end,from:d.target,to:defenseField.bases[target],throwTime:end-1};
+    fieldScene.begin(d,{scale:1});
+    const base=defenseField.bases[target];
+    fieldScene.runner({...base,x:base.x-50,route:[defenseField.bases.first,base],targetBase:target,arrivalTime:2,running:true},key);
+    assert.equal(FieldMotion.last.action==="runnerSlide",slide,target);
+  }
   startTrial(2);matchEvents.begin();
   startFoulBallPlay(hitLabels.popup,.35,0,normalize({x:1.13,y:-1}),{launchAngle:67,unifiedDistanceRatio:.25});
   for(let i=0;i<400&&!defenseState.catchVisual;i++){__advanceTime(tickMs);update(tickMs)}

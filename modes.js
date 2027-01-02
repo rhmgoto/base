@@ -1,5 +1,10 @@
 // モード設定の表示だけを更新する。試合開始時の値はこれまでどおり select から読む。
 modeUI = (() => {
+  // 球場の選択肢と値は通常対戦と共有し、表示中の設定欄だけに置く。
+  const lineupStadium = stadiumSelect.parentElement;
+  const setupStadium = menu.querySelector(".setup-stadium");
+  const stadiumSlot = setupStadium.querySelector(".setup-select");
+
   function showPlayer(select, owner) {
     const pitcher = select === practicePitcherSelect;
     const player = findById(pitcher ? getPracticePitchers() : getAllHitters(), select.value);
@@ -26,6 +31,11 @@ modeUI = (() => {
   }
 
   function refresh() {
+    const options = menu.querySelector(".setup-panel:not(.hidden) .setup-options");
+    if (options && setupStadium.parentElement !== options) options.append(setupStadium);
+    const slot = options ? stadiumSlot : lineupStadium;
+    if (stadiumSelect.parentElement !== slot) slot.append(stadiumSelect);
+
     if (selectedMenuMode === "homerDerby") {
       showPlayer(homeRunDerbyAwayBatterSelect, "1P");
       showPlayer(homeRunDerbyHomeBatterSelect, homeRunDerbyPlayerCountSelect.value === "2" ? "2P" : "CPU");

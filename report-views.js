@@ -79,7 +79,7 @@ const ReportViews=(()=>{
     const top=t=>d.players.filter(p=>p.team===t).sort((a,b)=>a.pp.rank-b.pp.rank).slice(0,3);
     const prize=d.final&&s.mode===1;
     const nameOf=k=>d.players.filter(p=>p.pitch?.[k]).map(p=>badge(p.team)+" "+esc(p.name)).join(" / ");
-    const homers=d.players.filter(p=>p.bat?.homeRuns).map(p=>badge(p.team)+" "+esc(p.name)+(p.bat.homeRuns>1?" "+p.bat.homeRuns+"本":"")).join("・");
+    const homers=d.players.filter(p=>p.bat?.homeRuns).map(p=>badge(p.team)+" "+esc(p.name)+(p.bat.homeRuns>1?" "+p.bat.homeRuns+"本":"")+(p.bat.splashHits?" 🌊 SPLASH HIT ×"+num(p.bat.splashHits):"")).join("・");
     let body=`<div class="recap">${head(`<strong>${d.final?"GAME SET":""}</strong> ${win} <small>${esc(d.endReason)}</small>`,d.final?chips(["ハイライト","個人賞"],s.mode):"")}${innings(d)}`;
     if(prize){
       body+='<div class="prizes">'+awards(d).map((p,i)=>{
@@ -91,7 +91,7 @@ const ReportViews=(()=>{
       body+=`<div class="leaders"><button class="star" ${star&&!star.unplayed?selectPlayer(d,star)+" data-row":"disabled"}><span>★ ${d.final?"MVP":"暫定 1位"} ★</span>${star?`<canvas width="240" height="240"></canvas><b>${esc(star.name)}</b><small>${team(d,star.team)}　${esc(role(star.role))}</small><strong>${num(star.pp.total)} PP</strong><small>${highlights(star)}</small>`:"該当者なし"}</button>`+
         teamIDs.map(t=>`<section class="leader ${t}"><h3>${team(d,t)} <small>PP TOP 3</small></h3>${top(t).map((p,k)=>`<button ${selectPlayer(d,p)} data-row>${rank(k+1)}<b>${esc(p.name)}</b>${pp(p.pp.total)}<small>${highlights(p)}</small></button>`).join("")}</section>`).join("")+"</div>";
     }
-    return body+`<div class="decisions">${d.final?["win","loss","save"].map((k,i)=>`<span><b>${["勝","敗","セーブ"][i]}</b> ${nameOf(k)||missing}</span>`).join(""):"試合途中のPPは暫定値です。"}<span><b>本塁打</b> ${homers||missing}</span></div></div>`;
+    return body+`<div class="decisions">${d.final?["win","loss","hold","save"].map((k,i)=>`<span><b>${["勝 W","敗 L","ホールド H","セーブ S"][i]}</b> ${nameOf(k)||missing}</span>`).join(""):"試合途中のPPは暫定値です。"}<span><b>本塁打</b> ${homers||missing}</span></div></div>`;
   }
   const sum=(rows,key)=>rows.reduce((s,r)=>s+(r[key]??0),0);
   function totals(rows){
@@ -154,17 +154,22 @@ const ReportViews=(()=>{
       frame([...columns("order:順 role:守 name:選手名 total:PP"),...cols,...innings],body,total,"lineup "+(book?"compact":"wide"))+
       note(book?'<span class="single">● 安打</span><span class="homer">☆ 本塁打</span><span class="walk">● 四死球</span><span class="sacrificeFly">● 犠打・犠飛</span><span class="error">● 失策出塁</span><small>打席を選ぶと投球履歴　／　PP は評価内訳</small>':"率は当試合のみ　｜　犠打は犠牲バント　｜　分母が0の項目は ―　｜　見出しで指標の説明");
   }
+  function decisionBadge(q,final){
+    if(!final)return q.provisional ? '<small class="pendingDecision">'+esc(q.provisional)+'</small>' : missing;
+    const key=["win","loss","hold","save"].find(k=>q[k]);
+    return key ? '<b class="pitchDecision '+key+'">'+({win:"勝 W",loss:"敗 L",hold:"ホ H",save:"セ S"})[key]+'</b>' : missing;
+  }
   function pitchView(d,s){
     const list=d.players.filter(p=>p.team===s.team&&p.pitch).sort((a,b)=>a.pitch.order-b.pitch.order);
     const cols=columns(pitchingCols);
     const body=list.map(p=>{
       const q=p.pitch;
-      return `<tr data-row ${selectPlayer(d,p,"pitch")}><td class="playerName">${esc(p.name)}</td><td class="pt" ${selectPlayer(d,p)}>${pp(p.pp.total)}</td><td>${q.started?"先発":"救援"}</td><td>${d.final?(q.win?"勝":q.loss?"敗":q.save?"Ｓ":q.hold?"Ｈ":missing):missing}</td>`+asCells(cols,pitching(q))+"</tr>";
+      return `<tr data-row ${selectPlayer(d,p,"pitch")}><td class="playerName">${esc(p.name)}</td><td class="pt" ${selectPlayer(d,p)}>${pp(p.pp.total)}</td><td>${q.started?"先発":"救援"}</td><td>${decisionBadge(q,d.final)}</td>`+asCells(cols,pitching(q))+"</tr>";
     }).join("");
     return head(teamControl(d,s.team),"<small>防御率は9回換算</small>")+
-      (list.length?frame([...columns("name:投手名 total:PP started:登板 win:勝敗"),...cols],body,
+      (list.length?frame([...columns("name:投手名 total:PP started:登板 win:記録"),...cols],body,
         '<td>チーム合計</td><td colspan="3"></td>'+asCells(cols,pitching(totals(list.map(p=>p.pitch)))),"pin pitch"):
-        empty("まだ登板記録はありません"))+note("投手を選ぶと球種別の分析と投球ヒートマップを表示　｜　投球回の分数はアウト数を表します");
+        empty("まだ登板記録はありません"))+note("投手を選ぶと判定理由・球種別分析を表示　｜　投球回の分数はアウト数を表します");
   }
   function gloveView(d,s){
     const run=s.mode===1;
@@ -225,7 +230,7 @@ const ReportViews=(()=>{
   function statLine(p){
     const b=p.bat,a=p.abilities;
     return `<div class="snapshot"><b>${p.order?p.order+"番　":""}${esc(role(p.role))}　${esc(p.entry)}</b>
-      ${[["ミート",a.meet],["パワー",a.power],["走力",a.run]].filter(v=>v[1]!=null).map(v=>v.join(" ")).join("　")}<strong>${b.atBats}打数 ${b.hits}安打　${b.homeRuns}本塁打　${b.rbi}打点</strong></div>`;
+      ${[["ミート",a.meet],["パワー",a.power],["走力",a.run]].filter(v=>v[1]!=null).map(v=>v.join(" ")).join("　")}<strong>${b.atBats}打数 ${b.hits}安打　${b.homeRuns}本塁打　${b.rbi}打点${b.splashHits?"　SPLASH HIT "+num(b.splashHits):""}</strong></div>`;
   }
   function battingDetail(d,p){
     const list=d.plays.filter(a=>forBatter(a,p));
@@ -257,7 +262,8 @@ const ReportViews=(()=>{
     }).join("");
     const metrics=[["初球ストライク",percent(count(first,"strike"),first.length)],["ストライク率",percent(z.strike,a.length)],["空振り率",z.whiff],
       ["対右 被打率",pitchStats(a.filter(x=>x.hand==="R")).avg],["対左 被打率",pitchStats(a.filter(x=>x.hand==="L")).avg],["得点圏 被打率",rate(q.rispHits,q.rispAtBats)]];
-    return title+(body?frame(columns("t:球種 n:球数 p:割合 h:最高 m:平均 k:ストライク b:ボール s:空振り f:ファウル a:被安 r:被本 w:空振り率 avg:被打率"),body,"","pitchMix"):empty("投球の記録はありません"))+
+    const reason=q.decisionReason ? `<div class="decisionReason">${decisionBadge(q,d.final)} <b>${d.final?"判定理由":"暫定"}</b>　${esc(q.decisionReason)}</div>` : "";
+    return title+reason+(body?frame(columns("t:球種 n:球数 p:割合 h:最高 m:平均 k:ストライク b:ボール s:空振り f:ファウル a:被安 r:被本 w:空振り率 avg:被打率"),body,"","pitchMix"):empty("投球の記録はありません"))+
       `<div class="metrics">${metrics.map(([name,v])=>`<div>${name}<b>${v}</b></div>`).join("")}</div><div class="snapshot">回別球数　${unique(a,"inning").map(n=>n+"回 "+a.filter(x=>x.inning===n).length+"球").join("　")}</div>`+
       note("空振り率 ＝ 空振り ÷ スイング　｜　被打率はその球種で打数が確定した打席を対象に集計");
   }
@@ -399,7 +405,7 @@ const ReportViews=(()=>{
     const p=d.players[s.person],v=p.pp;
     if(s.pa!=null)return pitches(d,d.plays.find(a=>a.id===s.pa));
     const choices=personalTabs(p);
-    const names={pp:"PP内訳",history:"獲得履歴",bat:"打席別",pitch:"球種別",map:"ヒートマップ",field:"関連プレー",tactics:"戦術分析"};
+    const names={pp:"PP内訳",history:"獲得履歴",bat:"打席別",pitch:"投手記録・球種別",map:"ヒートマップ",field:"関連プレー",tactics:"戦術分析"};
     return `<div class="bio"><button data-do="back">◀ 一覧</button><strong>${team(d,p.team)}　${esc(p.name)}</strong> ${esc(role(p.role))}　コスト ${p.cost??missing}　総合 ${v.rank}位 ／ チーム ${v.teamRank}位 <b>${pp(v.total)} PP</b></div>`+
       chips(choices.map(k=>names[k]),choices.indexOf(s.detail),"personal")+
       ({pp:()=>ppDetail(p),history:()=>history(p),bat:()=>battingDetail(d,p),pitch:()=>analyze(d,p),map:()=>mapView(d,s,p),field:()=>fieldDetail(d,p),tactics:()=>tactics(d,p)})[s.detail]();

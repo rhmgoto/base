@@ -62,7 +62,24 @@ fieldScene = (() => {
     return pt(m.x+p.x*m.height/464,m.y+p.y*m.height/464);
   }
 
-  const {approaches,assess,classify}=catchAssessment;
+  const {approaches}=catchAssessment;
+  // 送球準備時間や好守の評価は元の判定のまま。予備動作と捕球の両方に適用する。
+  function catchPose(p) {
+    if(p.wait>=.18 || p.fenceJump===false || p.action==="jumpCatch" || p.action==="diveCatch")return p;
+    const side=Math.abs(p.lateral);
+    const racing=p.effort>.51 && p.travel>28;
+    const stretched=p.edge>=.84 && (side>.61 || Math.abs(p.depth)>.62);
+    if(p.air && p.h>=.82 && (racing && stretched || p.liner && p.h>.94 && p.effort>.45)){
+      return {...p,action:"jumpCatch",reason:"走りながら高い打球へ跳ぶ"};
+    }
+    const wide=p.edge>.89 && (side>.73 || p.forward && p.depth>.69);
+    if(wide && (racing || p.hard) && (p.air ? p.h<.74 : side>.73 && p.t<1.5 && p.kmh>=112)){
+      return {...p,action:"diveCatch",reason:side>.73?"横っ飛びで食い止める":"落ち際へ飛び込む"};
+    }
+    return p;
+  }
+  const assess=(...args)=>catchPose(catchAssessment.assess(...args));
+  const classify=a=>catchPose(catchAssessment.classify(a));
   const decisions=new WeakMap();
   function presentation(play) {
     const v=play?.catchVisual;
@@ -436,8 +453,8 @@ fieldScene = (() => {
     const returning=play.returning||r.returning||r.flyReturnRequired||(!watching&&target===r.startBase);
     const margin=view.toss && target && view.toss.targetBase===target ? arrival-view.toss.endTime : -Infinity;
     const contest=stealing||returning||play.rundown||play.heldBallBase===target||
-      (margin>-.54 && margin<.73);
-    const slideTime=Math.min(.35,duration*.43);
+      play.tagPresentation?.runner===r || (margin>-.94 && margin<1.02);
+    const slideTime=Math.min(.45,duration*.52);
     const age=time-arrival;
     const slide=duration>.12 && !watching && contest && !play.battedBall?.fenceOver && !play.battedBall?.groundRuleDouble
       && !(key==="batter" && target==="first" && !returning)
@@ -547,7 +564,10 @@ fieldScene = (() => {
     const p={x:player.x,y:player.y,height:h,team:battingTeam,time:elapsed,seed:0,runner:true,
       dir:direction(202-player.x,325-player.y),stride:elapsed*1.85%1,moving:!r.arrived,speed:r.speed||220};
     p.action=p.moving?"runnerRun":"runnerReady";
-    if(length(player,pt(202,325))<34 && (r.arrived||caught))cue(p,"runnerSlide",0,.3);
+    const distance=length(player,pt(202,325));
+    if(distance<58 && !(r===defenseState.runner && r.targetBase==="first" && !r.returning)){
+      cue(p,r.returning||r.flyReturnRequired?"runnerDive":"runnerSlide",r.arrived?0:-distance/145,.40);
+    }
     const m={x:236,y:325,height:h,team:fieldingTeam(),dir:2,time:elapsed,seed:0,action:"ready"};
     if(caught || tagAmount!=null) {
       cue(m,"tag",0,.32);m.level=tagAmount??1;

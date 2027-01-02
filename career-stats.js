@@ -67,6 +67,7 @@ const CareerStats = (() => {
           || p.order != null && !count(p.order) || !optional(p.cost) || !object(p.abilities)
           || !["run","meet","power"].every(k=>optional(p.abilities[k]))
           || !word(p.role) || !validPP(p.pp) || !object(p.bat)
+          || p.bat.splashHits!=null && (!count(p.bat.splashHits)||p.bat.splashHits>p.bat.homeRuns)
           || !counts(p.bat,["runs","singles","rispAtBats","rispHits"])
           || p.pitch != null && (!counts(p.pitch,["battersFaced","atBats","doubles","triples","rispAtBats","rispHits"])
             || !optional(p.pitch.stamina) || !optional(p.pitch.maxStamina)
@@ -120,6 +121,7 @@ const CareerStats = (() => {
         data.pitch.intentionalAllowed=p.pitch.intentionalAllowed??0;
         for (const k of ["started","win","loss","save","hold"]) data.pitch[k] = p.pitch[k];
       }
+      data.bat.splashHits=p.bat.splashHits??0;
       data.bat.intentionalWalks=p.bat.intentionalWalks??0;
       return data;
     });
@@ -256,6 +258,7 @@ const CareerStats = (() => {
     }
     for (const k of Object.keys(keys)) tally(row,p,k);
     const b = row.bat, t = row.pitch, pp = row.pp;
+    b.splashHits=(b.splashHits||0)+(count(p.bat.splashHits)?p.bat.splashHits:0);
     b.intentionalWalks=(b.intentionalWalks||0)+(count(p.bat.intentionalWalks)?p.bat.intentionalWalks:0);
     t.intentionalAllowed=(t.intentionalAllowed||0)+(count(p.pitch?.intentionalAllowed)?p.pitch.intentionalAllowed:0);
     if (p.order != null || p.bat?.plateAppearances > 0 || p.run?.runs || p.run?.steals || p.run?.caught) b.games++;
@@ -314,7 +317,7 @@ const CareerStats = (() => {
     [["date","試合日時"],["away","チームA"],["score","得点"],["home","チームB"],["stadium","球場"],
       ["innings","回"],["mode","モード"],["level","CPU"],["mvp","MVP"]],
     [["bat.games","試合"],["bat.avg","打率","rate"],["bat.plateAppearances","打席"],["bat.atBats","打数"],["bat.hits","安打"],
-      ["bat.homeRuns","本塁打"],["bat.rbi","打点"],["run.runs","得点"],["bat.obp","出塁率","rate"],
+      ["bat.homeRuns","本塁打"],["bat.splashHits","水上弾"],["bat.rbi","打点"],["run.runs","得点"],["bat.obp","出塁率","rate"],
       ["bat.slg","長打率","rate"],["bat.ops","OPS","rate"],["bat.doubles","二塁打"],["bat.triples","三塁打"],
       ["bat.totalBases","塁打"],["bat.strikeouts","三振"],["bat.walks","四球"],["bat.intentionalWalks","敬遠"],["bat.hbp","死球"],
       ["run.steals","盗塁"],["run.caught","盗塁死"],["bat.sacrificeBunts","犠打"],["bat.sacrificeFlies","犠飛"],
