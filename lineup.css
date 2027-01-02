@@ -250,25 +250,40 @@
 }
 #startMenu.menu-mode-versus .lineup-heading {
   display: grid;
-  grid-template-columns: 1.54fr .74fr 2.08fr 1.46fr 1fr 1fr;
-  column-gap: .74vw;
+  grid-template-columns: calc(9 * var(--unit)) 5.75fr 3.45fr 9.35fr 7.1fr 5.1fr 5.1fr;
+  grid-template-rows: minmax(0,1fr);
+  column-gap: .48vw;
   align-items: center;
-  padding: 0 1.27vw .32dvh 1.49vw;
+  padding: 0 .5vw .32dvh 0;
   min-width: 0;
   color: white;
+}
+#startMenu.menu-mode-versus .lineup-uniform {
+  align-self: end;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 164 / 124;
+  margin-bottom: -.32dvh;
+  image-rendering: auto;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 .16vw .12vw #041439a8);
+  pointer-events: none;
 }
 #startMenu.menu-mode-versus .lineup-heading h3 {
   margin: 0;
   white-space: nowrap;
   text-align: center;
-  font: 900 min(2.15vw,4.4dvh)/1 var(--round);
+  font: 900 min(1.48vw,3.5dvh)/1 var(--round);
   letter-spacing: -.04em;
   text-shadow: 0 .09em .035em var(--shade), 0 .13em .14em #29031e82;
 }
 #startMenu.menu-mode-versus .lineup-owner {
   display: grid;
   place-items: center;
-  font-size: min(1.72vw,3.6dvh);
+  font-size: min(1.53vw,3.35dvh);
   color: var(--color);
   padding-bottom: .1em;
   background: linear-gradient(white,var(--pale) 54%,var(--bench));
@@ -278,15 +293,15 @@
   box-shadow: 0 .09em .07em #000a, 0 .21em .22em #00164a33;
   text-shadow: 0 .05em white;
 }
-#startMenu.menu-mode-versus .lineup-owner.cpu { font-size: min(1.23vw,2.68dvh); }
+#startMenu.menu-mode-versus .lineup-owner.cpu { font-size: min(1.12vw,2.55dvh); }
 #startMenu.menu-mode-versus .lineup-preset {
-  font-size: min(1.61vw,3.4dvh);
+  font-size: min(1.39vw,3.1dvh);
   border-radius: .28em 2em 2em .28em;
   height: min(4.58dvh,3.26vw);
 }
 #startMenu.menu-mode-versus .lineup-preset::after { right: .45em; width: .4em; height: .24em; }
 #startMenu.menu-mode-versus .lineup-preset select { padding: 0 1em .06em .16em; letter-spacing: -.035em; }
-#startMenu.menu-mode-versus .lineup-preset.long select { font-size: .93em; }
+#startMenu.menu-mode-versus .lineup-preset.long select { font-size: .91em; }
 #startMenu.menu-mode-versus .lineup-total,
 #startMenu.menu-mode-versus .lineup-bench-total {
   display: grid;
@@ -306,7 +321,8 @@
   background: linear-gradient(#5a081c, #870322);
   border-color: #ff839799;
 }
-#startMenu.menu-mode-versus .lineup-total.no-limit { font-size: min(.95vw,1.98dvh); }
+#startMenu.menu-mode-versus .lineup-total { min-width: 0; font-size: min(1.21vw,2.65dvh); }
+#startMenu.menu-mode-versus .lineup-total.no-limit { font-size: min(.88vw,1.98dvh); }
 #startMenu.menu-mode-versus :is(.lineup-auto,.lineup-reset) {
   height: min(4.55dvh,3.14vw);
   border-radius: .59em;
@@ -1093,7 +1109,6 @@
   #startMenu.menu-mode-versus :is(.lineup-select,.lineup-auto,.lineup-reset) { height: min(5dvh,4vw); }
   #startMenu.menu-mode-versus .lineup-order-button { padding-block: .51em; }
   #startMenu.menu-mode-versus .lineup-bench h4 { font-size: 1.29vw; }
-  #startMenu.menu-mode-versus .lineup-total.no-limit { font-size: 1.05vw; }
   #startMenu.menu-mode-versus .lineup-bench-total { font-size: 1.2vw; }
   #startMenu.menu-mode-versus .lineup-bench-total.no-limit { font-size: .94vw; }
   #startMenu.menu-mode-versus .lineup-field .menu-player-card { font-size: 2.13vw; }

@@ -91,6 +91,19 @@ async function check(){
     }
     battingTeam="away";
     bats.cell(i,g=>actor(g,drawBatter,batter,1.56,58));
+    if(id==="allstar"){
+      const kit=uniforms.team("away"),alt=uniforms.team("home");
+      check(kit.mark==="star"&&kit.thread==="#ff268a"&&kit.trim===kit.thread&&kit.seam===kit.thread,"pink star and trim");
+      check(kit.jersey==="#222b63"&&kit.cap===alt.cap&&kit.pants===alt.jersey&&kit.thread===alt.thread,"midnight and alternate");
+      const lineup=board(294,470,4,["投手","打者","野手","セカンド"]);
+      battingTeam="home";
+      lineup.cell(0,g=>actor(g,drawPitcher,pitcher,2.82,72));
+      battingTeam="away";
+      lineup.cell(1,g=>actor(g,drawBatter,batter,1.76,58));
+      lineup.cell(2,g=>field(g,"away","ready",0,0,0,334));
+      lineup.cell(3,g=>actor(g,drawPitcher,pitcher,2.82,72));
+      save("midnight",lineup.c);
+    }
     fielders.cell(i,g=>{
       field(g,"away","ready",0,0,-241,210);
       field(g,"away","runnerRun",7,-21,0,203,.13);

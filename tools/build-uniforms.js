@@ -3,7 +3,7 @@
 // node tools/build-uniforms.js [dodgers ...]   (Node.js + sharp)
 // 画素の分類は原画ごとに一度だけ行う。原画とアルファは書き換えない。
 const sharp=require("sharp"), fs=require("node:fs"), path=require("node:path");
-const {palette,styles,motifs,extra}=require("../uniforms");
+const {palette,styles,motifs,facets,extra}=require("../uniforms");
 const masks=require("./uniform-masks");
 const assets=path.resolve(__dirname,"../assets"), out=path.join(assets,"uniforms");
 const source=name=>sharp(path.join(assets,name+".png")).ensureAlpha();
@@ -23,7 +23,8 @@ function pose(m){
 function mark(p,[x,y,size,angle=0,aspect=1]){
   return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${size/48*aspect} ${size/48})" stroke-linejoin="round">
     <path d="${motifs[p.mark]}" transform="translate(0 2)" stroke="#10102a" stroke-width="4" opacity=".6"/>
-    <path d="${motifs[p.mark]}" stroke="white" stroke-width="${p.mark==="J"?5:1}" fill="${p.thread}" fill-rule="evenodd" paint-order="stroke"/></g>`;
+    <path d="${motifs[p.mark]}" stroke="white" stroke-width="${p.mark==="J"?5:1}" fill="${p.thread}" fill-rule="evenodd" paint-order="stroke"/>
+    ${p.mark==="star"?facets.map(([color,d])=>`<path fill="${color}" d="${d}"/>`).join(""):""}</g>`;
 }
 async function sheet(kind){
   const field=kind==="field", packed=kind==="extra";
@@ -124,8 +125,8 @@ async function sheet(kind){
     const data=Buffer.from(original);
     const jersey=rgb(p.jersey),trim=rgb(p.trim),ink=rgb("#162253"),white=rgb("#f9faff");
     const colors=[null,jersey,rgb(p.cap),rgb(p.pants),rgb(p.shoe),rgb(p.under),null,rgb(p.socks),
-      rgb(p.cap),trim,jersey,(p.id==="tigers"||p.id==="dendos")?trim:white,
-      (p.id==="dodgers"||p.id==="allstar")?white:rgb(p.shoe)];
+      rgb(p.cap),trim,jersey,(p.id==="tigers"||p.id==="dendos"||p.id==="allstar")?trim:white,
+      p.id==="dodgers"?white:rgb(p.shoe)];
     const seam=p.seam?rgb(p.seam):null,pipe=rgb(p.pipe);
     for(let j=0;j<len;j++){
       const mat=material[j];if(!mat)continue;
@@ -152,6 +153,7 @@ async function sheet(kind){
       }
     }
     const stamps=badges.map(pt=>mark(p,pt));
+    if(p.id==="allstar")stamps.push(`<path d="${masks.visor[kind]}" stroke="${p.trim}" stroke-width="${packed?6:field?4:3.5}" stroke-linecap="round" fill="none"/>`);
     if(p.id==="allstar"&&field){
       stamps.push(mark(p,[173,181,16]),mark(p,[402,1483,17]));
     }
