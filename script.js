@@ -9385,6 +9385,31 @@ function evaluateBatImpact(full, side, point, meet) {
   return {axis, t, ...bounds, meet, ...sweetSpotAt(t, bounds)};
 }
 
+// 本塁中央の深さでの左右の余白（球の半径単位）。通過前は直近の実移動だけで推定する。
+// 投球指示や狙いは参照しない。ボールの外周がベースにかかる限界を0とする。
+function pitchEdgeAtBat(hit) {
+  const dy=ball.y-ball.prevY;
+  const slope=dy>0 ? (ball.x-ball.prevX)/dy : 0;
+  const x=ball.plateCrossingX ?? (hit.x+(field.plateY-hit.y)*slope);
+  const half=getHomePlateEdgeXAtY(field.plateY,1)-field.plateX;
+  return (Math.abs(x-field.plateX)-half)/ball.radius-1;
+}
+
+// 接触の許容幅だけを狭める。実際にバットの軌道が合った球には当てられる。
+function swingReachScale(hit) {
+  if(!ball.inPitch || !swingState.isSwinging || isBuntStanceActive() || usePreviousBatting)return 1;
+  const special=currentPitchType==="special" && !ball.staminaMistake;
+  const cpu=!isPlayerBatting();
+  if(!cpu && !special)return 1;
+  const ms=Math.abs(getSwingTiming().error);
+  const finish=special ? .88*reliefSmooth(36,139,ms) : 0;
+  if(!cpu)return 1-finish;
+  const chase=.56*reliefSmooth(0,1.5,pitchEdgeAtBat(hit));
+  const shift=reliefSmooth(.04,.32,Math.abs(ball.speedScale-1));
+  const timing=(.39+.26*shift)*reliefSmooth(105-30*shift,225-45*shift,ms);
+  return 1-Math.max(chase,timing,finish);
+}
+
 function getSwingReach(bestHit) {
   const distanceToBat = bestHit.distanceToBat;
   const batterMeet = getEffectiveBatterMeet(activeBatter);
@@ -9444,7 +9469,9 @@ function getSwingReach(bestHit) {
     const incoming = preExtensionContactRange + 2 * ball.radius * batThicknessMultiplier * meetZoneWidthScale;
     naturalContactRange += Math.max(0,incoming-naturalContactRange) * (1-reliefSmooth(0,impactTuning.frontFade,depth));
   }
-  const contactRescueExtension = ball.radius * 2;
+  const scale=nearPlate ? swingReachScale(bestHit) : 1;
+  naturalContactRange *= scale;
+  const contactRescueExtension = ball.radius * 2 * scale;
   const contactRange = naturalContactRange + contactRescueExtension;
   const isContact = nearPlate && distanceToBat <= contactRange;
   return {isContact, batterMeet, meetBonus, meetContactScale, nearPlate, inGoodContactZone, outsideStrikeZone,
@@ -9979,15 +10006,19 @@ function decideUnifiedBattedBallResult(contact, profile, feedbackScore, roll = M
   // 既存の加点でも不足した部分だけを緩和する。ランク・安打結果は参照しない。
   const target=k.target+(b?.push??0)*.45+(k.aggressive ? .05 : 0);
   const evaluation=classicFlight ? null : assessContact(contact,profile);
-  const retain=evaluation?.retain??1;
+  // 内外角では芯に近くても強く振り抜きにくい。中央での強打やバントは従来どおり。
+  const edgePressure=evaluation && contact.swingTiming.control==="cpu"
+    ? reliefSmooth(-1.95,-.65,pitchEdgeAtBat(contact)) : 0;
+  const retain=(evaluation?.retain??1)*(1-.50*edgePressure);
   const quality=(preStrike+Math.max(0,target-preStrike)*strikeWeight*k.recover)
-    *(1-contactBalance.lossI*(evaluation?.risk??0));
+    *(1-contactBalance.lossI*(evaluation?.risk??0))*(1-.24*edgePressure);
   window.battingAnalyzer?.qualityResult({ rawQuality, zoneQualityScale, draw, before, qualityRoll, bonus, quality, roll, feedbackScore, preStrike, transferQ, expected, strike:b });
   // 飛距離には打ち上げられるだけの深さも必要。ゾーン点の改善だけで
   // 浅い当たりが強打候補まで押し上げられないようにする。
   const liftTransfer = contact.swingTiming
     ? 1-k.liftDepth + k.liftDepth * (timingScore * zoneScore * contact.barrelScore) ** .7 : 1;
-  const liftGrade = clamp(Math.max(quality, feedbackScore * transfer * .96) * liftTransfer, 0, 1);
+  const liftGrade = clamp(Math.max(quality, feedbackScore * transfer * .96) * liftTransfer, 0, 1)
+    *(1-.40*edgePressure);
   window.battingAnalyzer?.lift?.(liftTransfer, liftGrade);
   const unifiedProfile = {
     ...profile,

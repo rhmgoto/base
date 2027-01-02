@@ -154,6 +154,56 @@ function verifyPlateCorners(){
 }
 simulateWith("",42,verifyPlateCorners);
 
+function verifyPitchContact(){
+  gameMode="watch";
+  currentPitchType="fast";
+  const edge=getHomePlateEdgeXAtY(field.plateY,1);
+  const hit={x:field.plateX,y:field.plateY-20};
+  Object.assign(ball,{x:hit.x,prevX:hit.x,y:hit.y,prevY:hit.y-10,radius:8,
+    inPitch:true,plateCrossingTime:1000,plateCrossingX:null,speedScale:1,staminaMistake:false});
+  Object.assign(swingState,{isSwinging:true,type:"strong",isBuntStance:false});
+  const reach=ms=>{
+    swingState.startTime=1000-swingTimeAtProgress(.56)+ms;
+    return swingReachScale(hit);
+  };
+  assert.equal(reach(0),1);
+  // Same visible trajectory on either side, with the actual crossing taking priority.
+  for(const sign of [-1,1]){
+    const dx=edge-field.plateX+ball.radius;
+    hit.x=field.plateX+sign*(dx-4);
+    ball.prevX=hit.x;
+    ball.x=hit.x+sign*2;
+    assert.equal(pitchEdgeAtBat(hit),0);
+    const grazing=reach(0);
+    ball.plateCrossingX=field.plateX+sign*(dx+12);
+    assert(reach(0)<grazing);
+    ball.plateCrossingX=null;
+  }
+  ball.plateCrossingX=field.plateX;
+  const plain=reach(140);
+  for(const speed of [.6,1.4]){
+    ball.speedScale=speed;
+    assert(reach(140)<plain && reach(-140)===reach(140));
+    assert.equal(reach(0),1);
+  }
+  ball.speedScale=1;
+  for(const mode of ["watch","practice"]){
+    gameMode=mode;
+    currentPitchType="fast";
+    const fast=reach(95);
+    currentPitchType="special";
+    assert.equal(reach(0),1);
+    assert(reach(95)<fast && reach(-95)===reach(95));
+    ball.staminaMistake=true;
+    assert.equal(reach(95),fast);
+    ball.staminaMistake=false;
+  }
+  swingState.type="bunt";
+  swingState.isBuntStance=true;
+  assert.equal(reach(160),1);
+}
+simulateWith("",42,verifyPitchContact);
+
 const count=Number(process.argv[2]||1);
 const data=simulateWith(analyzer,42,verify,count);
 console.log("Zone and timing",JSON.stringify(data));
